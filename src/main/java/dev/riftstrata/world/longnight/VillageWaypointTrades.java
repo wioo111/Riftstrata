@@ -71,7 +71,7 @@ public final class VillageWaypointTrades {
         }
     }
     // A container ID, not a Menu object: do not keep a player or level alive in WARM.
-    private record TradeLead(UUID merchant, BlockPos origin, long clicked, long expires, boolean area,
+    private record TradeLead(UUID merchant, BlockPos origin, long clicked, long expires, @javax.annotation.Nullable ResourceLocation areaTarget,
                              boolean crystalQuestion, int menuId) {}
     // No Menu, player, villager or level reference. Ordinary native rows contain
     // only payment/result data; identity is retained to detect structural edits.
@@ -257,7 +257,7 @@ public final class VillageWaypointTrades {
             rememberOpenOffers(level,visitor,merchant,origin,tier);
         var candidates=readyCharts(level,merchant,origin,tier,event.getEntity() instanceof ServerPlayer sp?sp:null);
         if (candidates.isEmpty() && !merchant.getPersistentData().getBoolean(OFFER_FLAG)) {
-            showAreaLead(event,level,origin,crystalCapable); return;
+            showAreaLead(event,level,origin,VillageWayfinding.CORRUPTION,crystalCapable); return;
         }
 
         var offers = merchant.getOffers();
@@ -266,8 +266,15 @@ public final class VillageWaypointTrades {
         if(plainRows(offers))repairOne(level,origin,offers,candidates,0,offers.size());
         var offered=offeredTargets(offers);
         appendReadyOffers(level,merchant,origin,tier,offers,offered,candidates,null);
-        if (candidates.isEmpty()||offered.isEmpty()) showAreaLead(event,level,origin,crystalCapable);
-        else if (crystalCapable && !offered.contains(CRYSTAL)) showCrystalQuestion(event,level,origin);
+        if (candidates.isEmpty()) showAreaLead(event,level,origin,VillageWayfinding.CORRUPTION,crystalCapable);
+        else if (offered.isEmpty() || offers.size()<=MAX_NATIVE_ROWS && !hasSaleableRoute(level,offers)) {
+            // Old paid/locked rows keep their exact stock and may block a
+            // different, already-verified novice starter. Never silently treat
+            // the old row's target ID as a usable map, nor replace it with a
+            // differently priced route. The existing free clue can still guide
+            // this player to the genuinely ready alternative.
+            showAreaLead(event,level,origin,candidates.get(0).route().target(),crystalCapable);
+        } else if (crystalCapable && !offered.contains(CRYSTAL)) showCrystalQuestion(event,level,origin);
     }
 
     private static List<VillageWayfinding.MerchantChart> readyCharts(ServerLevel level,AbstractVillager merchant,BlockPos origin,int tier,@javax.annotation.Nullable ServerPlayer visitor){
@@ -300,6 +307,17 @@ public final class VillageWaypointTrades {
             if(found!=null)offered.add(found);
         }
         return offered;
+    }
+
+    /** Only called for a bounded roster. Usability is the native checkout proof,
+     * not a target-shaped tag or available stock; exhausted valid rows still
+     * follow their existing native restock policy. Read only, no new chart. */
+    private static boolean hasSaleableRoute(ServerLevel level,MerchantOffers offers){
+        for(var row:offers){
+            var map=row.getResult();
+            if(VillageWayfinding.mapTarget(map)!=null&&WayfindingMerchantCheckout.currentlySaleable(level,map))return true;
+        }
+        return false;
     }
 
     private static double horizontalDistance(BlockPos a, BlockPos b){
@@ -465,7 +483,7 @@ public final class VillageWaypointTrades {
         if (player == null || !needsCrystalQuestion(player,level,origin)) return;
         player.getPersistentData().putLong(NEXT_FREE_LEAD,level.getGameTime()+100);
         player.displayClientMessage(net.minecraft.network.chat.Component.translatable("riftstrata.wayfinding.ask_crystal"),true);
-        rememberLead(event,level,player,origin,false,true);
+        rememberLead(event,level,player,origin,null,true);
         // A hint only. No offer changes, no tracking, and the normal merchant interaction continues.
     }
 
@@ -492,26 +510,41 @@ public final class VillageWaypointTrades {
         return player;
     }
 
-    private static void showAreaLead(PlayerInteractEvent.EntityInteract event, ServerLevel level, BlockPos origin, boolean crystalQuestion) {
+    /** Keep the original purple service wording. A different, real alternate
+     * with a direction must also identify the destination and its physical clue.
+     * If a later close/recheck no longer confirms a direction, areaLead already
+     * supplies a truthful target-specific search state and next physical step. */
+    private static net.minecraft.network.chat.MutableComponent merchantAreaLead(ServerLevel level,BlockPos origin,ResourceLocation target){
+        var notice=VillageWayfinding.areaLead(level,origin,target);
+        if(VillageWayfinding.CORRUPTION.equals(target))return notice;
+        if(!(notice.getContents() instanceof net.minecraft.network.chat.contents.TranslatableContents content)
+                || !("riftstrata.wayfinding.entrance".equals(content.getKey())||"riftstrata.wayfinding.area".equals(content.getKey())))return notice;
+        for(var route:VillageWayfinding.routes())if(route.target().equals(target))
+            return net.minecraft.network.chat.Component.translatable(route.shortKey()).append(" · ").append(notice)
+                    .append(" · ").append(net.minecraft.network.chat.Component.translatable("riftstrata.wayfinding.sign."+route.clue()));
+        return notice;
+    }
+
+    private static void showAreaLead(PlayerInteractEvent.EntityInteract event, ServerLevel level, BlockPos origin, ResourceLocation target, boolean crystalQuestion) {
         var player = freeLeadVisitor(event,level);
         if (player == null) return;
         player.getPersistentData().putLong(NEXT_FREE_LEAD,level.getGameTime()+100);
-        var notice = VillageWayfinding.areaLead(level, origin, VillageWayfinding.CORRUPTION);
+        var notice=merchantAreaLead(level,origin,target);
         if (crystalQuestion && needsCrystalQuestion(player,level,origin))
             notice.append(" · ").append(net.minecraft.network.chat.Component.translatable("riftstrata.wayfinding.ask_crystal"));
         player.displayClientMessage(notice,true);
-        rememberLead(event,level,player,origin,true,crystalQuestion);
-        Wayfinding.follow(player, VillageWayfinding.CORRUPTION);
+        rememberLead(event,level,player,origin,target,crystalQuestion);
+        Wayfinding.follow(player,target);
     }
 
     private static void rememberLead(PlayerInteractEvent.EntityInteract event, ServerLevel level,
                                     net.minecraft.server.level.ServerPlayer player, BlockPos origin,
-                                    boolean area, boolean crystalQuestion) {
+                                    @javax.annotation.Nullable ResourceLocation areaTarget, boolean crystalQuestion) {
         if (player instanceof net.minecraftforge.common.util.FakePlayer || !(event.getTarget() instanceof AbstractVillager merchant)) return;
         var queue=WARM.computeIfAbsent(level,ignored->new WarmQueue());
         if(queue.closeLeads.size()>=MAX_CLOSE_LEADS && !queue.closeLeads.containsKey(player.getUUID()))return;
         long now=level.getGameTime();
-        queue.closeLeads.put(player.getUUID(),new TradeLead(merchant.getUUID(),origin.immutable(),now,now+CLOSE_WINDOW,area,crystalQuestion,-1));
+        queue.closeLeads.put(player.getUUID(),new TradeLead(merchant.getUUID(),origin.immutable(),now,now+CLOSE_WINDOW,areaTarget,crystalQuestion,-1));
     }
 
     private static void clearLead(ServerLevel level,UUID visitor){
@@ -527,7 +560,7 @@ public final class VillageWaypointTrades {
                 || !(event.getContainer() instanceof net.minecraft.world.inventory.MerchantMenu menu)
                 || !(level.getEntity(lead.merchant()) instanceof AbstractVillager merchant)
                 || !merchant.isAlive() || merchant.getTradingPlayer()!=player){clearLead(level,player.getUUID());return;}
-        queue.closeLeads.put(player.getUUID(),new TradeLead(lead.merchant(),lead.origin(),lead.clicked(),lead.expires(),lead.area(),lead.crystalQuestion(),menu.containerId));
+        queue.closeLeads.put(player.getUUID(),new TradeLead(lead.merchant(),lead.origin(),lead.clicked(),lead.expires(),lead.areaTarget(),lead.crystalQuestion(),menu.containerId));
     }
 
     @SubscribeEvent public static void tradeClosed(net.minecraftforge.event.entity.player.PlayerContainerEvent.Close event){
@@ -545,7 +578,7 @@ public final class VillageWaypointTrades {
                 || !level.hasChunkAt(lead.origin()) || player.distanceToSqr(net.minecraft.world.phys.Vec3.atCenterOf(lead.origin()))>16*16
                 || !(level.getEntity(lead.merchant()) instanceof AbstractVillager merchant) || !merchant.isAlive())return;
         net.minecraft.network.chat.MutableComponent notice=null;
-        if(lead.area())notice=VillageWayfinding.areaLead(level,lead.origin(),VillageWayfinding.CORRUPTION);
+        if(lead.areaTarget()!=null)notice=merchantAreaLead(level,lead.origin(),lead.areaTarget());
         if(lead.crystalQuestion() && needsCrystalQuestion(player,level,lead.origin())){
             var question=net.minecraft.network.chat.Component.translatable("riftstrata.wayfinding.ask_crystal");
             if(notice==null)notice=question;else notice.append(" · ").append(question);

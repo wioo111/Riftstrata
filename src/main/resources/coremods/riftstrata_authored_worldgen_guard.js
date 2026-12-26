@@ -143,5 +143,60 @@ function initializeCoreMod(){
             A.log('WARN','RIFTSTRATA_LOST_VILLAGE_BEE_HOOK_HOLD native candidate ABI/flow unavailable: '+String(problem));
         }
         return node;
+    }},riftstrataPurpleMonsterRoomReservation:{target:{type:'CLASS',name:'net.minecraft.world.level.levelgen.feature.MonsterRoomFeature'},transformer:function(node){
+        // Exact Forge 47.3.0 / MC1.20.1 native monster-room place. Validate
+        // both mapped and actual dedicated SRG control flow, then clone.
+        // Whole feature false branch, after native floor/roof/opening checks
+        // and radius RNG, before ANY native setter or chest/spawner creation.
+        var MethodNode=Java.type('org.objectweb.asm.tree.MethodNode');
+        var ctx='net/minecraft/world/level/levelgen/feature/FeaturePlaceContext',random='net/minecraft/util/RandomSource';
+        var world='Lnet/minecraft/world/level/WorldGenLevel;',desc='(L'+ctx+';)Z';
+        function need(ok,msg){if(!ok)throw new Error(msg);}
+        function nextOp(n){do{n=n.getNext();}while(n!==null&&n.getOpcode()<0);return n;}
+        function same(a,b){return a!==null&&b!==null&&a.equals(b);}
+        function variable(a,opcode,slot){return a instanceof V&&a.getOpcode()===opcode&&a['var']===slot;}
+        function call(a,opcode,cl,nm,ds){return a instanceof M&&a.getOpcode()===opcode&&a.owner===cl&&a.name===nm&&a.desc===ds;}
+        function validate(m){
+            need(m.access===O.ACC_PUBLIC&&m.maxLocals===25&&m.tryCatchBlocks.size()===0,'native room access/locals/handlers changed');
+            var a=[];for(var n=m.instructions.getFirst();n!==null;n=n.getNext())if(n.getOpcode()>=0)a.push(n);
+            var origin=0,level=0,radiusX=0,radiusZ=0,gate=null,falseLabel=null,firstWrite=-1;
+            for(var k=0;k<a.length;k++){
+                if(k+2<a.length&&variable(a[k],O.ALOAD,1)&&call(a[k+1],O.INVOKEVIRTUAL,ctx,A.mapMethod('m_159777_'),'()'+p)&&variable(a[k+2],O.ASTORE,3))origin++;
+                if(k+2<a.length&&variable(a[k],O.ALOAD,1)&&call(a[k+1],O.INVOKEVIRTUAL,ctx,A.mapMethod('m_159774_'),'()'+world)&&variable(a[k+2],O.ASTORE,5))level++;
+                if(k+5<a.length&&variable(a[k],O.ALOAD,4)&&a[k+1].getOpcode()===O.ICONST_2&&call(a[k+2],O.INVOKEINTERFACE,random,A.mapMethod('m_188503_'),'(I)I')&&a[k+3].getOpcode()===O.ICONST_2&&a[k+4].getOpcode()===O.IADD){
+                    if(variable(a[k+5],O.ISTORE,7))radiusX++;
+                    if(variable(a[k+5],O.ISTORE,12))radiusZ++;
+                }
+                if(a[k] instanceof M&&(a[k].name===A.mapMethod('m_159742_')||a[k].name===A.mapMethod('m_6933_')||a[k].name===A.mapMethod('m_5974_'))&&firstWrite<0)firstWrite=k;
+                if(k+6>=a.length||!variable(a[k],O.ILOAD,15)||a[k+1].getOpcode()!==O.ICONST_1||!(a[k+2] instanceof J)||a[k+2].getOpcode()!==O.IF_ICMPLT||
+                   !variable(a[k+3],O.ILOAD,15)||a[k+4].getOpcode()!==O.ICONST_5||!(a[k+5] instanceof J))continue;
+                need(gate===null,'ambiguous native opening gate');
+                var low=a[k+2],high=a[k+5],fail=nextOp(low.label);
+                need(fail!==null&&fail.getOpcode()===O.ICONST_0&&nextOp(fail).getOpcode()===O.IRETURN,'native room false path changed');
+                if(high.getOpcode()===O.IF_ICMPGT){
+                    need(same(low.label,high.label)&&variable(a[k+6],O.ILOAD,8),'native mapped success path changed');
+                    gate=a[k+6];
+                }else{
+                    need(high.getOpcode()===O.IF_ICMPLE&&same(fail,a[k+6])&&a[k+7].getOpcode()===O.IRETURN&&variable(nextOp(high.label),O.ILOAD,8)&&same(nextOp(high.label),a[k+8]),'native SRG success path changed');
+                    gate=a[k+8];
+                }
+                falseLabel=low.label;
+            }
+            need(origin===1&&level===1&&radiusX===1&&radiusZ===1&&gate!==null&&firstWrite>a.indexOf(gate),'native room local or first-write contract changed');
+            return {gate:gate,fail:falseLabel};
+        }
+        try{
+            var method=null,index=-1;
+            for(var i=0;i<node.methods.size();i++){var m=node.methods.get(i);if(m.name===A.mapMethod('m_142674_')&&m.desc===desc){need(method===null,'ambiguous native room method');method=m;index=i;}}
+            need(method!==null,'native room place absent');validate(method);
+            var clone=new MethodNode(method.access,method.name,method.desc,method.signature,null);method.accept(clone);
+            var v=validate(clone),patch=new L();
+            patch.add(new V(O.ALOAD,5));patch.add(new V(O.ALOAD,3));patch.add(new V(O.ILOAD,7));patch.add(new V(O.ILOAD,12));
+            patch.add(new M(O.INVOKESTATIC,'dev/riftstrata/world/reshape/PurpleMonsterRoomReservation','deny','('+world+p+'II)Z',false));
+            patch.add(new J(O.IFNE,v.fail));clone.instructions.insertBefore(v.gate,patch);clone.maxStack=Math.max(4,clone.maxStack);
+            A.log('INFO','RIFTSTRATA_PURPLE_ROOM_HOOK_READY exact native pre-write room candidate verified');
+            node.methods.set(index,clone);
+        }catch(problem){A.log('WARN','RIFTSTRATA_PURPLE_ROOM_HOOK_HOLD native room ABI unavailable: '+String(problem));}
+        return node;
     }}};
 }

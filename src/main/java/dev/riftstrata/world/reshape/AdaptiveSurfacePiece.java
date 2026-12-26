@@ -346,6 +346,32 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
     public List<SurfaceRoute> approaches(){return valid?routes:List.of();}
     public BlockPos world(BlockPos local){return getPosition().offset(StructureTemplate.transform(local,Mirror.NONE,getRotation(),BlockPos.ZERO));}
     public boolean ownsTemplateCell(BlockPos pos){return valid&&geometry().map(g->g.columns().getOrDefault(key(pos.getX(),pos.getZ()),List.of()).stream().anyMatch(c->c.local().equals(pos))).orElse(false);}
+    record RoomOverlap(int count,BlockPos first){}
+    // Only exact typed source rows (including intentional AIR), not the large
+    // piece envelope, omitted natural cells, generic footing, or neighbouring terrain.
+    RoomOverlap roomOverlap(WorldGenRegion region,ProtoChunk chunk,BoundingBox room){
+        if(!valid||family==null||!family.complexPurple())return null;
+        var geom=geometry().orElse(null);if(geom==null)return null;
+        var tile=chunk.getPos();int count=0;BlockPos first=null;
+        boolean already=AdaptiveSurfaceFreshRetention.captured(region.getLevel(),chunk,this);
+        for(int x=Math.max(tile.getMinBlockX(),room.minX());x<=Math.min(tile.getMaxBlockX(),room.maxX());x++)
+            for(int z=Math.max(tile.getMinBlockZ(),room.minZ());z<=Math.min(tile.getMaxBlockZ(),room.maxZ());z++){
+                var rows=sourceColumn(geom,x,z);if(rows==null)continue;
+                for(var cell:rows){
+                    var p=world(cell.local());if(!room.isInside(p))continue;
+                    if(!new ChunkPos(p).equals(tile))return null;
+                    var now=chunk.getBlockState(p);
+                    // Prior exact receipt is a separate, already validated case.
+                    // Otherwise require the current genuine fresh source-writer
+                    // natural admission, without lazily touching BE metadata.
+                    if(already){
+                        if(!equivalent(now,cell.state().rotate(getRotation())))return null;
+                    }else if(!nativeTerrain(now)||chunk.getBlockEntities().containsKey(p)||chunk.getBlockEntityNbt(p)!=null)return null;
+                    if(first==null)first=p;count++;
+                }
+            }
+        return new RoomOverlap(count,first);
+    }
     public boolean loadedWitness(ServerLevel level,LevelChunk chunk){return valid&&AdaptiveSurfaceWitness.loaded(level,chunk,this);}
     String signature(){
         long origin=getPosition().asLong();Rotation turn=getRotation();var hit=signatureMemo;

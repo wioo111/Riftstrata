@@ -2,12 +2,14 @@
 from pathlib import Path
 import hashlib,json,gzip,struct,sys,array
 from badlands_kitchen_door_overlay import apply,BASE_SOLIDS,DOORS
+from badlands_dead_tree_overlay import apply_tree_bridges,TREE_BRIDGES
 R=Path(__file__).resolve().parents[1]; A=R/'art/world/badlands'; O=R/'src/main/resources/data/riftstrata/badlands_production'
 sha=lambda b:hashlib.sha256(b).hexdigest()
 manifest={n:h for h,n in (line.split('  ',1) for line in (A/'SNAPSHOT.sha256').read_text().splitlines())}
 for name in ('grid.bin','palette.txt'):
  assert sha((A/name).read_bytes())==manifest[name],name
 index=json.loads((A/'integration.json').read_text()); raw,production_palette,overlay=apply((A/'grid.bin').read_bytes(),(A/'palette.txt').read_bytes())
+raw,production_palette,overlay=apply_tree_bridges(raw,production_palette,overlay)
 palette=production_palette.decode().splitlines();assert palette[0]=='air' and len(palette)<65536
 assert len(raw)==224*224*112*2 and index['size']==[224,112,224]
 assert len(index['parts'])==127 and sum(len(v)-1 for v in index['route_support_blocks'].values())==102 and len(index['containers'])==26
@@ -26,7 +28,7 @@ for i,p in enumerate(index['parts']):
  count=sum(v!=0 for (v,) in struct.iter_unpack('<H',data)); assert count>0; occupied+=count
  out[name]=gzip.compress(bytes(data),compresslevel=9,mtime=0)
  assert gzip.decompress(out[name])==data
-assert occupied==BASE_SOLIDS+len(DOORS)
+assert occupied==BASE_SOLIDS+len(DOORS)+len(TREE_BRIDGES)
 assert all(flag or raw[i]==0 for i,flag in enumerate(coverage)), 'omitted nonzero source byte'
 rows=['# order\tx\ty\tz\tdx\tdy\tdz']
 rows += ['\t'.join(map(str,[p['order'],*p['origin'],*p['size']])) for p in index['parts']]

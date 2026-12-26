@@ -209,3 +209,4 @@ spruce_door:facing=west,half=lower,hinge=right,open=true,powered=false
 spruce_door:facing=west,half=upper,hinge=right,open=true,powered=false
 spruce_door:facing=west,half=lower,hinge=left,open=true,powered=false
 spruce_door:facing=west,half=upper,hinge=left,open=true,powered=false
+stripped_dark_oak_log:axis=z

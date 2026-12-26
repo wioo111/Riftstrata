@@ -132,3 +132,54 @@ def apply_tree_bridges(raw,palette,meta):
         assert struct.unpack_from('<H',raw,i)[0]==0
         struct.pack_into('<H',result,i,names.index(state))
     return bytes(result),palette+('\n'.join(added)+'\n').encode(),{**meta,'deadTreeOverlay':[dict(position=list(p),before='air',after=state)for p,state in TREE_BRIDGES.items()]}
+
+# Exact previously authored dark-oak fence cells. Full native directional
+# states keep all original true rails and extend the one new adjacent log edge.
+FENCE_RAILS={
+    (43, 40, 139): 'dark_oak_fence:east=false,north=false,south=true,waterlogged=false,west=false',
+    (47, 38, 143): 'dark_oak_fence:east=false,north=false,south=false,waterlogged=false,west=true',
+    (47, 40, 128): 'dark_oak_fence:east=false,north=false,south=true,waterlogged=false,west=false',
+    (48, 41, 139): 'dark_oak_fence:east=false,north=false,south=false,waterlogged=false,west=true',
+    (51, 38, 132): 'dark_oak_fence:east=true,north=false,south=false,waterlogged=false,west=true',
+    (52, 39, 132): 'dark_oak_fence:east=true,north=true,south=false,waterlogged=false,west=true',
+    (52, 41, 128): 'dark_oak_fence:east=false,north=false,south=false,waterlogged=false,west=true',
+    (53, 45, 88): 'dark_oak_fence:east=false,north=false,south=false,waterlogged=false,west=true',
+    (54, 48, 84): 'dark_oak_fence:east=false,north=false,south=false,waterlogged=false,west=true',
+    (60, 40, 101): 'dark_oak_fence:east=false,north=false,south=true,waterlogged=false,west=false',
+    (64, 38, 105): 'dark_oak_fence:east=false,north=false,south=true,waterlogged=false,west=true',
+    (65, 41, 101): 'dark_oak_fence:east=false,north=false,south=false,waterlogged=false,west=true',
+    (77, 40, 171): 'dark_oak_fence:east=false,north=false,south=true,waterlogged=false,west=false',
+    (81, 38, 175): 'dark_oak_fence:east=false,north=false,south=false,waterlogged=false,west=true',
+    (82, 41, 171): 'dark_oak_fence:east=false,north=false,south=false,waterlogged=false,west=true',
+    (85, 40, 149): 'dark_oak_fence:east=false,north=false,south=true,waterlogged=false,west=false',
+    (89, 38, 153): 'dark_oak_fence:east=false,north=false,south=false,waterlogged=false,west=true',
+    (90, 41, 149): 'dark_oak_fence:east=false,north=false,south=false,waterlogged=false,west=true',
+    (98, 40, 191): 'dark_oak_fence:east=false,north=false,south=true,waterlogged=false,west=false',
+    (103, 41, 191): 'dark_oak_fence:east=false,north=false,south=false,waterlogged=false,west=true',
+    (115, 40, 169): 'dark_oak_fence:east=false,north=false,south=true,waterlogged=false,west=false',
+    (119, 38, 173): 'dark_oak_fence:east=false,north=false,south=false,waterlogged=false,west=true',
+    (120, 41, 169): 'dark_oak_fence:east=false,north=false,south=false,waterlogged=false,west=true',
+    (129, 40, 153): 'dark_oak_fence:east=false,north=false,south=true,waterlogged=false,west=false',
+    (133, 38, 157): 'dark_oak_fence:east=false,north=false,south=true,waterlogged=false,west=true',
+    (134, 41, 153): 'dark_oak_fence:east=false,north=false,south=false,waterlogged=false,west=true',
+    (136, 40, 115): 'dark_oak_fence:east=false,north=false,south=true,waterlogged=false,west=false',
+    (140, 38, 119): 'dark_oak_fence:east=false,north=false,south=true,waterlogged=false,west=true',
+    (141, 41, 115): 'dark_oak_fence:east=false,north=false,south=false,waterlogged=false,west=true',
+    (155, 40, 112): 'dark_oak_fence:east=false,north=false,south=true,waterlogged=false,west=false',
+    (159, 38, 116): 'dark_oak_fence:east=false,north=false,south=false,waterlogged=false,west=true',
+    (160, 41, 112): 'dark_oak_fence:east=false,north=false,south=false,waterlogged=false,west=true',
+    (172, 40, 71): 'dark_oak_fence:east=true,north=false,south=true,waterlogged=false,west=true',
+    (177, 39, 72): 'dark_oak_fence:east=false,north=false,south=false,waterlogged=false,west=true',
+    (178, 42, 68): 'dark_oak_fence:east=false,north=false,south=false,waterlogged=false,west=true',
+}
+def apply_tree_rails(raw,palette,meta):
+    assert hashlib.sha256(raw).hexdigest()=='a89865a17dba12ef465bad5fd802f9a3cff5b8049a52d3709049570e09f75400'
+    assert len(FENCE_RAILS)==35 and not set(FENCE_RAILS)&set(TREE_BRIDGES)
+    names=palette.decode().splitlines()
+    added=sorted(set(FENCE_RAILS.values())-set(names));assert len(added)==6
+    names.extend(added);result=bytearray(raw)
+    for (x,y,z),state in FENCE_RAILS.items():
+        i=((x*224+z)*112+y)*2
+        assert names[struct.unpack_from('<H',raw,i)[0]]=='dark_oak_fence'
+        struct.pack_into('<H',result,i,names.index(state))
+    return bytes(result),palette+('\n'.join(added)+'\n').encode(),{**meta,'deadTreeRailOverlay':[dict(position=list(p),before='dark_oak_fence',after=state)for p,state in FENCE_RAILS.items()]}

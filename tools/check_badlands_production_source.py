@@ -3,7 +3,7 @@
 Source-only; no claim of native collision, placement, survival or cold persistence."""
 from pathlib import Path
 import array,gzip,hashlib,json,struct,sys
-from badlands_dead_tree_overlay import TREE_BRIDGES
+from badlands_dead_tree_overlay import TREE_BRIDGES,FENCE_RAILS
 R=Path(__file__).resolve().parents[1]
 A=R/'art/world/badlands'; O=R/'src/main/resources/data/riftstrata/badlands_production'
 source=(A/'grid.bin').read_bytes(); original=json.loads((A/'integration.json').read_text())
@@ -16,11 +16,14 @@ assert (O/'integration.json').read_bytes()==(A/'integration.json').read_bytes()
 doors={(78,y,z):f'spruce_door:facing=west,half={half},hinge={hinge},open=true,powered=false'
        for z,hinge in ((102,'right'),(103,'left')) for y,half in ((35,'lower'),(36,'upper'))}
 old_palette=(A/'palette.txt').read_bytes()
-assert (O/'palette.txt').read_bytes()==old_palette+('\n'.join(doors.values())+'\nstripped_dark_oak_log:axis=z\n').encode()
+assert (O/'palette.txt').read_bytes()==old_palette+('\n'.join(doors.values())+'\nstripped_dark_oak_log:axis=z\n'+'\n'.join(sorted(set(FENCE_RAILS.values())))+'\n').encode()
 assert manifest['productionOverlay']==[dict(position=list(q),before='air',after=s)for q,s in doors.items()]
 assert manifest['deadTreeOverlay']==[dict(position=list(q),before='air',after=s)for q,s in TREE_BRIDGES.items()]
 assert len(TREE_BRIDGES)==116 and not set(doors)&set(TREE_BRIDGES)
-expected_changes={**doors,**TREE_BRIDGES}
+assert manifest['deadTreeRailOverlay']==[dict(position=list(q),before='dark_oak_fence',after=s)for q,s in FENCE_RAILS.items()]
+assert len(FENCE_RAILS)==35 and not set(FENCE_RAILS)&(set(doors)|set(TREE_BRIDGES))
+expected_changes={**doors,**TREE_BRIDGES,**FENCE_RAILS}
+old_names=old_palette.decode().splitlines()
 palette=(O/'palette.txt').read_text().splitlines()
 restored=bytearray(len(source)); coverage=bytearray(len(source)); exact_solids=0
 rows=(O/'parts.tsv').read_text().splitlines()[1:]
@@ -42,7 +45,7 @@ changes={}
 for i,((a,),(b,)) in enumerate(zip(old_ids,new_ids)):
     if a!=b:
         x,r=divmod(i,224*112);z,y=divmod(r,112)
-        assert a==0 and palette[b]==expected_changes[(x,y,z)]
+        assert (old_names[a]=='dark_oak_fence' if (x,y,z)in FENCE_RAILS else a==0) and palette[b]==expected_changes[(x,y,z)]
         changes[x,y,z]=palette[b]
 assert changes==expected_changes and exact_solids==2361610 and manifest['sourceSolids']==2361610
 assert manifest['gridSHA']==sha(restored) and manifest['paletteSHA']==sha((O/'palette.txt').read_bytes())
@@ -106,6 +109,6 @@ for k in range(4):
                 a,b=rot(x,z,k); assert -8<=(a-112)//16<=8 and -8<=(b-112)//16<=8
 forbidden=[(k,rot(70,255,k)) for k in (1,2)]
 assert all(any((q-112)//16==-9 for q in p)for _,p in forbidden)
-print('SOURCE_STATIC exact 127 parts; 2361610 production solids (2361490 immutable art +4 doors +116 tree bridges); visible/typed',exact_solids-trimmed,'hidden geology',trimmed,
+print('SOURCE_STATIC exact 127 parts; 2361610 production solids (2361490 immutable art +4 doors +116 tree bridges; 35 existing fence state variants); visible/typed',exact_solids-trimmed,'hidden geology',trimmed,
       '; 24 groups/102 route segments, 26 caches, 21 encounter feet, 14 edits; 4 rotations/native +/-8 bounds')
 print('Native behavior, original authored routes, actual local support, protected old/stock interaction and cold survival remain to be tested.')

@@ -1049,10 +1049,327 @@
       ]
     }
   ],
-  "gridSHA": "a89865a17dba12ef465bad5fd802f9a3cff5b8049a52d3709049570e09f75400",
+  "deadTreeRailOverlay": [
+    {
+      "after": "dark_oak_fence:east=false,north=false,south=true,waterlogged=false,west=false",
+      "before": "dark_oak_fence",
+      "position": [
+        43,
+        40,
+        139
+      ]
+    },
+    {
+      "after": "dark_oak_fence:east=false,north=false,south=false,waterlogged=false,west=true",
+      "before": "dark_oak_fence",
+      "position": [
+        47,
+        38,
+        143
+      ]
+    },
+    {
+      "after": "dark_oak_fence:east=false,north=false,south=true,waterlogged=false,west=false",
+      "before": "dark_oak_fence",
+      "position": [
+        47,
+        40,
+        128
+      ]
+    },
+    {
+      "after": "dark_oak_fence:east=false,north=false,south=false,waterlogged=false,west=true",
+      "before": "dark_oak_fence",
+      "position": [
+        48,
+        41,
+        139
+      ]
+    },
+    {
+      "after": "dark_oak_fence:east=true,north=false,south=false,waterlogged=false,west=true",
+      "before": "dark_oak_fence",
+      "position": [
+        51,
+        38,
+        132
+      ]
+    },
+    {
+      "after": "dark_oak_fence:east=true,north=true,south=false,waterlogged=false,west=true",
+      "before": "dark_oak_fence",
+      "position": [
+        52,
+        39,
+        132
+      ]
+    },
+    {
+      "after": "dark_oak_fence:east=false,north=false,south=false,waterlogged=false,west=true",
+      "before": "dark_oak_fence",
+      "position": [
+        52,
+        41,
+        128
+      ]
+    },
+    {
+      "after": "dark_oak_fence:east=false,north=false,south=false,waterlogged=false,west=true",
+      "before": "dark_oak_fence",
+      "position": [
+        53,
+        45,
+        88
+      ]
+    },
+    {
+      "after": "dark_oak_fence:east=false,north=false,south=false,waterlogged=false,west=true",
+      "before": "dark_oak_fence",
+      "position": [
+        54,
+        48,
+        84
+      ]
+    },
+    {
+      "after": "dark_oak_fence:east=false,north=false,south=true,waterlogged=false,west=false",
+      "before": "dark_oak_fence",
+      "position": [
+        60,
+        40,
+        101
+      ]
+    },
+    {
+      "after": "dark_oak_fence:east=false,north=false,south=true,waterlogged=false,west=true",
+      "before": "dark_oak_fence",
+      "position": [
+        64,
+        38,
+        105
+      ]
+    },
+    {
+      "after": "dark_oak_fence:east=false,north=false,south=false,waterlogged=false,west=true",
+      "before": "dark_oak_fence",
+      "position": [
+        65,
+        41,
+        101
+      ]
+    },
+    {
+      "after": "dark_oak_fence:east=false,north=false,south=true,waterlogged=false,west=false",
+      "before": "dark_oak_fence",
+      "position": [
+        77,
+        40,
+        171
+      ]
+    },
+    {
+      "after": "dark_oak_fence:east=false,north=false,south=false,waterlogged=false,west=true",
+      "before": "dark_oak_fence",
+      "position": [
+        81,
+        38,
+        175
+      ]
+    },
+    {
+      "after": "dark_oak_fence:east=false,north=false,south=false,waterlogged=false,west=true",
+      "before": "dark_oak_fence",
+      "position": [
+        82,
+        41,
+        171
+      ]
+    },
+    {
+      "after": "dark_oak_fence:east=false,north=false,south=true,waterlogged=false,west=false",
+      "before": "dark_oak_fence",
+      "position": [
+        85,
+        40,
+        149
+      ]
+    },
+    {
+      "after": "dark_oak_fence:east=false,north=false,south=false,waterlogged=false,west=true",
+      "before": "dark_oak_fence",
+      "position": [
+        89,
+        38,
+        153
+      ]
+    },
+    {
+      "after": "dark_oak_fence:east=false,north=false,south=false,waterlogged=false,west=true",
+      "before": "dark_oak_fence",
+      "position": [
+        90,
+        41,
+        149
+      ]
+    },
+    {
+      "after": "dark_oak_fence:east=false,north=false,south=true,waterlogged=false,west=false",
+      "before": "dark_oak_fence",
+      "position": [
+        98,
+        40,
+        191
+      ]
+    },
+    {
+      "after": "dark_oak_fence:east=false,north=false,south=false,waterlogged=false,west=true",
+      "before": "dark_oak_fence",
+      "position": [
+        103,
+        41,
+        191
+      ]
+    },
+    {
+      "after": "dark_oak_fence:east=false,north=false,south=true,waterlogged=false,west=false",
+      "before": "dark_oak_fence",
+      "position": [
+        115,
+        40,
+        169
+      ]
+    },
+    {
+      "after": "dark_oak_fence:east=false,north=false,south=false,waterlogged=false,west=true",
+      "before": "dark_oak_fence",
+      "position": [
+        119,
+        38,
+        173
+      ]
+    },
+    {
+      "after": "dark_oak_fence:east=false,north=false,south=false,waterlogged=false,west=true",
+      "before": "dark_oak_fence",
+      "position": [
+        120,
+        41,
+        169
+      ]
+    },
+    {
+      "after": "dark_oak_fence:east=false,north=false,south=true,waterlogged=false,west=false",
+      "before": "dark_oak_fence",
+      "position": [
+        129,
+        40,
+        153
+      ]
+    },
+    {
+      "after": "dark_oak_fence:east=false,north=false,south=true,waterlogged=false,west=true",
+      "before": "dark_oak_fence",
+      "position": [
+        133,
+        38,
+        157
+      ]
+    },
+    {
+      "after": "dark_oak_fence:east=false,north=false,south=false,waterlogged=false,west=true",
+      "before": "dark_oak_fence",
+      "position": [
+        134,
+        41,
+        153
+      ]
+    },
+    {
+      "after": "dark_oak_fence:east=false,north=false,south=true,waterlogged=false,west=false",
+      "before": "dark_oak_fence",
+      "position": [
+        136,
+        40,
+        115
+      ]
+    },
+    {
+      "after": "dark_oak_fence:east=false,north=false,south=true,waterlogged=false,west=true",
+      "before": "dark_oak_fence",
+      "position": [
+        140,
+        38,
+        119
+      ]
+    },
+    {
+      "after": "dark_oak_fence:east=false,north=false,south=false,waterlogged=false,west=true",
+      "before": "dark_oak_fence",
+      "position": [
+        141,
+        41,
+        115
+      ]
+    },
+    {
+      "after": "dark_oak_fence:east=false,north=false,south=true,waterlogged=false,west=false",
+      "before": "dark_oak_fence",
+      "position": [
+        155,
+        40,
+        112
+      ]
+    },
+    {
+      "after": "dark_oak_fence:east=false,north=false,south=false,waterlogged=false,west=true",
+      "before": "dark_oak_fence",
+      "position": [
+        159,
+        38,
+        116
+      ]
+    },
+    {
+      "after": "dark_oak_fence:east=false,north=false,south=false,waterlogged=false,west=true",
+      "before": "dark_oak_fence",
+      "position": [
+        160,
+        41,
+        112
+      ]
+    },
+    {
+      "after": "dark_oak_fence:east=true,north=false,south=true,waterlogged=false,west=true",
+      "before": "dark_oak_fence",
+      "position": [
+        172,
+        40,
+        71
+      ]
+    },
+    {
+      "after": "dark_oak_fence:east=false,north=false,south=false,waterlogged=false,west=true",
+      "before": "dark_oak_fence",
+      "position": [
+        177,
+        39,
+        72
+      ]
+    },
+    {
+      "after": "dark_oak_fence:east=false,north=false,south=false,waterlogged=false,west=true",
+      "before": "dark_oak_fence",
+      "position": [
+        178,
+        42,
+        68
+      ]
+    }
+  ],
+  "gridSHA": "1f9421a5270d1b7abceeeccf87f057cc00421d49918578e74f995a293dc6af7c",
   "hiddenBasalSolidRows": 2019931,
   "integrationSHA": "2159a78cb244ff6f635ff3f674738d9d2d2846f7c0c6eb2c40b6248307de257d",
-  "paletteSHA": "8bb9e51f59b041a91696e4053b6c0f2d5442e4095bcd542c3795673db0f1d69b",
+  "paletteSHA": "97015f11fdde405afea1f0669d7d68035173f70a0a617b25e45302c77946b665",
   "parts": 127,
   "partsSHA": {
     "parts/000.bin.gz": "48cc1cc53ea812afcf478a64f0376f322266feb351e53855acd06748691d341e",
@@ -1119,30 +1436,30 @@
     "parts/061.bin.gz": "c3c98fcbfbf4ae58c02de5257887a2517d6c3c28593721fec4114b42f8867576",
     "parts/062.bin.gz": "1aef44fc6b8c654e2120937cf9d7b462d9dba6dcfa7caa6e0c49d1b9df1f47ef",
     "parts/063.bin.gz": "c67a0b00047f3e0628956a7137956add2ccf03a4c06637b33ea993d7c4075cf5",
-    "parts/064.bin.gz": "23c9d8a6641ace3ad10f3b413ea37123493798f5d3dfbf0802327c4731b99684",
+    "parts/064.bin.gz": "868db3c0d4be05b9973f71b5e1dda07dd7393e1ae8cd748e5d6d693acd5a04e9",
     "parts/065.bin.gz": "cb9ac46cc254273cf31661093b37855ccd061fb21f74501c6edb7fa6e734e337",
     "parts/066.bin.gz": "3cb65e52b37a3087eea08e6e4984a71da1f9cb77424c8d80346934bb16e67eda",
     "parts/067.bin.gz": "7eec67b8286223f14fd2b0235cc924505db39d9922c3ee2236678b124099056a",
-    "parts/068.bin.gz": "41801ec281540f31102dac9a7c06d57565058b2c354199804ba7970547584485",
+    "parts/068.bin.gz": "1679e1ed3e1cc1a58583c81483dff4a628ea8f64a4d461de5076723b7aab805c",
     "parts/069.bin.gz": "9ba5f79ae9a009d180e458d29783dde2069ee66f677cfc6f87ba93577a175bb0",
     "parts/070.bin.gz": "cf7123320d8d9ca8224aedb40a02163ddbb90f503975625f6327ca0c9c29be77",
-    "parts/071.bin.gz": "933655abe881d0679ea8dc9c8e1a20430360be5ef269e82179a9bc0937b95918",
-    "parts/072.bin.gz": "a37601d5b109f9887b86327ff8aa55aa10d6f6bb5afd6578c2b4852c626c98cd",
+    "parts/071.bin.gz": "a67a4e2aa9624e1fb9e58a7dfe0a4b641b770d1cbc68270a1144e38c53f1cbd6",
+    "parts/072.bin.gz": "67cf9e6441afeb96d1eea3505a14449240f06432d768aad08b59bee73fb9aa30",
     "parts/073.bin.gz": "e9a6b2df50a1a75930d1a2304db87368654254a22fbd51b609b556cf2c7ba683",
-    "parts/074.bin.gz": "1700fd096e9d32fc99aa7f5c8da228f510dfb3b615667421dc05247220cf961c",
-    "parts/075.bin.gz": "1ee038a2bd18b2b2cc4252d01ee5299e46f2390c633fa27c92c06303d90888f5",
+    "parts/074.bin.gz": "a27dd2341bc874fd055f7869e927cb2b49ee74038870994f9df77fd136988fc0",
+    "parts/075.bin.gz": "b7fdd065cdb1e14c7c6c06bf2df82c52340a39bb60475b94c0c72a4a6eec33e3",
     "parts/076.bin.gz": "cb15b86f70000cd38cba6edb7f32f5314f797082a97922331a7b2dffbc3c7820",
     "parts/077.bin.gz": "8056ad948fb03f305e85a0a0a19f0120b37538003d4c472a6f0e1a888727e563",
-    "parts/078.bin.gz": "6e2365e21109116f9c79ed236098a9c8ecc1b580686a504d400657fb38bc4b38",
-    "parts/079.bin.gz": "dc1dacceaa6d1d0a17d86d0bcc673fa0460a5694226c5f6735bda3e58b1fe078",
+    "parts/078.bin.gz": "6e82f3058787c6d4193384f21883e8d72691a43141eb8601895334ae35b9e0d3",
+    "parts/079.bin.gz": "6785028e9553d878dcee866d9248f4537ede5afb9776ca5d082132fb46e53ba4",
     "parts/080.bin.gz": "29a4b62af8e3660a0fb212653a77f3c2a91b2fa3b9453e7d98991cbe074f2135",
-    "parts/081.bin.gz": "999dbbc616cea9b5f28460a7c84046018bb444f3dc628127e42ca59885530638",
+    "parts/081.bin.gz": "b8afc9c42284af34aeb12228413f9e82ea6a331ed9a8088c2fdb0c0dec0fa977",
     "parts/082.bin.gz": "c4f6513d61031a00e16055f499ee0701002945a601135d7ce0ac4235b11e3d0e",
     "parts/083.bin.gz": "9124fce8f1fd2c61228d35ef336f46f6bce43ea4b59d975b862524fef4acf4db",
     "parts/084.bin.gz": "98b34ccd9f6d593bc8b843b4826d8cb2aba15005bdf2e9e72c346afa840fd242",
     "parts/085.bin.gz": "eb017403c79a0bd1ea07d92eca0e532981207eede2aa20a710da1b34ebdb1a73",
-    "parts/086.bin.gz": "4c3d4a1983d5eb341ee300a7000e78520cf5df6741b5599379709521975c73ba",
-    "parts/087.bin.gz": "e71e2189fdbbbaac85cbb5f778c8da72efc70cebfd0320d5fd252d5a04325a1b",
+    "parts/086.bin.gz": "8bb0e278ebbb19e323f7cc2c705cff25f0f0f6b22c602b69ea6ef9d6a6f2b668",
+    "parts/087.bin.gz": "0739e5df1ee9e32445a0162b20086877147bc9cd7672fbe3455d98ec7350d4c2",
     "parts/088.bin.gz": "8e3ff5b629d9df2ea6e81b4e0a38937e3a16ba444bade59fe8b34ac1c9ad71be",
     "parts/089.bin.gz": "4abb0895ba2e35a341dc30a60b65d910598279798fcd1cafb2eca1d771d274a9",
     "parts/090.bin.gz": "98b27d50e84e9a597a93696f01ae226057de6932192d706d624e1a4f9522ed1a",

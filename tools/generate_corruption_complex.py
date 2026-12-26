@@ -255,6 +255,17 @@ def template(raw,variant):
     for name,p in LOOT.items():
         loot=(10,{b'id':(8,b'minecraft:barrel'),b'LootTable':(8,('riftstrata:chests/production/corruption/'+name).encode())})
         put(p,'barrel',{'facing':'up','open':'false'},loot)
+    # Close the previously untyped south side of the lower east ring. The
+    # adjacent complete authored passage identifies the exact missing wall;
+    # retain every existing block/air row, cache and resident.
+    start=(76,74)[variant]
+    for x in range(start,102):
+        for y in range(17,22):
+            near=(x,y,103);p=(x,y,104)
+            expected='cobbled_deepslate' if y==17 else 'deepslate' if y==21 else 'air'
+            assert near in new and new[near]==(state(expected,{}),None),(variant,near)
+            assert p not in old and p not in new,(variant,p)
+            put(p,'deepslate_bricks')
     rows.extend(row for p,row in old.items()if p not in replaced)
     for p,(b,be) in sorted(new.items(),key=lambda row:(row[0][1],row[0][0],row[0][2])):
         if b not in pal:pal.append(b)

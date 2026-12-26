@@ -1,4 +1,5 @@
 package dev.riftstrata.world.abyss;
+import java.util.ArrayList;
 
 import com.mojang.serialization.Codec;
 import com.google.gson.JsonElement;
@@ -100,7 +101,23 @@ public final class AbyssTrench extends Structure {
                 var p=OceanDistrictLayout.build(c,center,root,sign,upper,quarter);if(p.isEmpty()){unresolved=true;continue;}
                 var v=MarineAdaptivePiece.stockCity(c,survey,p.get());
                 if(v==clear)v=MarineAdaptivePiece.higher(c,survey,p.get(),"riftstrata:abyss_trench");
-                if(v==clear)return new MarineAdaptivePiece.Plan(clear,p.get(),point);
+                if(v==clear){
+                    // Preserve the first admitted layout. Optional marker cannot
+                    // select a root/sign/rotation or make a valid route fail.
+                    var original=p.get();var firstPiece=original.get(0);
+                    for(int side=1;side<=2;side++){
+                        try{
+                            var optional=firstPiece.withHighMarker(c,side);
+                            if(optional.isEmpty())continue;
+                            var trial=new ArrayList<>(original);trial.set(0,optional.get());
+                            var rise=HighMarineMarker.position(optional.get(),side,false);var down=HighMarineMarker.position(optional.get(),side,true);
+                            boolean owned=true;for(int i=1;i<trial.size();i++)if(trial.get(i).relation(c,BoundingBox.fromCorners(rise,rise.above()))!=clear||trial.get(i).relation(c,BoundingBox.fromCorners(down,down))!=clear){owned=false;break;}
+                            if(owned&&MarineAdaptivePiece.stockCity(c,survey,trial)==clear&&MarineAdaptivePiece.higher(c,survey,trial,"riftstrata:abyss_trench")==clear)
+                                return new MarineAdaptivePiece.Plan(clear,trial,point);
+                        }catch(RuntimeException unavailable){/* optional decoration cannot reject original */}
+                    }
+                    return new MarineAdaptivePiece.Plan(clear,original,point);
+                }
                 if(v==unknown)unresolved=true;
             }
             return MarineAdaptivePiece.Plan.failure(unresolved?unknown:conflict);

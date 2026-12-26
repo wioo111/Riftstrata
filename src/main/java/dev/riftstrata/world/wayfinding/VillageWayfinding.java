@@ -273,7 +273,7 @@ public final class VillageWayfinding {
         return key==null?name.append(" · ").append(next):Component.translatable("riftstrata.wayfinding.search."+key,name,next);
     }
 
-    private static Component direction(BlockPos origin, BlockPos anchor) {
+    public static Component direction(BlockPos origin, BlockPos anchor) {
         double x = (double) anchor.getX() - origin.getX(), z = (double) anchor.getZ() - origin.getZ();
         if (x*x + z*z <= 16) return Component.translatable("riftstrata.wayfinding.dir.near");
         int sector = Math.floorMod((int) Math.round(Math.atan2(x, -z) * 4 / Math.PI), 8);

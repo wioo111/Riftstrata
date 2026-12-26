@@ -1590,5 +1590,16 @@
   "riftstrata.summon_sensing.sea.high_surface": "Enter through the surface opening; keep the return current beside you.",
   "riftstrata.summon_sensing.lost.road_supply": "Go round the broken cart for the supplies on its bed.",
   "riftstrata.summon_sensing.sea.bank": "Use this low bank to enter or leave the shaft.",
-  "riftstrata.summon_sensing.sea.breathe": "Catch your breath in the air pocket before taking the return current."
+  "riftstrata.summon_sensing.sea.breathe": "Catch your breath in the air pocket before taking the return current.",
+  "riftstrata.wayfinding.menu.available": "Chart ready in the trade list.",
+  "riftstrata.wayfinding.menu.restock": "Chart sold out; await restock.",
+  "riftstrata.wayfinding.menu.sold_out": "Chart sold out.",
+  "riftstrata.wayfinding.menu.alternate_entrance": "No chart for sale. %1$s entrance %2$s from here · %3$s.",
+  "riftstrata.wayfinding.menu.alternate_area": "No chart for sale. %1$s area %2$s from here · %3$s (entrance unverified).",
+  "riftstrata.wayfinding.menu.pending": "Surveying %1$s; no empty chart · %2$s.",
+  "riftstrata.wayfinding.menu.not_found": "Last survey found no mappable %1$s · %2$s.",
+  "riftstrata.wayfinding.menu.interrupted": "%1$s survey incomplete · %2$s; follow physical signs.",
+  "riftstrata.wayfinding.menu.queued": "Village survey queued; no verified chart · %s.",
+  "riftstrata.wayfinding.menu.interval": "No verified chart; village survey interval. Check later · %s.",
+  "riftstrata.wayfinding.menu.unknown": "No verified chart; look for physical signs · %s."
 }

@@ -1566,5 +1566,49 @@
   "riftstrata.summon_sensing.sea.breathe": [
     "在气室换足气，再走回流。",
     "Catch your breath in the air pocket before taking the return current."
+  ],
+  "riftstrata.wayfinding.menu.available": [
+    "模组地图已备好，可查看交易项。",
+    "Chart ready in the trade list."
+  ],
+  "riftstrata.wayfinding.menu.restock": [
+    "地图已售罄，可等原版补货。",
+    "Chart sold out; await restock."
+  ],
+  "riftstrata.wayfinding.menu.sold_out": [
+    "地图已售罄。",
+    "Chart sold out."
+  ],
+  "riftstrata.wayfinding.menu.alternate_entrance": [
+    "这次无图可售；%1$s入口在此处%2$s · %3$s。",
+    "No chart for sale. %1$s entrance %2$s from here · %3$s."
+  ],
+  "riftstrata.wayfinding.menu.alternate_area": [
+    "这次无图可售；往此处%2$s的%1$s一带 · %3$s（入口未核实）。",
+    "No chart for sale. %1$s area %2$s from here · %3$s (entrance unverified)."
+  ],
+  "riftstrata.wayfinding.menu.pending": [
+    "正在勘查%1$s；暂不售空图 · %2$s。",
+    "Surveying %1$s; no empty chart · %2$s."
+  ],
+  "riftstrata.wayfinding.menu.not_found": [
+    "上次勘查未找到可标出的%1$s · %2$s。",
+    "Last survey found no mappable %1$s · %2$s."
+  ],
+  "riftstrata.wayfinding.menu.interrupted": [
+    "%1$s勘查未完成 · %2$s；可先沿实物找。",
+    "%1$s survey incomplete · %2$s; follow physical signs."
+  ],
+  "riftstrata.wayfinding.menu.queued": [
+    "村庄勘查已排队；暂无可信图 · %s。",
+    "Village survey queued; no verified chart · %s."
+  ],
+  "riftstrata.wayfinding.menu.interval": [
+    "暂无可信图；村庄仍在勘查间隔，稍后再看 · %s。",
+    "No verified chart; village survey interval. Check later · %s."
+  ],
+  "riftstrata.wayfinding.menu.unknown": [
+    "暂无可信图；可先沿实物找 · %s。",
+    "No verified chart; look for physical signs · %s."
   ]
 }

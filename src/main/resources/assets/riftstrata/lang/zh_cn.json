@@ -1590,5 +1590,16 @@
   "riftstrata.summon_sensing.sea.high_surface": "顺水口下潜，留意旁边的回流。",
   "riftstrata.summon_sensing.lost.road_supply": "绕到破车侧面，车板上还有补给。",
   "riftstrata.summon_sensing.sea.bank": "井边这处平岸可以上下水。",
-  "riftstrata.summon_sensing.sea.breathe": "在气室换足气，再走回流。"
+  "riftstrata.summon_sensing.sea.breathe": "在气室换足气，再走回流。",
+  "riftstrata.wayfinding.menu.available": "模组地图已备好，可查看交易项。",
+  "riftstrata.wayfinding.menu.restock": "地图已售罄，可等原版补货。",
+  "riftstrata.wayfinding.menu.sold_out": "地图已售罄。",
+  "riftstrata.wayfinding.menu.alternate_entrance": "这次无图可售；%1$s入口在此处%2$s · %3$s。",
+  "riftstrata.wayfinding.menu.alternate_area": "这次无图可售；往此处%2$s的%1$s一带 · %3$s（入口未核实）。",
+  "riftstrata.wayfinding.menu.pending": "正在勘查%1$s；暂不售空图 · %2$s。",
+  "riftstrata.wayfinding.menu.not_found": "上次勘查未找到可标出的%1$s · %2$s。",
+  "riftstrata.wayfinding.menu.interrupted": "%1$s勘查未完成 · %2$s；可先沿实物找。",
+  "riftstrata.wayfinding.menu.queued": "村庄勘查已排队；暂无可信图 · %s。",
+  "riftstrata.wayfinding.menu.interval": "暂无可信图；村庄仍在勘查间隔，稍后再看 · %s。",
+  "riftstrata.wayfinding.menu.unknown": "暂无可信图；可先沿实物找 · %s。"
 }

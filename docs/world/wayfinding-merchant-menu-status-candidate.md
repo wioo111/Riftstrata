@@ -18,6 +18,9 @@ Actual acceptance (F sole native/GUI owner, fixed current seed and no rerolls):
   roster, no new fake order, no new chart allocation merely to display.
   Capture real Chinese and English caption at two usable GUI scales (no price,
   offer, slot or tooltip obstruction), and actual current menu/session packets.
+  The caption is drawn on Forge's native background-rendered stage; the
+  ordinary MerchantScreen panel, list and tooltips draw later. Check this on
+  actual screenshots, including an item tooltip near the caption.
 - Actual pending from native result; wait 40–50 s; distinguish true terminal
   no-result or interruption from queued/expired/unknown; actual rapid close and
   reopen within regional cooldown retains truthful status or current read-only
@@ -28,7 +31,9 @@ Actual acceptance (F sole native/GUI owner, fixed current seed and no rerolls):
   No invented direction or valid chart. If old row blocks B, caption names
   genuine B and from-here direction plus physical clue; A's row economics and
   held/old map unchanged; normal/shift stale checkout no charge. Valid exhausted
-  rows report stock, no fabricated restock. While ordinary payment inputs and
+  rows report stock, no fabricated restock. Distinct sold-out usable A and
+  stale existing B with independently ready genuine B must still display B's
+  clue; only the exact usable exhausted target is excluded. While ordinary payment inputs and
   cursor are occupied, no stock repair/append; idle native update unchanged.
 - Where a genuine route/map becomes saleable, actual ordinary native paid trade
   using earned inventory and exact price, real map ID, same root/source; use

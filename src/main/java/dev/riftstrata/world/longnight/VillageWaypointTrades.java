@@ -521,18 +521,20 @@ public final class VillageWaypointTrades {
      * checkout proof. Never issue an item, start a search, or follow a route. */
     private static Component routeStatus(ServerLevel level,WarmQueue queue,ServerPlayer player,
             AbstractVillager merchant,OpenOffers watch,@javax.annotation.Nullable List<VillageWayfinding.MerchantChart> ready){
-        boolean exhausted=false;
+        var exhaustedTargets=new java.util.HashSet<ResourceLocation>();
         var offers=merchant.getOffers();
         for(var offer:offers){
             var map=offer.getResult();
-            if(VillageWayfinding.mapTarget(map)==null||!WayfindingMerchantCheckout.currentlySaleable(level,map))continue;
+            var target=VillageWayfinding.mapTarget(map);
+            if(target==null||!WayfindingMerchantCheckout.currentlySaleable(level,map))continue;
             if(!offer.isOutOfStock())return menuStatus("available");
-            exhausted=true;
+            // A stale row's target must not hide a genuine alternative merely
+            // because a different, usable chart happens to be sold out.
+            exhaustedTargets.add(target);
         }
         if(ready==null)ready=readyCharts(level,merchant,watch.origin,watch.tier,player);
-        var offered=offeredTargets(offers);
         for(var chart:ready){
-            if(offered.contains(chart.route().target())&&exhausted)continue;
+            if(exhaustedTargets.contains(chart.route().target()))continue;
             // This is the very same genuine ready candidate as the native
             // offer path. Its direction starts at this merchant, not the player.
             // A verified area still does not assert a verified entrance.
@@ -544,7 +546,7 @@ public final class VillageWaypointTrades {
                 Component.translatable(chart.route().shortKey()),VillageWayfinding.direction(watch.origin,chart.anchor()),
                 physicalClue(chart.route()));
         }
-        if(exhausted)return menuStatus(merchant.canRestock()?"restock":"sold_out");
+        if(!exhaustedTargets.isEmpty())return menuStatus(merchant.canRestock()?"restock":"sold_out");
 
         long region=regionOf(watch.origin),now=level.getGameTime();
         var job=queue.pending.get(region);

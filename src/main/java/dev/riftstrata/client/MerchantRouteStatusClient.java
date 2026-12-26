@@ -40,7 +40,9 @@ public final class MerchantRouteStatusClient {
     @SubscribeEvent public static void closing(ScreenEvent.Closing e){clear();}
     @SubscribeEvent public static void logout(ClientPlayerNetworkEvent.LoggingOut e){clear();highestSession=0;}
 
-    @SubscribeEvent public static void render(ScreenEvent.Render.Post e){
+    // Forge posts this after the world background and before the native
+    // MerchantScreen renders its panel, offer rows and tooltips.
+    @SubscribeEvent public static void render(ScreenEvent.BackgroundRendered e){
         if(!(e.getScreen() instanceof MerchantScreen current))return;
         var mc=Minecraft.getInstance();
         if(current!=screen||mc.player==null||mc.player.containerMenu!=current.getMenu()){clear();return;}

@@ -40,6 +40,50 @@ assert "PLAY_TO_SERVER" not in n and "getString()" not in n
 for x in ("mc.player.containerMenu!=current.getMenu()","current.getMenu().containerId!=view.menuId()","view.session()<=highestSession","activeSession!=view.session()","ScreenEvent.Opening","ScreenEvent.Closing","LoggingOut","mc.font.split(text,width-12)","y+h>current.height-2"):
     assert x in c,x
 assert "setScreen(" not in c and "new MerchantScreen(" not in c and "RegisterGuiOverlaysEvent" not in c
+# The two guard regressions are source-exact. Preserve a4ff as an actual rejected
+# negative for both, rather than silently evaluating only the repaired branch.
+PREVIOUS="a4ff7d5d9310acdfc0061495305d564a591b14dbb67568078175f4fce5b16cf7"
+def stock_guard(text):
+    view=span(text,"private static Component routeStatus","long region=regionOf(watch.origin)")
+    assert "var exhaustedTargets=new java.util.HashSet<ResourceLocation>();" in view
+    assert view.index("var target=VillageWayfinding.mapTarget(map);") < view.index("if(target==null||!WayfindingMerchantCheckout.currentlySaleable(level,map))continue;") < view.index('if(!offer.isOutOfStock())return menuStatus("available");') < view.index("exhaustedTargets.add(target);")
+    assert view.count("exhaustedTargets.add(")==1
+    assert "if(exhaustedTargets.contains(chart.route().target()))continue;" in view
+    assert "offered.contains(" not in view and "offeredTargets(" not in view
+    assert view.index("if(exhaustedTargets.contains(chart.route().target()))continue;") < view.index("Wayfinding.saleEntrance(level,target,chart.anchor())") < view.index('if(!exhaustedTargets.isEmpty())return menuStatus(merchant.canRestock()?"restock":"sold_out");')
+    return view
+def background_guard(text):
+    assert "render(ScreenEvent.BackgroundRendered e)" in text
+    assert "ScreenEvent.Render.Post" not in text
+for guard,original in ((stock_guard,load(PREVIOUS,L)),(background_guard,load(PREVIOUS,C))):
+    try:
+        guard(original)
+    except AssertionError:
+        pass
+    else:
+        raise AssertionError("original a4ff unexpectedly satisfied corrected guard")
+stock_guard(t)
+background_guard(c)
+
+# Static truth table for the exact set-membership guard above. Each row is
+# (target, current native proof, exhausted) and each ready candidate is already
+# proof-checked. This is a method-level abstract control, not native execution.
+def decision(rows,ready):
+    exhausted_targets=set()
+    for target,saleable,exhausted in rows:
+        if target is None or not saleable:continue
+        if not exhausted:return "available"
+        exhausted_targets.add(target)
+    for target in ready:
+        if target not in exhausted_targets:return ("alternative",target)
+    return "sold_out" if exhausted_targets else "no_verified"
+assert decision([("A",True,True),("B",False,True)],["B"])==("alternative","B")
+assert decision([("A",True,True),("B",False,False)],["A","B"])==("alternative","B")
+assert decision([("A",True,True)],["A"])=="sold_out"
+assert decision([("A",True,False),("B",False,True)],["B"])=="available"
+assert decision([("B",False,True)],[])=="no_verified"
+assert decision([("A",True,True),("B",True,True)],["B"])=="sold_out"
+
 source="tools/contextual_copy.json"
 old,new=(json.loads(load(x,source)) for x in (BASE,REV))
 added={k:v for k,v in new.items() if k not in old}
@@ -53,4 +97,4 @@ for i,lang in enumerate(("zh_cn","en_us")):
         assert pair[i] and sorted(re.findall(r"%[123]\$s|%s",pair[0]))==sorted(re.findall(r"%[123]\$s|%s",pair[1])),k
 for path in ("world/wayfinding/Wayfinding.java","world/wayfinding/WayfindingDirectory.java","world/wayfinding/WayfindingRegionRead.java","world/wayfinding/WayfindingMerchantCheckout.java","progression/ProgressionNetwork.java"):
     assert load(BASE,J+path)==load(REV,J+path),path
-print("PASS source-only original mechanics, native proof boundaries, optional packet, view lifecycle, locale authority; native GUI NOT RUN")
+print("PASS source-only original mechanics, native proof boundaries, optional packet, view lifecycle, locale authority; 2 original guard negatives, 6 abstract stock cases; native GUI NOT RUN")

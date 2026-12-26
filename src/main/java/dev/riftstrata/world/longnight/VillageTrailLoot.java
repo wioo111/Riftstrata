@@ -31,7 +31,7 @@ public final class VillageTrailLoot extends LootModifier {
         .apply(i,VillageTrailLoot::new));
     private static final DeferredRegister<Codec<? extends IGlobalLootModifier>> REGISTER =
         DeferredRegister.create(ForgeRegistries.Keys.GLOBAL_LOOT_MODIFIER_SERIALIZERS,Riftstrata.ID);
-    static { REGISTER.register("village_trail",() -> CODEC); }
+    static { REGISTER.register("village_trail",() -> CODEC); REGISTER.register("everyday_sea_contact",() -> dev.riftstrata.world.abyss.EverydaySeaLoot.CODEC); }
     private final ResourceLocation item;
     private final float chance;
     private final boolean cartographer;

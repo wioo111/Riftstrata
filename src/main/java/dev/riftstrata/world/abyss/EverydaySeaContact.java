@@ -4,6 +4,9 @@ import dev.riftstrata.Riftstrata;
 import dev.riftstrata.world.crafts.CraftsMaterials;
 import dev.riftstrata.world.wayfinding.VillageWayfinding;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
+import java.lang.invoke.MethodType;
+import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
@@ -21,9 +24,15 @@ import net.minecraft.tags.BiomeTags;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.world.entity.vehicle.Boat;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.projectile.FishingHook;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.storage.loot.LootContext;
+import net.minecraft.world.level.storage.loot.LootParams;
+import net.minecraft.world.level.storage.loot.LootTable;
+import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.Mirror;
@@ -35,6 +44,7 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.util.FakePlayer;
 import net.minecraftforge.event.entity.EntityEvent;
+import net.minecraftforge.event.entity.EntityJoinLevelEvent;
 import net.minecraftforge.event.entity.EntityTeleportEvent;
 import net.minecraftforge.event.entity.player.ItemFishedEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
@@ -52,7 +62,23 @@ public final class EverydaySeaContact {
     private static final ResourceLocation SALVAGE=id("long_night/trail/sea_salvage"),CHART=id("long_night/trail/wreck_chart");
     private static final ResourceLocation WRECK=id("abyss/large_wreck"),SEA_CITY=id("deep_sea_trench");
     private static final int[][] MASTS={{20,30,28},{49,32,30},{81,27,25}};
-    private record Pending(ServerLevel origin,ItemFishedEvent event,int before,long tick,boolean salvage,boolean chart) {}
+    private static final ResourceLocation FISH_TABLE=new ResourceLocation("minecraft","gameplay/fishing");
+    private static final StackWalker FRAMES=StackWalker.getInstance(StackWalker.Option.RETAIN_CLASS_REFERENCE);
+    private static final MethodType ROLL=MethodType.methodType(ObjectArrayList.class,LootParams.class);
+    private static final MethodType RETRIEVE=MethodType.methodType(int.class,ItemStack.class);
+    private static final class Reward {
+        final ItemStack stack; final ResourceLocation observation; final ServerLevel level;
+        EntityJoinLevelEvent join; ItemEntity entity; boolean picked;
+        Reward(ItemStack stack,ResourceLocation observation,ServerLevel level){this.stack=stack;this.observation=observation;this.level=level;}
+    }
+    private static final class Pending {
+        final ServerLevel origin; final FishingHook hook; final int before; final long tick;
+        final java.util.List<Reward> rewards; ItemFishedEvent event;
+        Pending(ServerLevel origin,FishingHook hook,int before,long tick,java.util.List<Reward> rewards){this.origin=origin;this.hook=hook;this.before=before;this.tick=tick;this.rewards=rewards;}
+    }
+    // Only the at-most-two authoritative stack identities per outstanding actual retrieval.
+    private static final Map<ItemStack,Reward> REWARDS=new IdentityHashMap<>();
+    private static final Map<ItemEntity,Reward> ADMISSIONS=new IdentityHashMap<>();
     private record BoatGate(long next, Long lastRoot) {}
     private record Wreck(long root,BlockPos mast) {}
     private static final Map<UUID,Pending> FISHING=new HashMap<>();
@@ -73,50 +99,94 @@ public final class EverydaySeaContact {
         var a=p.serverLevel().getServer().getAdvancements().getAdvancement(id);
         if(a!=null&&!p.getAdvancements().getOrStartProgress(a).isDone())p.getAdvancements().award(a,"observed");
     }
-    @SubscribeEvent(priority=EventPriority.LOWEST)
-    public static void fish(ItemFishedEvent e){
-        if(!(e.getEntity() instanceof ServerPlayer p)||!recipient(p)||e.getHookEntity().getPlayerOwner()!=p
-            ||e.getHookEntity().level()!=p.level()||FISHING.containsKey(p.getUUID())
-            ||e.getDrops().stream().noneMatch(s->s.is(ItemTags.FISHES)))return;
-        var l=p.serverLevel();var hook=e.getHookEntity();BlockPos at=hook.blockPosition();
-        if((!wet(l,at)&&!wet(l,at.below()))||!ocean(l,at))return;
-        boolean salvage=available(p,SALVAGE);
-        boolean chart=available(p,CHART)&&nearby(l,at,null)!=null;
-        // Reject duplicated drops delivered by another compatible loot modifier.
-        salvage&=e.getDrops().stream().noneMatch(s->s.is(CraftsMaterials.SCRAP_COPPER_PARTS.get()));
-        chart&=e.getDrops().stream().noneMatch(s->s.hasTag()&&s.getTag().getBoolean("RiftstrataWreckClue"));
-        if(!salvage&&!chart)return;
-        if(salvage)e.getDrops().add(new ItemStack(CraftsMaterials.SCRAP_COPPER_PARTS.get()));
+    // Forge 47.3.0 ItemFishedEvent copies the loot list. Only the original
+    // LootTable result, returned to FishingHook.retrieve, controls actual drop entities.
+    private static boolean nativeRoll(){
+        return FRAMES.walk(frames->{
+            var it=frames.limit(32).iterator();
+            while(it.hasNext()){
+                var f=it.next();
+                if(f.getDeclaringClass()!=LootTable.class||!ROLL.equals(f.getMethodType()))continue;
+                if(!it.hasNext())return false;
+                var caller=it.next();return caller.getDeclaringClass()==FishingHook.class&&RETRIEVE.equals(caller.getMethodType());
+            }
+            return false;
+        });
+    }
+    private static boolean nativeRetrieve(){
+        return FRAMES.walk(frames->frames.limit(32).anyMatch(f->f.getDeclaringClass()==FishingHook.class&&RETRIEVE.equals(f.getMethodType())));
+    }
+    static ObjectArrayList<ItemStack> authoritativeFishLoot(ObjectArrayList<ItemStack> loot,LootContext cx){
+        if(!FISH_TABLE.equals(cx.getQueriedLootTableId())||!(cx.getParamOrNull(LootContextParams.THIS_ENTITY) instanceof FishingHook hook)
+            ||!(hook.getPlayerOwner() instanceof ServerPlayer p)||!recipient(p)||p.fishing!=hook||!hook.isAlive()
+            ||hook.level()!=p.level()||cx.getLevel()!=p.level()||cx.getParamOrNull(LootContextParams.KILLER_ENTITY)!=p
+            ||!hook.position().equals(cx.getParamOrNull(LootContextParams.ORIGIN))||FISHING.containsKey(p.getUUID())
+            ||loot.stream().noneMatch(s->s.is(ItemTags.FISHES)))return loot;
+        var l=p.serverLevel();BlockPos at=hook.blockPosition();
+        if((!wet(l,at)&&!wet(l,at.below()))||!ocean(l,at)||!nativeRoll())return loot;
+        boolean salvage=available(p,SALVAGE)&&loot.stream().noneMatch(s->s.is(CraftsMaterials.SCRAP_COPPER_PARTS.get()));
+        boolean chart=available(p,CHART)&&nearby(l,at,null)!=null&&loot.stream().noneMatch(s->s.hasTag()&&s.getTag().getBoolean("RiftstrataWreckClue"));
+        if(!salvage&&!chart)return loot;
+        var rewards=new java.util.ArrayList<Reward>(2);
+        if(salvage)rewards.add(new Reward(new ItemStack(CraftsMaterials.SCRAP_COPPER_PARTS.get()),SALVAGE,l));
         if(chart){
             ItemStack book=VillageWayfinding.newClueBook(l,at,SEA_CITY);
             book.getOrCreateTag().putBoolean("RiftstrataWreckClue",true);
-            e.getDrops().add(book);
+            rewards.add(new Reward(book,CHART,l));
         }
-        // Forge's fishing event precedes native retrieval. Do not spend the
-        // hidden observation if the event was canceled; only a real fish stat
-        // increment in this actual player's retrieval completes it.
-        var stat=Stats.CUSTOM.get(Stats.FISH_CAUGHT);int before=p.getStats().getValue(stat);
-        var server=l.getServer();UUID who=p.getUUID();long now=l.getGameTime();var token=new Pending(l,e,before,now,salvage,chart);
+        var server=l.getServer();UUID who=p.getUUID();var stat=Stats.CUSTOM.get(Stats.FISH_CAUGHT);
+        var token=new Pending(l,hook,p.getStats().getValue(stat),l.getGameTime(),java.util.List.copyOf(rewards));
         FISHING.put(who,token);
+        for(var reward:rewards){REWARDS.put(reward.stack,reward);loot.add(reward.stack);}
+        // The actual native call finishes before this task. A canceled event emits no items/stat.
         server.tell(new TickTask(server.getTickCount(),()->{
             if(FISHING.get(who)!=token)return;
             var actual=server.getPlayerList().getPlayer(who);
-            // A native logout/clone handler settles the original actual player before its
-            // state is saved. Do not drop a successful retrieval just because the connection closed.
-            if(actual!=null)settle(actual,token);
-            else FISHING.remove(who,token);
+            if(actual!=null)settle(actual,token);else forget(who,token);
         }));
+        return loot;
+    }
+    @SubscribeEvent(priority=EventPriority.LOWEST,receiveCanceled=true)
+    public static void fish(ItemFishedEvent e){
+        if(!(e.getEntity() instanceof ServerPlayer p))return;
+        var token=FISHING.get(p.getUUID());
+        if(token!=null&&token.event==null&&token.hook==e.getHookEntity()&&token.origin==p.level()&&token.hook.getPlayerOwner()==p)token.event=e;
+    }
+    @SubscribeEvent(priority=EventPriority.LOWEST,receiveCanceled=true)
+    public static void rewardJoin(EntityJoinLevelEvent e){
+        if(REWARDS.isEmpty()||e.loadedFromDisk()||!(e.getEntity() instanceof ItemEntity item))return;
+        var reward=REWARDS.get(item.getItem());
+        if(reward==null||reward.join!=null||e.getLevel()!=reward.level||!nativeRetrieve())return;
+        // Exact original stack identity; no spatial scan or item injection.
+        reward.join=e;reward.entity=item;ADMISSIONS.put(item,reward);
+    }
+    @SubscribeEvent
+    public static void rewardPickup(PlayerEvent.ItemPickupEvent e){
+        if(ADMISSIONS.isEmpty())return;
+        var reward=ADMISSIONS.get(e.getOriginalEntity());
+        if(reward!=null&&e.getEntity().level()==reward.level&&e.getStack().getCount()==1&&sameReward(e.getStack(),reward))reward.picked=true;
+    }
+    private static boolean sameReward(ItemStack stack,Reward reward){
+        return reward.observation.equals(SALVAGE)?stack.is(CraftsMaterials.SCRAP_COPPER_PARTS.get()):stack.hasTag()&&stack.getTag().getBoolean("RiftstrataWreckClue");
+    }
+    private static boolean delivered(Reward reward){
+        return reward.join!=null&&!reward.join.isCanceled()&&(reward.picked||reward.entity!=null
+            &&reward.level.getEntity(reward.entity.getUUID())==reward.entity&&reward.entity.isAlive()
+            &&reward.entity.getItem().getCount()==1&&sameReward(reward.entity.getItem(),reward));
+    }
+    private static boolean forget(UUID who,Pending token){
+        if(!FISHING.remove(who,token))return false;
+        for(var reward:token.rewards){REWARDS.remove(reward.stack,reward);if(reward.entity!=null)ADMISSIONS.remove(reward.entity,reward);}
+        return true;
     }
     private static void settle(ServerPlayer actual,Pending token){
-        var who=actual.getUUID();if(!FISHING.remove(who,token))return;
-        if(token.event().getEntity()!=actual||token.event().isCanceled()
-            ||actual instanceof FakePlayer||token.origin().getServer()!=actual.serverLevel().getServer()
-            ||token.origin().getGameTime()>token.tick()+10
-            ||actual.getStats().getValue(Stats.CUSTOM.get(Stats.FISH_CAUGHT))<=token.before())return;
-        // The real native reward must still be in Forge's actual drop list; a later
-        // canceled or removed result never consumes the one-time observation.
-        if(token.salvage()&&token.event().getDrops().stream().anyMatch(drop->drop.is(CraftsMaterials.SCRAP_COPPER_PARTS.get())&&drop.getCount()==1))complete(actual,SALVAGE);
-        if(token.chart()&&token.event().getDrops().stream().anyMatch(drop->drop.hasTag()&&drop.getTag().getBoolean("RiftstrataWreckClue")&&drop.getCount()==1))complete(actual,CHART);
+        if(!forget(actual.getUUID(),token))return;
+        if(token.event==null||token.event.getEntity()!=actual||token.event.isCanceled()
+            ||actual instanceof FakePlayer||token.origin.getServer()!=actual.serverLevel().getServer()
+            ||token.origin.getGameTime()>token.tick+10
+            ||actual.getStats().getValue(Stats.CUSTOM.get(Stats.FISH_CAUGHT))<=token.before)return;
+        // Mark only a native admitted (or actually picked-up) authoritative reward, never the event copy.
+        for(var reward:token.rewards)if(delivered(reward))complete(actual,reward.observation);
     }
     @SubscribeEvent(priority=EventPriority.LOWEST)
     public static void boat(EntityEvent.EnteringSection e){
@@ -165,10 +235,10 @@ public final class EverydaySeaContact {
         var who=e.getEntity().getUUID();
         if(e.getEntity() instanceof ServerPlayer p&&!(p instanceof FakePlayer)){
             var pending=FISHING.get(who);if(pending!=null)settle(p,pending);
-        }else FISHING.remove(who);
+        }else {var pending=FISHING.get(who);if(pending!=null)forget(who,pending);}
         BOATS.remove(who);
     }
-    @SubscribeEvent public static void stop(net.minecraftforge.event.server.ServerStoppedEvent e){FISHING.clear();BOATS.clear();}
+    @SubscribeEvent public static void stop(net.minecraftforge.event.server.ServerStoppedEvent e){FISHING.clear();REWARDS.clear();ADMISSIONS.clear();BOATS.clear();}
 
     private static boolean ocean(ServerLevel l,BlockPos p){
         var c=l.getChunkSource().getChunkNow(p.getX()>>4,p.getZ()>>4);

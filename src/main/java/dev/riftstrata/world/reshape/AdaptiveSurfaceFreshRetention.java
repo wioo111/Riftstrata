@@ -1,6 +1,7 @@
 package dev.riftstrata.world.reshape;
 
 import java.util.*;
+import java.lang.ref.WeakReference;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.*;
@@ -24,7 +25,7 @@ final class AdaptiveSurfaceFreshRetention {
     private static final org.slf4j.Logger LOG=com.mojang.logging.LogUtils.getLogger();
     private static final int MAX_LOCAL=24576;
     private static final Map<LevelChunkSection,Receipt> LIVE=Collections.synchronizedMap(new WeakHashMap<>());
-    private record Receipt(ChunkPos chunk,ChunkPos root,String structure,String signature,Map<ResourceLocation,Set<Long>> refs,int[] keys,BlockState[] states,Map<Integer,CompoundTag> bes){}
+    private record Receipt(WeakReference<ServerLevel> level,ChunkPos chunk,ChunkPos root,String structure,String signature,Map<ResourceLocation,Set<Long>> refs,int[] keys,BlockState[] states,Map<Integer,CompoundTag> bes){}
     private static LevelChunkSection section(ChunkAccess c){var s=c.getSections();return s.length==0?null:s[0];}
     private static boolean fresh(ChunkAccess c){return c!=null&&c.getClass()==ProtoChunk.class&&!c.isUpgrading()&&!c.isOldNoiseGeneration()&&!c.getStatus().isOrAfter(ChunkStatus.FULL);}
     private static int key(BlockPos p){return ((p.getY()+64)<<8)|((p.getZ()&15)<<4)|(p.getX()&15);}
@@ -39,7 +40,7 @@ final class AdaptiveSurfaceFreshRetention {
         return Map.copyOf(out);
     }
     private static boolean owner(ServerLevel l,ChunkAccess c,Receipt r){
-        if(!Level.OVERWORLD.equals(l.dimension())||!c.getPos().equals(r.chunk()))return false;
+        if(r.level().get()!=l||!Level.OVERWORLD.equals(l.dimension())||!c.getPos().equals(r.chunk()))return false;
         var type=l.registryAccess().registryOrThrow(Registries.STRUCTURE).get(new ResourceLocation(r.structure()));
         if(type==null)return false;var refs=c.getReferencesForStructure(type);
         return refs.size()==1&&refs.contains(r.root().toLong())&&r.refs().equals(references(l,c));
@@ -49,30 +50,46 @@ final class AdaptiveSurfaceFreshRetention {
         var r=LIVE.get(section(c));return r!=null&&sameOwner(r,p)&&owner(l,c,r);
     }
     private static CompoundTag normalized(CompoundTag n){
-        if(n==null)return null;var t=n.copy();if(t.contains("keepPacked",Tag.TAG_BYTE))t.remove("keepPacked");return t;
+        if(n==null)return null;var t=n.copy();
+        if(t.contains("keepPacked")){
+            if(!t.contains("keepPacked",Tag.TAG_BYTE)||(t.getByte("keepPacked")!=0&&t.getByte("keepPacked")!=1))throw new IllegalArgumentException("invalid native keepPacked metadata");
+            t.remove("keepPacked");
+        }
+        return t;
+    }
+    private static BlockEntity liveBE(ChunkAccess c,BlockPos p){return c instanceof ProtoChunk a?a.getBlockEntities().get(p):c instanceof LevelChunk b?b.getBlockEntities().get(p):null;}
+    private static boolean dummy(CompoundTag t,BlockPos p){
+        return t!=null&&t.getAllKeys().equals(Set.of("id","x","y","z"))&&t.contains("id",Tag.TAG_STRING)&&t.getString("id").equals("DUMMY")
+            &&t.contains("x",Tag.TAG_INT)&&t.contains("y",Tag.TAG_INT)&&t.contains("z",Tag.TAG_INT)
+            &&t.getInt("x")==p.getX()&&t.getInt("y")==p.getY()&&t.getInt("z")==p.getZ();
     }
     private static CompoundTag nativeBE(ChunkAccess c,BlockPos p){
-        BlockEntity be=c instanceof ProtoChunk a?a.getBlockEntities().get(p):c instanceof LevelChunk b?b.getBlockEntities().get(p):null;
-        if(be!=null)return be.isRemoved()?null:normalized(be.saveWithFullMetadata());
-        return normalized(c.getBlockEntityNbt(p));
+        BlockEntity be=liveBE(c,p);var pending=normalized(c.getBlockEntityNbt(p));
+        if(be!=null){
+            if(be.isRemoved()||!be.getBlockPos().equals(p))throw new IllegalArgumentException("invalid live native BE");
+            var live=normalized(be.saveWithFullMetadata());
+            if(pending!=null&&!pending.equals(live))throw new IllegalArgumentException("different pending native BE");
+            return live;
+        }
+        return pending;
     }
     private static CompoundTag emptyLectern(BlockPos p){var t=new CompoundTag();t.putString("id","minecraft:lectern");t.putInt("x",p.getX());t.putInt("y",p.getY());t.putInt("z",p.getZ());return t;}
     static boolean capture(ServerLevel level,ProtoChunk c,AdaptiveSurfacePiece p,Map<BlockPos,BlockState> cells,Set<BlockPos> defaults){
         if(!fresh(c)||section(c)==null||!Level.OVERWORLD.equals(level.dimension())||cells.isEmpty()||cells.size()>MAX_LOCAL)return false;
         var index=new TreeMap<Integer,BlockState>();var bes=new HashMap<Integer,CompoundTag>();
-        for(var e:cells.entrySet()){
+        try{for(var e:cells.entrySet()){
             var at=e.getKey();var s=e.getValue();
             if(!new ChunkPos(at).equals(c.getPos())||at.getY()<-64||at.getY()>=320||index.putIfAbsent(key(at),s)!=null)return false;
             if(s.hasBlockEntity()){
                 var actual=nativeBE(c,at);
-                if((actual==null||actual.getString("id").equals("DUMMY"))&&defaults.contains(at)&&s.is(Blocks.LECTERN))actual=emptyLectern(at);
-                if(actual==null||actual.getString("id").isEmpty()||actual.getString("id").equals("DUMMY"))return false;
+                if(dummy(actual,at)&&defaults.contains(at)&&s.is(Blocks.LECTERN))actual=emptyLectern(at);
+                if(actual==null||!actual.contains("id",Tag.TAG_STRING)||actual.getString("id").isEmpty()||actual.getString("id").equals("DUMMY")||!actual.contains("x",Tag.TAG_INT)||!actual.contains("y",Tag.TAG_INT)||!actual.contains("z",Tag.TAG_INT)||actual.getInt("x")!=at.getX()||actual.getInt("y")!=at.getY()||actual.getInt("z")!=at.getZ())return false;
                 bes.put(key(at),actual);
-            }
-        }
+            }else if(liveBE(c,at)!=null||c.getBlockEntityNbt(at)!=null)return false;
+        }}catch(RuntimeException unknown){return false;}
         int[] keys=new int[index.size()];BlockState[] states=new BlockState[index.size()];int i=0;
         for(var e:index.entrySet()){keys[i]=e.getKey();states[i++]=e.getValue();}
-        var refs=references(level,c);if(refs==null)return false;var r=new Receipt(c.getPos(),p.rootChunk(),p.structureId(),p.signature(),refs,keys,states,Map.copyOf(bes));
+        var refs=references(level,c);if(refs==null)return false;var r=new Receipt(new WeakReference<>(level),c.getPos(),p.rootChunk(),p.structureId(),p.signature(),refs,keys,states,Map.copyOf(bes));
         if(!owner(level,c,r))return false;
         synchronized(LIVE){if(LIVE.containsKey(section(c)))return false;LIVE.put(section(c),r);}
         LOG.info("RIFTSTRATA_PURPLE_RETENTION_CAPTURE root={} chunk={} rows={} be={}",r.root(),r.chunk(),keys.length,bes.size());
@@ -93,15 +110,17 @@ final class AdaptiveSurfaceFreshRetention {
         if(!(e.getLevel() instanceof ServerLevel l)||!(e.getChunk() instanceof LevelChunk c)||!l.getServer().isSameThread())return;
         var section=section(c);if(section==null)return;var r=LIVE.remove(section);if(r==null)return;
         if(!e.isNewChunk()||!owner(l,c,r)){LOG.warn("RIFTSTRATA_PURPLE_RETENTION_HOLD root={} chunk={} identity",r.root(),r.chunk());return;}
-        for(int i=0;i<r.keys().length;i++){
+        try{for(int i=0;i<r.keys().length;i++){
             var p=pos(c.getPos(),r.keys()[i]);var expected=r.states()[i];var be=r.bes().get(r.keys()[i]);
             // Supplied chunk only, never Level.getBlockState/Entity/query or
             // a setter while the native FULL future is completing.
             if(!AdaptiveSurfacePiece.equivalent(c.getBlockState(p),expected)||be!=null&&!be.equals(nativeBE(c,p))||be==null&&(c.getBlockEntities().containsKey(p)||c.getBlockEntityNbt(p)!=null)){
                 LOG.warn("RIFTSTRATA_PURPLE_RETENTION_HOLD root={} chunk={} cell={} expected={} now={}",r.root(),r.chunk(),p,expected,c.getBlockState(p));return;
             }
+        }}catch(RuntimeException invalid){LOG.warn("RIFTSTRATA_PURPLE_RETENTION_HOLD root={} chunk={} invalid native payload",r.root(),r.chunk());return;}
+        if(!AdaptiveSurfaceWitness.verifiedFinal(l,c,r.root(),r.structure(),r.signature())){
+            LOG.warn("RIFTSTRATA_PURPLE_RETENTION_HOLD root={} chunk={} final witness refused",r.root(),r.chunk());return;
         }
-        AdaptiveSurfaceWitness.verifiedFinal(l,c,r.root(),r.structure(),r.signature());
         LOG.info("RIFTSTRATA_PURPLE_RETENTION_FINAL root={} chunk={} rows={}",r.root(),r.chunk(),r.keys().length);
     }
 }

@@ -35,11 +35,11 @@ public final class AdaptiveSurfaceWitness {
         var s=section(c);var proof=proof(l,c,p);if(s==null||!reference(l,c,proof))return;
         synchronized(LOCAL){var set=new HashSet<>(LOCAL.getOrDefault(s,Set.of()));if(set.size()>=16&&!set.contains(proof))return;set.add(proof);LOCAL.put(s,Set.copyOf(set));}
     }
-    static void verifiedFinal(ServerLevel l,LevelChunk c,ChunkPos root,String structure,String signature){
+    static boolean verifiedFinal(ServerLevel l,LevelChunk c,ChunkPos root,String structure,String signature){
         var section=section(c);var proof=new Proof(l.dimension().location().toString(),c.getPos(),root,structure,signature);
-        if(section==null||!reference(l,c,proof)||!signature.matches("[a-f0-9]{64}"))return;
-        synchronized(LOCAL){var set=new HashSet<>(LOCAL.getOrDefault(section,Set.of()));if(set.size()>=16&&!set.contains(proof))return;set.add(proof);LOCAL.put(section,Set.copyOf(set));}
-        c.setUnsaved(true);
+        if(section==null||!reference(l,c,proof)||!signature.matches("[a-f0-9]{64}"))return false;
+        synchronized(LOCAL){var set=new HashSet<>(LOCAL.getOrDefault(section,Set.of()));if(set.size()>=16&&!set.contains(proof))return false;set.add(proof);LOCAL.put(section,Set.copyOf(set));}
+        c.setUnsaved(true);return true;
     }
     @SubscribeEvent public static void newChunk(ChunkEvent.Load e){AdaptiveSurfaceFreshRetention.finish(e);}
     @SubscribeEvent public static void save(ChunkDataEvent.Save e){

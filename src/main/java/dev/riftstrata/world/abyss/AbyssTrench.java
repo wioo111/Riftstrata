@@ -105,7 +105,7 @@ public final class AbyssTrench extends Structure {
                     // Preserve the first admitted layout. Optional marker cannot
                     // select a root/sign/rotation or make a valid route fail.
                     var original=p.get();var firstPiece=original.get(0);
-                    for(int side=1;side<=2;side++){
+                    for(int side=1;side<=HighMarineMarker.count();side++){
                         try{
                             var optional=firstPiece.withHighMarker(c,side);
                             if(optional.isEmpty())continue;

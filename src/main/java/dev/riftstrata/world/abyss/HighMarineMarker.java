@@ -10,6 +10,6 @@ final class HighMarineMarker {
     static BlockPos position(MarineAdaptivePiece p,int side,boolean down){
         // Cyan short descending cue on the actual z+ axis; warm tall
         // returning cue on the opposite z- axis. No cardinal swim ray.
-        return p.getPosition().offset(StructureTemplate.transform(new BlockPos(SIDES[side-1],p.upperTop()-p.getPosition().getY(),down?10:6),Mirror.NONE,p.getRotation(),BlockPos.ZERO));
+        return p.getPosition().offset(StructureTemplate.transform(new BlockPos(SIDES[side-1],p.upperTop()-p.getPosition().getY(),down?10:7),Mirror.NONE,p.getRotation(),BlockPos.ZERO));
     }
 }

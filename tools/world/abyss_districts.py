@@ -454,6 +454,33 @@ def palace_return():
 def marker():
     b=build((1,4,1));b.put(0,0,0,D);b.put(0,1,0,P);b.put(0,2,0,'chiseled_stone_bricks');b.put(0,3,0,S);return b
 
+def root_buoy_cues():
+    # Short reef station: twin wooden fingers point from the original deck
+    # to the real adjacent still-water lane. Their central wet slot remains
+    # untouched. The short cool-lit mooring cable reaches the first bell;
+    # the separate higher warm post marks the neighboring return side.
+    states={}
+    for x in (3,5):
+        states[x,48,11]=abyss.state('stripped_spruce_log',axis='z')
+        states[x,48,10]=abyss.state(L)
+    for y in range(37,48):
+        states[6,y,10]=abyss.state(L) if y in (37,40,43,46) else abyss.state('chain',axis='y',waterlogged='true')
+    for y in (48,49):states[6,y,10]=abyss.state('stripped_spruce_log',axis='y')
+    states[6,50,10]=abyss.state(L)
+    for z in (11,12):states[6,37,z]=abyss.state(L)
+    for y in (48,49,50):states[2,y,7]=abyss.state('stripped_spruce_log',axis='y')
+    states[2,51,7]=abyss.state(S)
+    # The existing white wool marker is conspicuous at eye height even from
+    # the wrong side of the deck. Add its inward-facing practical notice;
+    # retain the original lower bilingual reef sign and both old lamp cues.
+    q=(5,50,14)
+    states[q]=abyss.state('spruce_wall_sign',facing='west',waterlogged='false')
+    lines=['木栈尽头下潜','Follow planks ↓','暖灯·气泡返程','Bubbles ↑']
+    text={'messages':abyss.seq(8,*[abyss.msg(line,True) for line in lines]),'color':abyss.strtag('white'),'has_glowing_text':abyss.byte(1)}
+    be=abyss.tagmap({'id':abyss.strtag('minecraft:sign'),'front_text':abyss.tagmap(text),'back_text':abyss.tagmap(text),'is_waxed':abyss.byte(1)})
+    assert len(states)==25
+    return states,{q:be}
+
 def root_alias(root_id):
     raw=gzip.decompress((R/(root_id+'.nbt')).read_bytes());t=parse_spans(raw)
     pal=t['palette'][1];rows=t['blocks'][1]
@@ -465,6 +492,12 @@ def root_alias(root_id):
     # Exact existing lift-to-bell and raft shoreline omissions; no old source cell replaced.
     path.update({(x,37,z):abyss.state(W) for x in range(3,6) for z in range(10,13)})
     path.update({(4,48,z):abyss.state(W) for z in range(9,12)})
+    # Fresh short-surface legibility only. Never touch an old authored row
+    # or the extended vent's dynamic 3x3 owned water footprint.
+    cues,notice=root_buoy_cues()
+    assert not set(cues)&set(occupied) and not set(cues)&set(path),(root_id,'buoy cue must be new')
+    assert all(not(3<=x<=5 and 7<=z<=9) for x,y,z in cues)
+    path.update(cues);new_bes.update(notice)
     # Restored local paired down/up source lane at historical old root (14/16,z21).
     # Only explicit original natural rock at the three-high lower crossover is converted.
     cut={(x,y,z) for x,z in ((16,20),(16,19),(14,19),(14,20)) for y in range(17,20)}

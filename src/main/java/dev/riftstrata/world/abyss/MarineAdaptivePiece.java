@@ -106,7 +106,7 @@ public final class MarineAdaptivePiece extends PoolElementStructurePiece {
             boolean facility=FacilityAccessPlan.facility(role);if(facility?(!tag.contains("MarineAccessA",Tag.TAG_INT)||!tag.contains("MarineAccessB",Tag.TAG_INT)):(tag.contains("MarineAccessA")||tag.contains("MarineAccessB")))return Optional.empty();
             boolean vent=tag.contains("MarineVent");if(vent&&(!tag.contains("MarineVent",Tag.TAG_BYTE)||tag.getByte("MarineVent")!=1||role!=Role.ROOT||top<=authored.minY()+48))return Optional.empty();
             int marker=tag.getInt("MarineHighMarker");
-            if(tag.contains("MarineHighMarker")&&(!tag.contains("MarineHighMarker",Tag.TAG_INT)||!HighMarineMarker.valid(marker,role,vent,top,authored.minY())))return Optional.empty();
+            if(tag.contains("MarineHighMarker")&&(!tag.contains("MarineHighMarker",Tag.TAG_INT)||!HighMarineMarker.valid(marker,role,vent,top,authored.minY())||!HighMarineMarker.sameChunk(pos,rotation,top,marker)))return Optional.empty();
             int[] wreck=tag.getIntArray("MarineWreckTops");
             if(role==Role.WRECK?(!tag.contains("MarineWreckTops",Tag.TAG_INT_ARRAY)||!wreckProfile(authored,top,wreck)):tag.contains("MarineWreckTops"))return Optional.empty();
             var full=facility?facilityExtent(role,pos,rotation,authored,a,b):extent(authored,top+(marker==0?0:1));
@@ -265,11 +265,12 @@ public final class MarineAdaptivePiece extends PoolElementStructurePiece {
         authored=getElement().getBoundingBox(context.structureTemplateManager(),getPosition(),getRotation());
         highMarker=tag.getInt("MarineHighMarker");
         BoundingBox b=extent(authored,upperTop+(highMarker==0?0:1));boolean profile=true;
-        profile&=!tag.contains("MarineHighMarker")||tag.contains("MarineHighMarker",Tag.TAG_INT)&&HighMarineMarker.valid(highMarker,role,extendedVent,upperTop,authored.minY());
+        
         if(FacilityAccessPlan.facility(role)){profile=tag.contains("MarineAccessA",Tag.TAG_INT)&&tag.contains("MarineAccessB",Tag.TAG_INT);try{b=facilityExtent(role,getPosition(),getRotation(),authored,accessA,accessB);profile&=upperTop==b.maxY();}catch(RuntimeException malformed){profile=false;}}
         else profile=!tag.contains("MarineAccessA")&&!tag.contains("MarineAccessB");
         profile&=role==Role.WRECK?tag.contains("MarineWreckTops",Tag.TAG_INT_ARRAY)&&wreckProfile(authored,upperTop,wreckAccess):!tag.contains("MarineWreckTops");
         profile&=!tag.contains("MarineVent")||extendedVent&&role==Role.ROOT&&upperTop>authored.minY()+48;
+        profile&=!tag.contains("MarineHighMarker")||tag.contains("MarineHighMarker",Tag.TAG_INT)&&HighMarineMarker.valid(highMarker,role,extendedVent,upperTop,authored.minY())&&HighMarineMarker.sameChunk(getPosition(),getRotation(),upperTop,highMarker);
         int[] stored=tag.getIntArray("BB");
         boolean shape=stored.length==6&&Arrays.equals(stored,new int[]{b.minX(),b.minY(),b.minZ(),b.maxX(),b.maxY(),b.maxZ()});
         boolean canonical=false;
@@ -522,14 +523,16 @@ public final class MarineAdaptivePiece extends PoolElementStructurePiece {
         wanted.put(rise,Blocks.RED_WOOL.defaultBlockState());wanted.put(rise.above(),Blocks.SHROOMLIGHT.defaultBlockState());wanted.put(down,Blocks.SEA_LANTERN.defaultBlockState());
         var original=new LinkedHashMap<BlockPos,BlockState>();
         for(var q:wanted.keySet()){
-            var old=proto.getBlockState(q);
-            if(!inChunk(proto.getPos(),q)||!writable.isInside(q)||protectedAt(protection,q)||expected.containsKey(q)||proto.getBlockEntities().containsKey(q)||proto.getBlockEntityNbt(q)!=null
-                    ||(q.equals(rise.above())?!old.isAir():!old.equals(Blocks.WATER.defaultBlockState()))){
+            if(!inChunk(proto.getPos(),q)||q.getY()<region.getMinBuildHeight()||q.getY()>=region.getMaxBuildHeight()||!writable.isInside(q)||protectedAt(protection,q)||expected.containsKey(q)||proto.getBlockEntities().containsKey(q)||proto.getBlockEntityNbt(q)!=null){
                 LOG.info("RIFTSTRATA_MARINE_HIGH_MARKER_HOLD root={} pos={} reason=actual_optional_ownership",new ChunkPos(rootKey),q);return;
+            }
+            var old=proto.getBlockState(q);
+            if(q.equals(rise.above())?!old.isAir():!old.equals(Blocks.WATER.defaultBlockState())){
+                LOG.info("RIFTSTRATA_MARINE_HIGH_MARKER_HOLD root={} pos={} reason=actual_optional_state",new ChunkPos(rootKey),q);return;
             }
             original.put(q,old);
         }
-        if(!proto.getBlockState(down.above()).isAir()){
+        if(!inChunk(proto.getPos(),down.above())||down.above().getY()>=region.getMaxBuildHeight()||!proto.getBlockState(down.above()).isAir()){
             LOG.info("RIFTSTRATA_MARINE_HIGH_MARKER_HOLD root={} pos={} reason=optional_headroom",new ChunkPos(rootKey),down);return;
         }
         var attempted=new ArrayList<BlockPos>();
@@ -543,7 +546,12 @@ public final class MarineAdaptivePiece extends PoolElementStructurePiece {
         }catch(RuntimeException failure){/* rollback only exact attempted states in this fresh owned clip */}
         for(int i=attempted.size()-1;i>=0;i--){
             var q=attempted.get(i);
-            try{if(proto.getBlockState(q).equals(wanted.get(q))&&!region.setBlock(q,original.get(q),2))LOG.warn("RIFTSTRATA_MARINE_HIGH_MARKER_HOLD root={} pos={} reason=rollback_refused",new ChunkPos(rootKey),q);}
+            try{
+                var now=proto.getBlockState(q);
+                if(now.equals(original.get(q)))continue;
+                if(!now.equals(wanted.get(q))||proto.getBlockEntities().containsKey(q)||proto.getBlockEntityNbt(q)!=null||!region.setBlock(q,original.get(q),2)||!proto.getBlockState(q).equals(original.get(q)))
+                    LOG.warn("RIFTSTRATA_MARINE_HIGH_MARKER_HOLD root={} pos={} reason=rollback_unproved",new ChunkPos(rootKey),q);
+            }
             catch(RuntimeException failure){LOG.warn("RIFTSTRATA_MARINE_HIGH_MARKER_HOLD root={} pos={} reason=rollback_exception",new ChunkPos(rootKey),q);}
         }
         LOG.info("RIFTSTRATA_MARINE_HIGH_MARKER_HOLD root={} pos={} reason=optional_write",new ChunkPos(rootKey),rise);

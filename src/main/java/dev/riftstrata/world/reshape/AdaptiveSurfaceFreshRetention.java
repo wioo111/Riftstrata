@@ -94,13 +94,13 @@ final class AdaptiveSurfaceFreshRetention {
      * path later promotes it. This proves only exact empty transport, not
      * publication of a physically materialized live BE. No lazy lookup. */
     private static String defaultLecternTransport(ChunkAccess c,BlockPos p,BlockState state){
-        if(!state.is(Blocks.LECTERN)||!AdaptiveSurfacePiece.equivalent(c.getBlockState(p),state))throw new CaptureFailure("default_lectern_state");
+        if(!state.is(Blocks.LECTERN)||state.getValue(net.minecraft.world.level.block.LecternBlock.HAS_BOOK)||!AdaptiveSurfacePiece.equivalent(c.getBlockState(p),state))throw new CaptureFailure("default_lectern_state");
         var expected=emptyLectern(p);var pending=normalized(c.getBlockEntityNbt(p));var be=liveBE(c,p);
         if(be==null){
             if(dummy(pending,p))return "PENDING_DUMMY";
             throw new CaptureFailure("default_lectern_missing_or_non_dummy");
         }
-        if(be.isRemoved()||!be.getBlockPos().equals(p)||be.getType()!=BlockEntityType.LECTERN||!be.getBlockState().is(Blocks.LECTERN)
+        if(be.isRemoved()||!be.getBlockPos().equals(p)||be.getType()!=BlockEntityType.LECTERN||!AdaptiveSurfacePiece.equivalent(be.getBlockState(),state)
                 ||!expected.equals(normalized(be.saveWithFullMetadata())))throw new CaptureFailure("default_lectern_noncanonical_live");
         if(pending==null)return "LIVE_CANONICAL";
         if(dummy(pending,p))return "LIVE_CANONICAL_WITH_DUMMY";

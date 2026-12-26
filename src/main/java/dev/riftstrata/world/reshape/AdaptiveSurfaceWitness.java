@@ -8,6 +8,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.chunk.*;
 import net.minecraftforge.event.level.ChunkDataEvent;
+import net.minecraftforge.event.level.ChunkEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 
 /** Successful local fresh native source proof; immutable metadata only,
@@ -34,6 +35,13 @@ public final class AdaptiveSurfaceWitness {
         var s=section(c);var proof=proof(l,c,p);if(s==null||!reference(l,c,proof))return;
         synchronized(LOCAL){var set=new HashSet<>(LOCAL.getOrDefault(s,Set.of()));if(set.size()>=16&&!set.contains(proof))return;set.add(proof);LOCAL.put(s,Set.copyOf(set));}
     }
+    static void verifiedFinal(ServerLevel l,LevelChunk c,ChunkPos root,String structure,String signature){
+        var section=section(c);var proof=new Proof(l.dimension().location().toString(),c.getPos(),root,structure,signature);
+        if(section==null||!reference(l,c,proof)||!signature.matches("[a-f0-9]{64}"))return;
+        synchronized(LOCAL){var set=new HashSet<>(LOCAL.getOrDefault(section,Set.of()));if(set.size()>=16&&!set.contains(proof))return;set.add(proof);LOCAL.put(section,Set.copyOf(set));}
+        c.setUnsaved(true);
+    }
+    @SubscribeEvent public static void newChunk(ChunkEvent.Load e){AdaptiveSurfaceFreshRetention.finish(e);}
     @SubscribeEvent public static void save(ChunkDataEvent.Save e){
         if(!(e.getLevel() instanceof ServerLevel l))return;var c=e.getChunk();var s=section(c);if(s==null)return;var list=new ListTag();
         for(var p:LOCAL.getOrDefault(s,Set.of()))if(reference(l,c,p)){var row=new CompoundTag();row.putString("Dimension",p.dimension());row.putLong("Chunk",p.chunk().toLong());row.putLong("Root",p.root().toLong());row.putString("Structure",p.structure());row.putString("Signature",p.signature());list.add(row);}

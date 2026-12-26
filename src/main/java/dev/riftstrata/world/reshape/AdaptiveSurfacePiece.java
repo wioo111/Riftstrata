@@ -695,7 +695,7 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
         if(!valid||!(level instanceof WorldGenRegion region)||!region.getCenter().equals(chunk))return;
         var supplied=region.getChunk(chunk.x,chunk.z,ChunkStatus.CARVERS,false);
         if(!(supplied instanceof ProtoChunk proto)||supplied instanceof ImposterProtoChunk||supplied.isUpgrading()||supplied.isOldNoiseGeneration()||supplied.getStatus().isOrAfter(ChunkStatus.FULL))return;
-        if(AdaptiveSurfaceWitness.already(region.getLevel(),supplied,this))return;
+        if(AdaptiveSurfaceWitness.already(region.getLevel(),supplied,this)||family.complexPurple()&&AdaptiveSurfaceFreshRetention.captured(region.getLevel(),supplied,this))return;
         var registry=region.registryAccess().registryOrThrow(Registries.STRUCTURE);boolean own=false;int refs=0;var foreign=new ArrayList<BoundingBox>();
         for(var entry:supplied.getAllReferences().entrySet()){
             if(entry.getValue().isEmpty())continue;var id=registry.getKey(entry.getKey());
@@ -839,7 +839,19 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
         for(var r:residents)if(residentCount(proto,r,false)!=1||residentCount(proto,r,true)!=1){hold(chunk,"native entity readback",world(r.local()));return;}
         for(var p:contacts)if(!bearing(region.getBlockState(p),region,p)){hold(chunk,"foundation contact lost",p);return;}
         for(var p:touched)if(region.getBlockState(p).getBlock() instanceof StairBlock||region.getBlockState(p).getBlock() instanceof FenceBlock||region.getBlockState(p).getBlock() instanceof WallBlock||region.getBlockState(p).getBlock() instanceof LadderBlock||!region.getBlockState(p).getFluidState().isEmpty())supplied.markPosForPostprocessing(p);
-        if(!expected.isEmpty()||!terrain.isEmpty())AdaptiveSurfaceWitness.verified(region.getLevel(),supplied,this);
+        if(!expected.isEmpty()||!terrain.isEmpty()){
+            if(family.complexPurple()){
+                // Exact previously validated native source/terrain and contact cells,
+                // including intentional AIR. No whole terrain or external scan.
+                var cells=new HashMap<BlockPos,BlockState>();
+                for(var p:terrain.keySet())cells.put(p,supplied.getBlockState(p));
+                for(var p:expected.keySet())cells.put(p,supplied.getBlockState(p));
+                for(var p:contacts)cells.put(p,supplied.getBlockState(p));
+                var defaults=new HashSet<BlockPos>();
+                for(var e:expected.entrySet())if(e.getValue().tag()==null&&e.getValue().state().is(Blocks.LECTERN))defaults.add(e.getKey());
+                if(!AdaptiveSurfaceFreshRetention.capture(region.getLevel(),proto,this,cells,defaults)){hold(chunk,"fresh source retention capture",getPosition());return;}
+            }else AdaptiveSurfaceWitness.verified(region.getLevel(),supplied,this);
+        }
         LOG.info("RIFTSTRATA_ADAPTIVE_SURFACE_NATIVE family={} root={} chunk={} source={} terrain={} contacts={} residents={}",nativeFamily(),root,chunk,expected.size(),terrain.size(),contacts.size(),residents.size());
     }
     /** A Far Rift site is intentionally floating: finite attached keel,
@@ -887,7 +899,7 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
             for(int i=0;i<4;i++){var s=net.minecraft.network.chat.Component.Serializer.fromJson(l.getString(i));var t=net.minecraft.network.chat.Component.Serializer.fromJson(r.getString(i));if(s==null||!s.equals(t))return false;}
         }}catch(RuntimeException invalid){return false;}return true;
     }
-    private static boolean equivalent(BlockState observed,BlockState expected){
+    static boolean equivalent(BlockState observed,BlockState expected){
         if(observed.getBlock()!=expected.getBlock())return false;
         for(var q:expected.getValues().entrySet()){String n=q.getKey().getName();
             if(expected.getBlock() instanceof StairBlock&&n.equals("shape"))continue;

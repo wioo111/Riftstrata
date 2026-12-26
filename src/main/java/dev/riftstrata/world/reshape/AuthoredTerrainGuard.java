@@ -25,6 +25,8 @@ public final class AuthoredTerrainGuard {
         return level instanceof WorldGenRegion region&&deny(region,pos,proposed);
     }
     public static boolean deny(WorldGenRegion region,BlockPos pos,BlockState proposed){
+        if(!Level.OVERWORLD.equals(region.getLevel().dimension()))return false;
+        if(AdaptiveSurfaceFreshRetention.deny(region,pos,proposed))return true;
         var center=region.getCenter();int x=pos.getX()>>4,z=pos.getZ()>>4;
         if((x==center.x&&z==center.z)||!Level.OVERWORLD.equals(region.getLevel().dimension()))return false;
         // Native WorldGenRegion.getChunk(..., false) only reads its supplied

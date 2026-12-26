@@ -265,7 +265,7 @@ public final class MarineAdaptivePiece extends PoolElementStructurePiece {
         authored=getElement().getBoundingBox(context.structureTemplateManager(),getPosition(),getRotation());
         highMarker=tag.getInt("MarineHighMarker");
         BoundingBox b=extent(authored,upperTop+(highMarker==0?0:1));boolean profile=true;
-        
+
         if(FacilityAccessPlan.facility(role)){profile=tag.contains("MarineAccessA",Tag.TAG_INT)&&tag.contains("MarineAccessB",Tag.TAG_INT);try{b=facilityExtent(role,getPosition(),getRotation(),authored,accessA,accessB);profile&=upperTop==b.maxY();}catch(RuntimeException malformed){profile=false;}}
         else profile=!tag.contains("MarineAccessA")&&!tag.contains("MarineAccessB");
         profile&=role==Role.WRECK?tag.contains("MarineWreckTops",Tag.TAG_INT_ARRAY)&&wreckProfile(authored,upperTop,wreckAccess):!tag.contains("MarineWreckTops");

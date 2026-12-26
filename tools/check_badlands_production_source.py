@@ -4,6 +4,7 @@ Source-only; no claim of native collision, placement, survival or cold persisten
 from pathlib import Path
 import array,gzip,hashlib,json,struct,sys
 from badlands_dead_tree_overlay import TREE_BRIDGES,FENCE_RAILS
+from badlands_telegraph_overlay import TELEGRAPH_BEAM
 R=Path(__file__).resolve().parents[1]
 A=R/'art/world/badlands'; O=R/'src/main/resources/data/riftstrata/badlands_production'
 source=(A/'grid.bin').read_bytes(); original=json.loads((A/'integration.json').read_text())
@@ -22,7 +23,9 @@ assert manifest['deadTreeOverlay']==[dict(position=list(q),before='air',after=s)
 assert len(TREE_BRIDGES)==116 and not set(doors)&set(TREE_BRIDGES)
 assert manifest['deadTreeRailOverlay']==[dict(position=list(q),before='dark_oak_fence',after=s)for q,s in FENCE_RAILS.items()]
 assert len(FENCE_RAILS)==35 and not set(FENCE_RAILS)&(set(doors)|set(TREE_BRIDGES))
-expected_changes={**doors,**TREE_BRIDGES,**FENCE_RAILS}
+assert manifest['telegraphBeamOverlay']==[dict(position=list(q),before='chain',after=s)for q,s in TELEGRAPH_BEAM.items()]
+assert len(TELEGRAPH_BEAM)==2 and not set(TELEGRAPH_BEAM)&(set(doors)|set(TREE_BRIDGES)|set(FENCE_RAILS))
+expected_changes={**doors,**TREE_BRIDGES,**FENCE_RAILS,**TELEGRAPH_BEAM}
 old_names=old_palette.decode().splitlines()
 palette=(O/'palette.txt').read_text().splitlines()
 restored=bytearray(len(source)); coverage=bytearray(len(source)); exact_solids=0
@@ -45,7 +48,7 @@ changes={}
 for i,((a,),(b,)) in enumerate(zip(old_ids,new_ids)):
     if a!=b:
         x,r=divmod(i,224*112);z,y=divmod(r,112)
-        assert (old_names[a]=='dark_oak_fence' if (x,y,z)in FENCE_RAILS else a==0) and palette[b]==expected_changes[(x,y,z)]
+        assert (old_names[a]=='dark_oak_fence' if (x,y,z)in FENCE_RAILS else old_names[a]=='chain' if (x,y,z)in TELEGRAPH_BEAM else a==0) and palette[b]==expected_changes[(x,y,z)]
         changes[x,y,z]=palette[b]
 assert changes==expected_changes and exact_solids==2361610 and manifest['sourceSolids']==2361610
 assert manifest['gridSHA']==sha(restored) and manifest['paletteSHA']==sha((O/'palette.txt').read_bytes())
@@ -80,6 +83,10 @@ for turn in range(4):
     assert sum(abs(i-j)for i,j in zip(a,b))==1
     assert all(band(78,z)[0]<=35<36<=band(78,z)[1]for z in(102,103))
 assert all(palette[at(78,37,z)]=='air' for z in(102,103))
+for x,z,h in ((102,209,12),(102,195,11),(104,181,8),(115,167,9)):
+ for a in range(x-3,x+4):assert palette[at(a,33+h,z)]=='stripped_spruce_log:axis=x'
+for x in (102,106):
+ assert all(palette[at(x,y,181)]=='chain'for y in (39,40)) and palette[at(x,42,181)]=='cobblestone_wall'
 for name,points in original['route_support_blocks'].items():
  for x,y,z in points:
     low,high=band(x,z); assert low<=y<=high, (name,(x,y,z),low,high)
@@ -109,6 +116,6 @@ for k in range(4):
                 a,b=rot(x,z,k); assert -8<=(a-112)//16<=8 and -8<=(b-112)//16<=8
 forbidden=[(k,rot(70,255,k)) for k in (1,2)]
 assert all(any((q-112)//16==-9 for q in p)for _,p in forbidden)
-print('SOURCE_STATIC exact 127 parts; 2361610 production solids (2361490 immutable art +4 doors +116 tree bridges; 35 existing fence state variants); visible/typed',exact_solids-trimmed,'hidden geology',trimmed,
+print('SOURCE_STATIC exact 127 parts; 2361610 production solids (2361490 immutable art +4 doors +116 tree bridges; 35 existing fence state variants; 2 restored telegraph beam states); visible/typed',exact_solids-trimmed,'hidden geology',trimmed,
       '; 24 groups/102 route segments, 26 caches, 21 encounter feet, 14 edits; 4 rotations/native +/-8 bounds')
 print('Native behavior, original authored routes, actual local support, protected old/stock interaction and cold survival remain to be tested.')

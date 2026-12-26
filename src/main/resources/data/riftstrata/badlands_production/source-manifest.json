@@ -1366,7 +1366,7 @@
       ]
     }
   ],
-  "gridSHA": "1f9421a5270d1b7abceeeccf87f057cc00421d49918578e74f995a293dc6af7c",
+  "gridSHA": "555e4a564eb507e810b72a41c76e9ec5c9d3a60bf867f02fb02fcaf3b2f5d13a",
   "hiddenBasalSolidRows": 2019931,
   "integrationSHA": "2159a78cb244ff6f635ff3f674738d9d2d2846f7c0c6eb2c40b6248307de257d",
   "paletteSHA": "97015f11fdde405afea1f0669d7d68035173f70a0a617b25e45302c77946b665",
@@ -1459,7 +1459,7 @@
     "parts/084.bin.gz": "98b34ccd9f6d593bc8b843b4826d8cb2aba15005bdf2e9e72c346afa840fd242",
     "parts/085.bin.gz": "eb017403c79a0bd1ea07d92eca0e532981207eede2aa20a710da1b34ebdb1a73",
     "parts/086.bin.gz": "8bb0e278ebbb19e323f7cc2c705cff25f0f0f6b22c602b69ea6ef9d6a6f2b668",
-    "parts/087.bin.gz": "0739e5df1ee9e32445a0162b20086877147bc9cd7672fbe3455d98ec7350d4c2",
+    "parts/087.bin.gz": "ec429f59276d0b9ed3aeffe824edee57681555c1c254e182bed6799bfcce7236",
     "parts/088.bin.gz": "8e3ff5b629d9df2ea6e81b4e0a38937e3a16ba444bade59fe8b34ac1c9ad71be",
     "parts/089.bin.gz": "4abb0895ba2e35a341dc30a60b65d910598279798fcd1cafb2eca1d771d274a9",
     "parts/090.bin.gz": "98b27d50e84e9a597a93696f01ae226057de6932192d706d624e1a4f9522ed1a",
@@ -1539,5 +1539,25 @@
     }
   ],
   "sourceSolids": 2361610,
+  "telegraphBeamOverlay": [
+    {
+      "after": "stripped_spruce_log:axis=x",
+      "before": "chain",
+      "position": [
+        102,
+        41,
+        181
+      ]
+    },
+    {
+      "after": "stripped_spruce_log:axis=x",
+      "before": "chain",
+      "position": [
+        106,
+        41,
+        181
+      ]
+    }
+  ],
   "visibleOrTypedSolids": 341679
 }

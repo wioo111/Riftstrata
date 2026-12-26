@@ -847,9 +847,15 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
                 for(var p:terrain.keySet())cells.put(p,supplied.getBlockState(p));
                 for(var p:expected.keySet())cells.put(p,supplied.getBlockState(p));
                 for(var p:contacts)cells.put(p,supplied.getBlockState(p));
-                var defaults=new HashSet<BlockPos>();
-                for(var e:expected.entrySet())if(e.getValue().tag()==null&&e.getValue().state().is(Blocks.LECTERN))defaults.add(e.getKey());
-                if(!AdaptiveSurfaceFreshRetention.capture(region.getLevel(),proto,this,cells,defaults)){hold(chunk,"fresh source retention capture",getPosition());return;}
+                var defaults=new HashSet<BlockPos>();var authoredCaches=new HashMap<BlockPos,CompoundTag>();
+                for(var e:expected.entrySet()){
+                    var source=e.getValue();
+                    if(source.tag()==null&&source.state().is(Blocks.LECTERN))defaults.add(e.getKey());
+                    // Authored cache type/loot was just checked above by ordinary
+                    // source readback; never infer authorization from a live BE.
+                    if(source.tag()!=null&&source.tag().getAllKeys().equals(Set.of("id","LootTable"))&&source.tag().contains("LootTable",Tag.TAG_STRING)&&(source.state().is(Blocks.CHEST)||source.state().is(Blocks.BARREL)))authoredCaches.put(e.getKey(),source.tag());
+                }
+                if(!AdaptiveSurfaceFreshRetention.capture(region.getLevel(),proto,this,cells,defaults,authoredCaches)){hold(chunk,"fresh source retention capture",getPosition());return;}
             }else AdaptiveSurfaceWitness.verified(region.getLevel(),supplied,this);
         }
         LOG.info("RIFTSTRATA_ADAPTIVE_SURFACE_NATIVE family={} root={} chunk={} source={} terrain={} contacts={} residents={}",nativeFamily(),root,chunk,expected.size(),terrain.size(),contacts.size(),residents.size());

@@ -12,6 +12,7 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.*;
 import net.minecraftforge.event.level.ChunkEvent;
@@ -25,7 +26,7 @@ final class AdaptiveSurfaceFreshRetention {
     private static final org.slf4j.Logger LOG=com.mojang.logging.LogUtils.getLogger();
     private static final int MAX_LOCAL=24576;
     private static final Map<LevelChunkSection,Receipt> LIVE=Collections.synchronizedMap(new WeakHashMap<>());
-    private record Receipt(WeakReference<ServerLevel> level,ChunkPos chunk,ChunkPos root,String structure,String signature,Map<ResourceLocation,Set<Long>> refs,int[] keys,BlockState[] states,Map<Integer,CompoundTag> bes){}
+    private record Receipt(WeakReference<ServerLevel> level,ChunkPos chunk,ChunkPos root,String structure,String signature,Map<ResourceLocation,Set<Long>> refs,int[] keys,BlockState[] states,Map<Integer,CompoundTag> bes,Set<Integer> caches){}
     private static LevelChunkSection section(ChunkAccess c){var s=c.getSections();return s.length==0?null:s[0];}
     private static boolean fresh(ChunkAccess c){return c!=null&&c.getClass()==ProtoChunk.class&&!c.isUpgrading()&&!c.isOldNoiseGeneration()&&!c.getStatus().isOrAfter(ChunkStatus.FULL);}
     private static int key(BlockPos p){return ((p.getY()+64)<<8)|((p.getZ()&15)<<4)|(p.getX()&15);}
@@ -52,7 +53,7 @@ final class AdaptiveSurfaceFreshRetention {
     private static CompoundTag normalized(CompoundTag n){
         if(n==null)return null;var t=n.copy();
         if(t.contains("keepPacked")){
-            if(!t.contains("keepPacked",Tag.TAG_BYTE)||(t.getByte("keepPacked")!=0&&t.getByte("keepPacked")!=1))throw new IllegalArgumentException("invalid native keepPacked metadata");
+            if(!t.contains("keepPacked",Tag.TAG_BYTE)||(t.getByte("keepPacked")!=0&&t.getByte("keepPacked")!=1))throw new CaptureFailure("invalid_keepPacked");
             t.remove("keepPacked");
         }
         return t;
@@ -63,37 +64,76 @@ final class AdaptiveSurfaceFreshRetention {
             &&t.contains("x",Tag.TAG_INT)&&t.contains("y",Tag.TAG_INT)&&t.contains("z",Tag.TAG_INT)
             &&t.getInt("x")==p.getX()&&t.getInt("y")==p.getY()&&t.getInt("z")==p.getZ();
     }
-    private static CompoundTag nativeBE(ChunkAccess c,BlockPos p){
+    private static final class CaptureFailure extends RuntimeException {
+        CaptureFailure(String code){super(code);}
+    }
+    private static boolean cacheMatches(BlockEntity be,BlockState s,CompoundTag live,CompoundTag authored){
+        if(authored==null||!authored.contains("id",Tag.TAG_STRING)||!authored.contains("LootTable",Tag.TAG_STRING)||authored.getString("LootTable").isEmpty())return false;
+        var id=s.is(Blocks.CHEST)&&be.getType()==BlockEntityType.CHEST?"minecraft:chest":s.is(Blocks.BARREL)&&be.getType()==BlockEntityType.BARREL?"minecraft:barrel":"";
+        return !id.isEmpty()&&be.getBlockState().getBlock()==s.getBlock()&&id.equals(authored.getString("id"))&&live.contains("id",Tag.TAG_STRING)&&id.equals(live.getString("id"))
+            &&live.contains("LootTable",Tag.TAG_STRING)&&live.getString("LootTable").equals(authored.getString("LootTable"))
+            &&(!authored.contains("Items")||authored.contains("Items",Tag.TAG_LIST)&&live.contains("Items",Tag.TAG_LIST)&&authored.getList("Items",Tag.TAG_COMPOUND).equals(live.getList("Items",Tag.TAG_COMPOUND)));
+    }
+    private static CompoundTag nativeBE(ChunkAccess c,BlockPos p,BlockState state,CompoundTag authoredCache){
         BlockEntity be=liveBE(c,p);var pending=normalized(c.getBlockEntityNbt(p));
         if(be!=null){
-            if(be.isRemoved()||!be.getBlockPos().equals(p))throw new IllegalArgumentException("invalid live native BE");
+            if(be.isRemoved()||!be.getBlockPos().equals(p))throw new CaptureFailure("invalid_live_identity");
             var live=normalized(be.saveWithFullMetadata());
-            if(pending!=null&&!pending.equals(live))throw new IllegalArgumentException("different pending native BE");
+            // WorldGenRegion materializes the DUMMY into the Proto live map;
+            // native ProtoChunk.setBlockEntity does not remove that placeholder.
+            // Only a same-position exact DUMMY is treated as transport metadata,
+            // and only when the authoritative live authored cache matches.
+            if(pending!=null&&!pending.equals(live)&&!(dummy(pending,p)&&cacheMatches(be,state,live,authoredCache)))throw new CaptureFailure("pending_live_conflict");
             return live;
         }
         return pending;
     }
     private static CompoundTag emptyLectern(BlockPos p){var t=new CompoundTag();t.putString("id","minecraft:lectern");t.putInt("x",p.getX());t.putInt("y",p.getY());t.putInt("z",p.getZ());return t;}
-    static boolean capture(ServerLevel level,ProtoChunk c,AdaptiveSurfacePiece p,Map<BlockPos,BlockState> cells,Set<BlockPos> defaults){
-        if(!fresh(c)||section(c)==null||!Level.OVERWORLD.equals(level.dimension())||cells.isEmpty()||cells.size()>MAX_LOCAL)return false;
-        var index=new TreeMap<Integer,BlockState>();var bes=new HashMap<Integer,CompoundTag>();
+    static boolean capture(ServerLevel level,ProtoChunk c,AdaptiveSurfacePiece p,Map<BlockPos,BlockState> cells,Set<BlockPos> defaults,Map<BlockPos,CompoundTag> authoredCaches){
+        if(!fresh(c))return refused(p,c,"not_fresh",null);
+        if(section(c)==null)return refused(p,c,"no_section",null);
+        if(!Level.OVERWORLD.equals(level.dimension()))return refused(p,c,"dimension",null);
+        if(cells.isEmpty()||cells.size()>MAX_LOCAL)return refused(p,c,"cell_bounds",null);
+        var index=new TreeMap<Integer,BlockState>();var bes=new HashMap<Integer,CompoundTag>();var caches=new HashSet<Integer>();BlockPos at=null;
         try{for(var e:cells.entrySet()){
-            var at=e.getKey();var s=e.getValue();
-            if(!new ChunkPos(at).equals(c.getPos())||at.getY()<-64||at.getY()>=320||index.putIfAbsent(key(at),s)!=null)return false;
+            at=e.getKey();var s=e.getValue();
+            if(!new ChunkPos(at).equals(c.getPos())||at.getY()<-64||at.getY()>=320||index.putIfAbsent(key(at),s)!=null)return refused(p,c,"cell_identity",at);
             if(s.hasBlockEntity()){
-                var actual=nativeBE(c,at);
+                var authored=authoredCaches.get(at);var actual=nativeBE(c,at,s,authored);
+                if(authored!=null){
+                    var live=liveBE(c,at);
+                    if(live==null||actual==null||!cacheMatches(live,s,actual,authored))return refused(p,c,"authored_cache_identity",at);
+                    caches.add(key(at));
+                }
                 if(dummy(actual,at)&&defaults.contains(at)&&s.is(Blocks.LECTERN))actual=emptyLectern(at);
-                if(actual==null||!actual.contains("id",Tag.TAG_STRING)||actual.getString("id").isEmpty()||actual.getString("id").equals("DUMMY")||!actual.contains("x",Tag.TAG_INT)||!actual.contains("y",Tag.TAG_INT)||!actual.contains("z",Tag.TAG_INT)||actual.getInt("x")!=at.getX()||actual.getInt("y")!=at.getY()||actual.getInt("z")!=at.getZ())return false;
+                if(actual==null||!actual.contains("id",Tag.TAG_STRING)||actual.getString("id").isEmpty()||actual.getString("id").equals("DUMMY")||!actual.contains("x",Tag.TAG_INT)||!actual.contains("y",Tag.TAG_INT)||!actual.contains("z",Tag.TAG_INT)||actual.getInt("x")!=at.getX()||actual.getInt("y")!=at.getY()||actual.getInt("z")!=at.getZ())return refused(p,c,"invalid_payload_identity",at);
                 bes.put(key(at),actual);
-            }else if(liveBE(c,at)!=null||c.getBlockEntityNbt(at)!=null)return false;
-        }}catch(RuntimeException unknown){return false;}
+            }else if(liveBE(c,at)!=null||c.getBlockEntityNbt(at)!=null)return refused(p,c,"unexpected_block_entity",at);
+        }}catch(CaptureFailure known){return refused(p,c,known.getMessage(),at);}
+        catch(RuntimeException unknown){return refused(p,c,"native_exception_"+unknown.getClass().getSimpleName(),at);}
         int[] keys=new int[index.size()];BlockState[] states=new BlockState[index.size()];int i=0;
         for(var e:index.entrySet()){keys[i]=e.getKey();states[i++]=e.getValue();}
-        var refs=references(level,c);if(refs==null)return false;var r=new Receipt(new WeakReference<>(level),c.getPos(),p.rootChunk(),p.structureId(),p.signature(),refs,keys,states,Map.copyOf(bes));
-        if(!owner(level,c,r))return false;
-        synchronized(LIVE){if(LIVE.containsKey(section(c)))return false;LIVE.put(section(c),r);}
+        var refs=references(level,c);if(refs==null)return refused(p,c,"reference_bounds",null);var r=new Receipt(new WeakReference<>(level),c.getPos(),p.rootChunk(),p.structureId(),p.signature(),refs,keys,states,Map.copyOf(bes),Set.copyOf(caches));
+        if(!owner(level,c,r))return refused(p,c,"owner_reference",null);
+        synchronized(LIVE){if(LIVE.containsKey(section(c)))return refused(p,c,"section_receipt_exists",null);LIVE.put(section(c),r);}
         LOG.info("RIFTSTRATA_PURPLE_RETENTION_CAPTURE root={} chunk={} rows={} be={}",r.root(),r.chunk(),keys.length,bes.size());
         return true;
+    }
+    private static boolean refused(AdaptiveSurfacePiece p,ProtoChunk c,String reason,BlockPos at){
+        // Diagnostic only: exact position/state and transport shape, never payload contents.
+        Object state=null,type=null;String transport="absent";
+        if(at!=null&&new ChunkPos(at).equals(c.getPos())&&at.getY()>=-64&&at.getY()<320){
+            state=c.getBlockState(at);
+            var be=liveBE(c,at);
+            if(be!=null)type=net.minecraft.core.registries.BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(be.getType());
+            var raw=c.getBlockEntityNbt(at);
+            if(raw!=null){
+                try{transport=dummy(normalized(raw),at)?"exact_DUMMY":"non_DUMMY";}
+                catch(CaptureFailure invalid){transport="invalid_transport";}
+            }
+        }
+        LOG.warn("RIFTSTRATA_PURPLE_CAPTURE_REFUSED root={} chunk={} reason={} cell={} state={} liveType={} pendingSchema={}",p.rootChunk(),c.getPos(),reason,at,state,type,transport);
+        return false;
     }
     static boolean deny(WorldGenRegion region,BlockPos at,BlockState proposed){
         if(LIVE.isEmpty()||at.getY()<-64||at.getY()>=320||!Level.OVERWORLD.equals(region.getLevel().dimension()))return false;
@@ -114,7 +154,7 @@ final class AdaptiveSurfaceFreshRetention {
             var p=pos(c.getPos(),r.keys()[i]);var expected=r.states()[i];var be=r.bes().get(r.keys()[i]);
             // Supplied chunk only, never Level.getBlockState/Entity/query or
             // a setter while the native FULL future is completing.
-            if(!AdaptiveSurfacePiece.equivalent(c.getBlockState(p),expected)||be!=null&&!be.equals(nativeBE(c,p))||be==null&&(c.getBlockEntities().containsKey(p)||c.getBlockEntityNbt(p)!=null)){
+            if(!AdaptiveSurfacePiece.equivalent(c.getBlockState(p),expected)||be!=null&&!be.equals(nativeBE(c,p,expected,r.caches().contains(r.keys()[i])?be:null))||be==null&&(c.getBlockEntities().containsKey(p)||c.getBlockEntityNbt(p)!=null)){
                 LOG.warn("RIFTSTRATA_PURPLE_RETENTION_HOLD root={} chunk={} cell={} expected={} now={}",r.root(),r.chunk(),p,expected,c.getBlockState(p));return;
             }
         }}catch(RuntimeException invalid){LOG.warn("RIFTSTRATA_PURPLE_RETENTION_HOLD root={} chunk={} invalid native payload",r.root(),r.chunk());return;}

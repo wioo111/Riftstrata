@@ -26,7 +26,7 @@ final class AdaptiveSurfaceFreshRetention {
     private static final org.slf4j.Logger LOG=com.mojang.logging.LogUtils.getLogger();
     private static final int MAX_LOCAL=24576;
     private static final Map<LevelChunkSection,Receipt> LIVE=Collections.synchronizedMap(new WeakHashMap<>());
-    private record Receipt(WeakReference<ServerLevel> level,ChunkPos chunk,ChunkPos root,String structure,String signature,Map<ResourceLocation,Set<Long>> refs,int[] keys,BlockState[] states,Map<Integer,CompoundTag> bes,Set<Integer> caches){}
+    private record Receipt(WeakReference<ServerLevel> level,ChunkPos chunk,ChunkPos root,String structure,String signature,Map<ResourceLocation,Set<Long>> refs,int[] keys,BlockState[] states,Map<Integer,CompoundTag> bes,Set<Integer> caches,Set<Integer> defaultLecterns){}
     private static LevelChunkSection section(ChunkAccess c){var s=c.getSections();return s.length==0?null:s[0];}
     private static boolean fresh(ChunkAccess c){return c!=null&&c.getClass()==ProtoChunk.class&&!c.isUpgrading()&&!c.isOldNoiseGeneration()&&!c.getStatus().isOrAfter(ChunkStatus.FULL);}
     private static int key(BlockPos p){return ((p.getY()+64)<<8)|((p.getZ()&15)<<4)|(p.getX()&15);}
@@ -89,23 +89,47 @@ final class AdaptiveSurfaceFreshRetention {
         return pending;
     }
     private static CompoundTag emptyLectern(BlockPos p){var t=new CompoundTag();t.putString("id","minecraft:lectern");t.putInt("x",p.getX());t.putInt("y",p.getY());t.putInt("z",p.getZ());return t;}
+    /** An authored empty lectern has no template NBT. At the new-chunk
+     * boundary vanilla may still have the exact pending DUMMY; its normal save
+     * path later promotes it. This proves only exact empty transport, not
+     * publication of a physically materialized live BE. No lazy lookup. */
+    private static String defaultLecternTransport(ChunkAccess c,BlockPos p,BlockState state){
+        if(!state.is(Blocks.LECTERN)||!AdaptiveSurfacePiece.equivalent(c.getBlockState(p),state))throw new CaptureFailure("default_lectern_state");
+        var expected=emptyLectern(p);var pending=normalized(c.getBlockEntityNbt(p));var be=liveBE(c,p);
+        if(be==null){
+            if(dummy(pending,p))return "PENDING_DUMMY";
+            throw new CaptureFailure("default_lectern_missing_or_non_dummy");
+        }
+        if(be.isRemoved()||!be.getBlockPos().equals(p)||be.getType()!=BlockEntityType.LECTERN||!be.getBlockState().is(Blocks.LECTERN)
+                ||!expected.equals(normalized(be.saveWithFullMetadata())))throw new CaptureFailure("default_lectern_noncanonical_live");
+        if(pending==null)return "LIVE_CANONICAL";
+        if(dummy(pending,p))return "LIVE_CANONICAL_WITH_DUMMY";
+        if(pending.equals(expected))return "LIVE_CANONICAL_WITH_EQUAL_PENDING";
+        throw new CaptureFailure("default_lectern_pending_live_conflict");
+    }
+    private static void defaultTransport(String phase,ChunkPos root,ChunkAccess c,BlockPos p,String mode){
+        LOG.info("RIFTSTRATA_PURPLE_DEFAULT_LECTERN_TRANSPORT phase={} root={} chunk={} cell={} mode={}",phase,root,c.getPos(),p,mode);
+    }
     static boolean capture(ServerLevel level,ProtoChunk c,AdaptiveSurfacePiece p,Map<BlockPos,BlockState> cells,Set<BlockPos> defaults,Map<BlockPos,CompoundTag> authoredCaches){
         if(!fresh(c))return refused(p,c,"not_fresh",null);
         if(section(c)==null)return refused(p,c,"no_section",null);
         if(!Level.OVERWORLD.equals(level.dimension()))return refused(p,c,"dimension",null);
         if(cells.isEmpty()||cells.size()>MAX_LOCAL)return refused(p,c,"cell_bounds",null);
-        var index=new TreeMap<Integer,BlockState>();var bes=new HashMap<Integer,CompoundTag>();var caches=new HashSet<Integer>();BlockPos at=null;
+        var index=new TreeMap<Integer,BlockState>();var bes=new HashMap<Integer,CompoundTag>();var caches=new HashSet<Integer>();var defaultLecterns=new HashSet<Integer>();BlockPos at=null;
         try{for(var e:cells.entrySet()){
             at=e.getKey();var s=e.getValue();
             if(!new ChunkPos(at).equals(c.getPos())||at.getY()<-64||at.getY()>=320||index.putIfAbsent(key(at),s)!=null)return refused(p,c,"cell_identity",at);
             if(s.hasBlockEntity()){
-                var authored=authoredCaches.get(at);var actual=nativeBE(c,at,s,authored);
+                var authored=authoredCaches.get(at);CompoundTag actual;
+                if(defaults.contains(at)&&s.is(Blocks.LECTERN)&&authored==null){
+                    var mode=defaultLecternTransport(c,at,s);actual=emptyLectern(at);defaultLecterns.add(key(at));
+                    defaultTransport("CAPTURE",p.rootChunk(),c,at,mode);
+                }else actual=nativeBE(c,at,s,authored);
                 if(authored!=null){
                     var live=liveBE(c,at);
                     if(live==null||actual==null||!cacheMatches(live,s,actual,authored))return refused(p,c,"authored_cache_identity",at);
                     caches.add(key(at));
                 }
-                if(dummy(actual,at)&&defaults.contains(at)&&s.is(Blocks.LECTERN))actual=emptyLectern(at);
                 if(actual==null||!actual.contains("id",Tag.TAG_STRING)||actual.getString("id").isEmpty()||actual.getString("id").equals("DUMMY")||!actual.contains("x",Tag.TAG_INT)||!actual.contains("y",Tag.TAG_INT)||!actual.contains("z",Tag.TAG_INT)||actual.getInt("x")!=at.getX()||actual.getInt("y")!=at.getY()||actual.getInt("z")!=at.getZ())return refused(p,c,"invalid_payload_identity",at);
                 bes.put(key(at),actual);
             }else if(liveBE(c,at)!=null||c.getBlockEntityNbt(at)!=null)return refused(p,c,"unexpected_block_entity",at);
@@ -113,7 +137,7 @@ final class AdaptiveSurfaceFreshRetention {
         catch(RuntimeException unknown){return refused(p,c,"native_exception_"+unknown.getClass().getSimpleName(),at);}
         int[] keys=new int[index.size()];BlockState[] states=new BlockState[index.size()];int i=0;
         for(var e:index.entrySet()){keys[i]=e.getKey();states[i++]=e.getValue();}
-        var refs=references(level,c);if(refs==null)return refused(p,c,"reference_bounds",null);var r=new Receipt(new WeakReference<>(level),c.getPos(),p.rootChunk(),p.structureId(),p.signature(),refs,keys,states,Map.copyOf(bes),Set.copyOf(caches));
+        var refs=references(level,c);if(refs==null)return refused(p,c,"reference_bounds",null);var r=new Receipt(new WeakReference<>(level),c.getPos(),p.rootChunk(),p.structureId(),p.signature(),refs,keys,states,Map.copyOf(bes),Set.copyOf(caches),Set.copyOf(defaultLecterns));
         if(!owner(level,c,r))return refused(p,c,"owner_reference",null);
         synchronized(LIVE){if(LIVE.containsKey(section(c)))return refused(p,c,"section_receipt_exists",null);LIVE.put(section(c),r);}
         LOG.info("RIFTSTRATA_PURPLE_RETENTION_CAPTURE root={} chunk={} rows={} be={}",r.root(),r.chunk(),keys.length,bes.size());
@@ -154,7 +178,18 @@ final class AdaptiveSurfaceFreshRetention {
             var p=pos(c.getPos(),r.keys()[i]);var expected=r.states()[i];var be=r.bes().get(r.keys()[i]);
             // Supplied chunk only, never Level.getBlockState/Entity/query or
             // a setter while the native FULL future is completing.
-            if(!AdaptiveSurfacePiece.equivalent(c.getBlockState(p),expected)||be!=null&&!be.equals(nativeBE(c,p,expected,r.caches().contains(r.keys()[i])?be:null))||be==null&&(c.getBlockEntities().containsKey(p)||c.getBlockEntityNbt(p)!=null)){
+            if(r.defaultLecterns().contains(r.keys()[i])){
+                try{
+                    if(!emptyLectern(p).equals(be))throw new CaptureFailure("default_lectern_receipt");
+                    var mode=defaultLecternTransport(c,p,expected);
+                    defaultTransport("FINAL",r.root(),c,p,mode);
+                }catch(CaptureFailure bad){
+                    var live=liveBE(c,p);var pending=c.getBlockEntityNbt(p);
+                    String schema=pending==null?"absent":"non_DUMMY";
+                    if(pending!=null)try{if(dummy(normalized(pending),p))schema="exact_DUMMY";}catch(CaptureFailure invalid){schema="invalid_transport";}
+                    LOG.warn("RIFTSTRATA_PURPLE_RETENTION_HOLD root={} chunk={} cell={} reason={} liveType={} pendingSchema={}",r.root(),r.chunk(),p,bad.getMessage(),live==null?null:net.minecraft.core.registries.BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(live.getType()),schema);return;
+                }
+            }else if(!AdaptiveSurfacePiece.equivalent(c.getBlockState(p),expected)||be!=null&&!be.equals(nativeBE(c,p,expected,r.caches().contains(r.keys()[i])?be:null))||be==null&&(c.getBlockEntities().containsKey(p)||c.getBlockEntityNbt(p)!=null)){
                 LOG.warn("RIFTSTRATA_PURPLE_RETENTION_HOLD root={} chunk={} cell={} expected={} now={}",r.root(),r.chunk(),p,expected,c.getBlockState(p));return;
             }
         }}catch(RuntimeException invalid){LOG.warn("RIFTSTRATA_PURPLE_RETENTION_HOLD root={} chunk={} invalid native payload",r.root(),r.chunk());return;}

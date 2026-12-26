@@ -1,7 +1,7 @@
 {
   "artGridSHA": "18bae6361712ba973602e7cc36f1fea9be4f630f14c2be110b0f4ac3f37b65b6",
   "artPaletteSHA": "4555d97c5ed7580638ae7a2b3a5e5d925f0a1a6d7dc8a752e4631b58d5135b84",
-  "columnMaskSHA": "9c9ede3da63d9b7c458da0294794a29af0095ef093193f3f30b1066ef84d4b0e",
+  "columnMaskSHA": "6fb822bb10907897cdb2d7ab5058f46a1a1b7cd21a14a259c9a9db84b85d94eb",
   "columns": 50176,
   "deadTreeOverlay": [
     {
@@ -1366,7 +1366,7 @@
       ]
     }
   ],
-  "gridSHA": "555e4a564eb507e810b72a41c76e9ec5c9d3a60bf867f02fb02fcaf3b2f5d13a",
+  "gridSHA": "ae260964b974dca91562778d0353a34f4b63dc4c47ffb362d8824e47ce4a93ad",
   "hiddenBasalSolidRows": 2019931,
   "integrationSHA": "2159a78cb244ff6f635ff3f674738d9d2d2846f7c0c6eb2c40b6248307de257d",
   "paletteSHA": "97015f11fdde405afea1f0669d7d68035173f70a0a617b25e45302c77946b665",
@@ -1444,8 +1444,8 @@
     "parts/069.bin.gz": "9ba5f79ae9a009d180e458d29783dde2069ee66f677cfc6f87ba93577a175bb0",
     "parts/070.bin.gz": "cf7123320d8d9ca8224aedb40a02163ddbb90f503975625f6327ca0c9c29be77",
     "parts/071.bin.gz": "a67a4e2aa9624e1fb9e58a7dfe0a4b641b770d1cbc68270a1144e38c53f1cbd6",
-    "parts/072.bin.gz": "67cf9e6441afeb96d1eea3505a14449240f06432d768aad08b59bee73fb9aa30",
-    "parts/073.bin.gz": "e9a6b2df50a1a75930d1a2304db87368654254a22fbd51b609b556cf2c7ba683",
+    "parts/072.bin.gz": "36c77e02e5004871c82bfbc3bb525c85fad71eddd9f24fcad2266b03565f5d9c",
+    "parts/073.bin.gz": "21f20332380a97bfd99cffdd6dc23ee52d9dc274397c6881f544ec1f8f3d8012",
     "parts/074.bin.gz": "a27dd2341bc874fd055f7869e927cb2b49ee74038870994f9df77fd136988fc0",
     "parts/075.bin.gz": "b7fdd065cdb1e14c7c6c06bf2df82c52340a39bb60475b94c0c72a4a6eec33e3",
     "parts/076.bin.gz": "cb15b86f70000cd38cba6edb7f32f5314f797082a97922331a7b2dffbc3c7820",
@@ -1538,7 +1538,76 @@
       ]
     }
   ],
-  "sourceSolids": 2361610,
+  "saloonAnchorBand": {
+    "addedAirY": [
+      41,
+      42,
+      43,
+      44,
+      45
+    ],
+    "addedSolidY": 46,
+    "after": [
+      30,
+      46
+    ],
+    "before": [
+      30,
+      40
+    ],
+    "column": [
+      102,
+      124
+    ]
+  },
+  "saloonAnchorOverlay": [
+    {
+      "after": "dark_oak_log:axis=x",
+      "before": "air",
+      "position": [
+        102,
+        46,
+        124
+      ]
+    },
+    {
+      "after": "dark_oak_log:axis=z",
+      "before": "chain",
+      "position": [
+        87,
+        43,
+        115
+      ]
+    },
+    {
+      "after": "dark_oak_log:axis=z",
+      "before": "air",
+      "position": [
+        87,
+        43,
+        116
+      ]
+    },
+    {
+      "after": "chain",
+      "before": "cobweb",
+      "position": [
+        87,
+        42,
+        116
+      ]
+    },
+    {
+      "after": "cobweb",
+      "before": "air",
+      "position": [
+        87,
+        43,
+        117
+      ]
+    }
+  ],
+  "sourceSolids": 2361613,
   "telegraphBeamOverlay": [
     {
       "after": "stripped_spruce_log:axis=x",
@@ -1559,5 +1628,5 @@
       ]
     }
   ],
-  "visibleOrTypedSolids": 341679
+  "visibleOrTypedSolids": 341682
 }

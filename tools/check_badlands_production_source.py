@@ -5,6 +5,7 @@ from pathlib import Path
 import array,gzip,hashlib,json,struct,sys
 from badlands_dead_tree_overlay import TREE_BRIDGES,FENCE_RAILS
 from badlands_telegraph_overlay import TELEGRAPH_BEAM
+from badlands_saloon_anchor_overlay import SALOON_ANCHOR
 R=Path(__file__).resolve().parents[1]
 A=R/'art/world/badlands'; O=R/'src/main/resources/data/riftstrata/badlands_production'
 source=(A/'grid.bin').read_bytes(); original=json.loads((A/'integration.json').read_text())
@@ -25,7 +26,9 @@ assert manifest['deadTreeRailOverlay']==[dict(position=list(q),before='dark_oak_
 assert len(FENCE_RAILS)==35 and not set(FENCE_RAILS)&(set(doors)|set(TREE_BRIDGES))
 assert manifest['telegraphBeamOverlay']==[dict(position=list(q),before='chain',after=s)for q,s in TELEGRAPH_BEAM.items()]
 assert len(TELEGRAPH_BEAM)==2 and not set(TELEGRAPH_BEAM)&(set(doors)|set(TREE_BRIDGES)|set(FENCE_RAILS))
-expected_changes={**doors,**TREE_BRIDGES,**FENCE_RAILS,**TELEGRAPH_BEAM}
+assert manifest['saloonAnchorOverlay']==[dict(position=list(q),before=b,after=a)for q,(b,a)in SALOON_ANCHOR.items()]
+assert len(SALOON_ANCHOR)==5 and not set(SALOON_ANCHOR)&(set(doors)|set(TREE_BRIDGES)|set(FENCE_RAILS)|set(TELEGRAPH_BEAM))
+expected_changes={**doors,**TREE_BRIDGES,**FENCE_RAILS,**TELEGRAPH_BEAM,**{q:a for q,(b,a)in SALOON_ANCHOR.items()}}
 old_names=old_palette.decode().splitlines()
 palette=(O/'palette.txt').read_text().splitlines()
 restored=bytearray(len(source)); coverage=bytearray(len(source)); exact_solids=0
@@ -48,9 +51,9 @@ changes={}
 for i,((a,),(b,)) in enumerate(zip(old_ids,new_ids)):
     if a!=b:
         x,r=divmod(i,224*112);z,y=divmod(r,112)
-        assert (old_names[a]=='dark_oak_fence' if (x,y,z)in FENCE_RAILS else old_names[a]=='chain' if (x,y,z)in TELEGRAPH_BEAM else a==0) and palette[b]==expected_changes[(x,y,z)]
+        assert (old_names[a]=='dark_oak_fence' if (x,y,z)in FENCE_RAILS else old_names[a]=='chain' if (x,y,z)in TELEGRAPH_BEAM else old_names[a]==SALOON_ANCHOR[(x,y,z)][0] if (x,y,z)in SALOON_ANCHOR else a==0) and palette[b]==expected_changes[(x,y,z)]
         changes[x,y,z]=palette[b]
-assert changes==expected_changes and exact_solids==2361610 and manifest['sourceSolids']==2361610
+assert changes==expected_changes and exact_solids==2361613 and manifest['sourceSolids']==2361613
 assert manifest['gridSHA']==sha(restored) and manifest['paletteSHA']==sha((O/'palette.txt').read_bytes())
 source=bytes(restored)
 v=array.array('H');v.frombytes(source)
@@ -73,8 +76,10 @@ for x in range(224):
         assert all(at(nx,y,nz) for nx,nz in ((x-1,z),(x+1,z),(x,z-1),(x,z+1)))
         if y>0:assert at(x,y-1,z)
         trimmed+=1
-assert trimmed==manifest['hiddenBasalSolidRows']==2019931 and exact_solids-trimmed==manifest['visibleOrTypedSolids']==341679
-assert sum(hi-lo+1 for lo,hi in zip(mask[::2],mask[1::2]))==424747
+assert trimmed==manifest['hiddenBasalSolidRows']==2019931 and exact_solids-trimmed==manifest['visibleOrTypedSolids']==341682
+assert manifest['saloonAnchorBand']==dict(column=[102,124],before=[30,40],after=[30,46],addedAirY=[41,42,43,44,45],addedSolidY=46) and band(102,124)==(30,46)
+assert all(palette[at(102,y,124)]=='air' for y in range(41,46))
+assert sum(hi-lo+1 for lo,hi in zip(mask[::2],mask[1::2]))==424753
 # The four original AIR cells become open typed door states, not a broader
 # obstacle approximation. Same X/Z vertical halves remain adjacent in all turns.
 for turn in range(4):
@@ -87,6 +92,11 @@ for x,z,h in ((102,209,12),(102,195,11),(104,181,8),(115,167,9)):
  for a in range(x-3,x+4):assert palette[at(a,33+h,z)]=='stripped_spruce_log:axis=x'
 for x in (102,106):
  assert all(palette[at(x,y,181)]=='chain'for y in (39,40)) and palette[at(x,42,181)]=='cobblestone_wall'
+assert palette[at(102,46,124)]=='dark_oak_log:axis=x' and palette[at(103,46,124)]=='dark_oak_log:axis=z'
+assert all(palette[at(87,43,z)]=='dark_oak_log:axis=z'for z in (115,116))
+assert palette[at(87,42,116)]=='chain'and palette[at(87,43,117)]=='cobweb'
+assert all(palette[at(87,y,116)]=='chain'for y in range(38,43))
+assert palette[at(87,37,116)]=='iron_bars'
 for name,points in original['route_support_blocks'].items():
  for x,y,z in points:
     low,high=band(x,z); assert low<=y<=high, (name,(x,y,z),low,high)
@@ -116,6 +126,6 @@ for k in range(4):
                 a,b=rot(x,z,k); assert -8<=(a-112)//16<=8 and -8<=(b-112)//16<=8
 forbidden=[(k,rot(70,255,k)) for k in (1,2)]
 assert all(any((q-112)//16==-9 for q in p)for _,p in forbidden)
-print('SOURCE_STATIC exact 127 parts; 2361610 production solids (2361490 immutable art +4 doors +116 tree bridges; 35 existing fence state variants; 2 restored telegraph beam states); visible/typed',exact_solids-trimmed,'hidden geology',trimmed,
+print('SOURCE_STATIC exact 127 parts; 2361613 production solids (2361490 immutable art +4 doors +116 tree bridges; 35 existing fence state variants; 2 restored telegraph beam states; 5 saloon anchor changes +3 solids); visible/typed',exact_solids-trimmed,'hidden geology',trimmed,
       '; 24 groups/102 route segments, 26 caches, 21 encounter feet, 14 edits; 4 rotations/native +/-8 bounds')
 print('Native behavior, original authored routes, actual local support, protected old/stock interaction and cold survival remain to be tested.')

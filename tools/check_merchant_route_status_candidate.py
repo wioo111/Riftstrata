@@ -95,6 +95,22 @@ for i,lang in enumerate(("zh_cn","en_us")):
     assert new=={**old,**{k:v[i] for k,v in added.items()}}
     for k,pair in added.items():
         assert pair[i] and sorted(re.findall(r"%[123]\$s|%s",pair[0]))==sorted(re.findall(r"%[123]\$s|%s",pair[1])),k
-for path in ("world/wayfinding/Wayfinding.java","world/wayfinding/WayfindingDirectory.java","world/wayfinding/WayfindingRegionRead.java","world/wayfinding/WayfindingMerchantCheckout.java","progression/ProgressionNetwork.java"):
+# Java cross-package accessibility is part of the read-only status contract.
+# Keep the native validation body and private overload byte-identical.
+way="world/wayfinding/Wayfinding.java"
+old_sig="    static boolean saleAnchor(ServerLevel level,ResourceLocation target,long root,BlockPos site){"
+public_sig=old_sig.replace("static","public static",1)
+def visibility_guard(text):
+    assert text.count(public_sig)==1,"saleAnchor is inaccessible from world.longnight"
+    assert text.count("    static boolean saleAnchor(ServerLevel level,ResourceLocation target,long root,BlockPos site,boolean legacyMidpoint){")==1
+    assert text.replace(public_sig,old_sig)==load(BASE,J+way),"unexpected Wayfinding semantic/source change"
+try:
+    visibility_guard(load("efe202ae0d11d3f1671e1af5fd335d74ac01048861ce903f38aabaf81e29ef65",J+way))
+except AssertionError:
+    pass
+else:
+    raise AssertionError("original inaccessible saleAnchor unexpectedly passed")
+visibility_guard(load(REV,J+way))
+for path in ("world/wayfinding/WayfindingDirectory.java","world/wayfinding/WayfindingRegionRead.java","world/wayfinding/WayfindingMerchantCheckout.java","progression/ProgressionNetwork.java"):
     assert load(BASE,J+path)==load(REV,J+path),path
-print("PASS source-only original mechanics, native proof boundaries, optional packet, view lifecycle, locale authority; 2 original guard negatives, 6 abstract stock cases; native GUI NOT RUN")
+print("PASS source-only original mechanics, native proof boundaries, optional packet, view lifecycle, locale authority; 3 original guard negatives including cross-package visibility, 6 abstract stock cases; native GUI NOT RUN")

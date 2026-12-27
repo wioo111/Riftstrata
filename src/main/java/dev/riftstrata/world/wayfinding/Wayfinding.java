@@ -874,7 +874,7 @@ public final class Wayfinding {
 
     /** No map allocation or disk lookup here. Legacy center markers remain valid;
      * a non-centre chart must match the exact target, root and source anchor. */
-    static boolean saleAnchor(ServerLevel level,ResourceLocation target,long root,BlockPos site){
+    public static boolean saleAnchor(ServerLevel level,ResourceLocation target,long root,BlockPos site){
         return saleAnchor(level,target,root,site,false);
     }
     static boolean saleAnchor(ServerLevel level,ResourceLocation target,long root,BlockPos site,boolean legacyMidpoint){

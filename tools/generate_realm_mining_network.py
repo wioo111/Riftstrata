@@ -139,6 +139,47 @@ def sorting():
  # Real lateral sorting ledge and drop bins behind the raised tool deck.
  for x,z in product(range(-24,-19),range(-48,-42)):m.step(x,10,z,'dark_oak_planks')
  ramp(m,(-24,-41),(-24,-43),8,10)
+ # The sorting room is a low loaded industrial hall: timber bents span
+ # across the existing rail, tied along the load direction by purlins.
+ # The north loft originally consumes two uprights; place their actual
+ # bearings in the adjacent low bay, never through the upper deck.
+ def timber(x,y,z,axis):
+  q=(x,y,z);assert m.cells[q][0]=='air',('sorting timber occupied',q)
+  m.put(x,y,z,'stripped_dark_oak_log',{'axis':axis})
+ for x,z in ((-48,-42),(-40,-42),(-26,-42)):
+  assert m.cells[x,8,z][0]=='deepslate_tiles'
+  # Preserve the two original finished footing materials now hidden by posts.
+  if x in (-48,-40):m.put(x,8,z,'cracked_deepslate_bricks')
+  for y in range(9,15):timber(x,y,z,'y')
+ for x in (-48,-40,-32,-24):
+  for z in range(-42,-29):
+   if (x,z)not in ((-48,-42),(-40,-42)):timber(x,14,z,'z')
+  # South lamps remain in their original post niches. A short sister
+  # brace bypasses that interruption, linking the original lower timber
+  # to the actual new roof beam without replacing the lamp.
+  for y in (12,13):timber(x,y,-30,'y')
+  timber(x,13,-31,'z')
+ # The remaining intact north timber has the same lamp-bypass knee.
+ for y in (12,13):timber(-32,y,-42,'y')
+ timber(-32,13,-41,'z')
+ # Loft-edge supports and loading-ledged support connect to roof by
+ # the transverse spans and paired longitudinal purlins, not fake hoists.
+ for x in range(-48,-23):
+  if x not in (-48,-40,-32,-24,-26):timber(x,14,-42,'x')
+  if x not in (-48,-40,-32,-24):timber(x,14,-30,'x')
+ # One static handling chain hangs from the real transverse beam over
+ # the existing ore track; it never enters the player/rail envelope.
+ assert m.cells[-40,13,-36][0]=='air'
+ m.put(-40,13,-36,'chain',{'axis':'y','waterlogged':'false'})
+ # The two sides of the actual continuous rail carry an exposed paved
+ # work strip and rougher service strip. Keep rail bed, grades and every
+ # existing interactable untouched; these are full solid support blocks.
+ for x in range(-48,-19):
+  for z,n in ((-35,'polished_deepslate'),(-37,'cobbled_deepslate')):
+   # Keep the existing native prisoner's exact 3x3 footing and headroom.
+   if z==-35 and -23<=x<=-21:continue
+   assert m.cells[x,8,z][0]=='deepslate_tiles' and m.cells[x,9,z][0]=='air'
+   m.put(x,8,z,n)
  m.node('ore grading station',-36,9,-39);m.node('loading ledge',-22,11,-45)
  m.cache('sorted ore',-45,9,-33,'ore');m.cache('mezzanine tools',-42,12,-46,'tools')
  m.actor('iron_mask_prisoner',-22,9,-34);m.node('upper sorting deck',-44,12,-45);m.node('sorting lane',-35,9,-34)

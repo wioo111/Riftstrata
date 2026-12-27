@@ -102,3 +102,26 @@ assert scene(False,True,False,True,False,False)==("B",False,0)
 assert scene(False,True,True,True,False,False)==("A",False,0)
 assert scene(False,True,False,False,False,False)==("A",False,0)
 print("PASS exact prior source risk negative, current freeze/unchanged native economics and request/checkout/rechart/protocol/locale controls; seven abstract cases; actual GUI purchase NOT RUN")
+
+# The three new captions also travel through the existing component serializer.
+# A prior same-version client may not have these new keys. Keep its English
+# fallback exact to the authoritative current locale, leave all other calls alone.
+FALLBACK_PARENT="a23ec8b612e4caf4a667d3f129bdc3b7e5e137d282476de3d58ac3150446e608"
+prior=load(FALLBACK_PARENT,L)
+en=json.loads(load(REV,"src/main/resources/assets/riftstrata/lang/en_us.json"))
+fallback_keys=("reopen_required","reopen_closed","refreshed")
+def fallback_contract(text):
+    expected='''private static Component menuStatus(String state,Object... args){
+        return switch(state){
+'''+"".join("            case "+json.dumps(key)+" -> Component.translatableWithFallback(MENU_STATUS+state,"+json.dumps(en["riftstrata.wayfinding.menu."+key])+",args);\n" for key in fallback_keys)+'''            default -> Component.translatable(MENU_STATUS+state,args);
+        };
+    }'''
+    assert method(text,"menuStatus")==expected
+try:fallback_contract(prior)
+except AssertionError:pass
+else:raise AssertionError("old a23 raw-key-risk method incorrectly accepted")
+fallback_contract(source)
+assert source.replace(method(source,"menuStatus"),method(prior,"menuStatus"),1)==prior
+assert subprocess.check_output(["git","rev-parse",REV+"^"],text=True).strip()==FALLBACK_PARENT
+assert set(subprocess.check_output(["git","diff","--name-only",FALLBACK_PARENT,REV],text=True).splitlines())=={L,"tools/check_merchant_row_freeze_candidate.py"}
+print("PASS exact three old-client English fallbacks, prior a23 risk negative, all other Java and locale/protocol preserved; native old-client display NOT RUN")

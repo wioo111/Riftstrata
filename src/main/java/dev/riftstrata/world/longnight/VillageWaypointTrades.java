@@ -517,7 +517,12 @@ public final class VillageWaypointTrades {
 
     private static final String MENU_STATUS="riftstrata.wayfinding.menu.";
     private static Component menuStatus(String state,Object... args){
-        return Component.translatable(MENU_STATUS+state,args);
+        return switch(state){
+            case "reopen_required" -> Component.translatableWithFallback(MENU_STATUS+state,"Old %s chart invalid. Close and reopen to review any new chart.",args);
+            case "reopen_closed" -> Component.translatableWithFallback(MENU_STATUS+state,"Old %s chart needs checking. Reopen trades to review any new chart.",args);
+            case "refreshed" -> Component.translatableWithFallback(MENU_STATUS+state,"Updated %s chart. Check its marker again.",args);
+            default -> Component.translatable(MENU_STATUS+state,args);
+        };
     }
     private static boolean terminalEvidence(Wayfinding.Result r){
         return r.status()==Wayfinding.Status.UNAVAILABLE

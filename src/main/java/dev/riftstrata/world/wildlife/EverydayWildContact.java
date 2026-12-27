@@ -180,7 +180,20 @@ public final class EverydayWildContact {
             if(c.getFluidState(cell.above()).is(FluidTags.WATER))continue;
             double y=cell.getY()+fluid.getHeight(l,cell)+.015;
             var center=Vec3.atCenterOf(cell);
-            l.sendParticles(ParticleTypes.BUBBLE_POP,center.x,y,center.z,3,.2,.008,.2,.02);
+            // Match the actual Drowner's reverse ripple convention. Each
+            // count-zero packet has exact velocity, not random spread.
+            Vec3 back=mob.position().subtract(new Vec3(mob.xo,mob.yo,mob.zo)).multiply(-1,0,-1);
+            double motion=back.horizontalDistanceSqr();
+            if(!(motion>=.0001&&motion<=1.0))back=mob.getLookAngle().multiply(-1,0,-1);
+            if(!(back.horizontalDistanceSqr()>=.0001))
+                back=Vec3.directionFromRotation(0,mob.getYRot()).multiply(-1,0,-1);
+            back=back.normalize();
+            // All three origins remain inside the already verified water cell.
+            for(int i=0;i<3;i++){
+                double side=(i-1)*.19;
+                l.sendParticles(ParticleTypes.BUBBLE_POP,center.x+side*back.z,y,center.z-side*back.x,
+                    0,back.x*.12,.015,back.z*.12,1);
+            }
             return true;
         }
         return false;

@@ -1366,7 +1366,7 @@
       ]
     }
   ],
-  "gridSHA": "ae260964b974dca91562778d0353a34f4b63dc4c47ffb362d8824e47ce4a93ad",
+  "gridSHA": "a862c3c1534b185b9e5e9ba44884456d374a55683da1696608e256f2ece219d0",
   "hiddenBasalSolidRows": 2019931,
   "integrationSHA": "2159a78cb244ff6f635ff3f674738d9d2d2846f7c0c6eb2c40b6248307de257d",
   "paletteSHA": "97015f11fdde405afea1f0669d7d68035173f70a0a617b25e45302c77946b665",
@@ -1444,7 +1444,7 @@
     "parts/069.bin.gz": "9ba5f79ae9a009d180e458d29783dde2069ee66f677cfc6f87ba93577a175bb0",
     "parts/070.bin.gz": "cf7123320d8d9ca8224aedb40a02163ddbb90f503975625f6327ca0c9c29be77",
     "parts/071.bin.gz": "a67a4e2aa9624e1fb9e58a7dfe0a4b641b770d1cbc68270a1144e38c53f1cbd6",
-    "parts/072.bin.gz": "36c77e02e5004871c82bfbc3bb525c85fad71eddd9f24fcad2266b03565f5d9c",
+    "parts/072.bin.gz": "3f52ce2eff73f26b17e8fe0fc1f92c050b275934035cbb3936d4b5afa1a6f138",
     "parts/073.bin.gz": "21f20332380a97bfd99cffdd6dc23ee52d9dc274397c6881f544ec1f8f3d8012",
     "parts/074.bin.gz": "a27dd2341bc874fd055f7869e927cb2b49ee74038870994f9df77fd136988fc0",
     "parts/075.bin.gz": "b7fdd065cdb1e14c7c6c06bf2df82c52340a39bb60475b94c0c72a4a6eec33e3",
@@ -1538,6 +1538,521 @@
       ]
     }
   ],
+  "rearKitchenArtOverlay": [
+    {
+      "after": "smooth_red_sandstone",
+      "before": "oak_planks",
+      "position": [
+        78,
+        34,
+        101
+      ]
+    },
+    {
+      "after": "stripped_dark_oak_log",
+      "before": "mud_bricks",
+      "position": [
+        78,
+        35,
+        101
+      ]
+    },
+    {
+      "after": "stripped_dark_oak_log",
+      "before": "mud_bricks",
+      "position": [
+        78,
+        36,
+        101
+      ]
+    },
+    {
+      "after": "stripped_dark_oak_log",
+      "before": "mud_bricks",
+      "position": [
+        78,
+        37,
+        101
+      ]
+    },
+    {
+      "after": "stripped_dark_oak_log",
+      "before": "mud_bricks",
+      "position": [
+        78,
+        39,
+        101
+      ]
+    },
+    {
+      "after": "stripped_dark_oak_log",
+      "before": "air",
+      "position": [
+        78,
+        40,
+        101
+      ]
+    },
+    {
+      "after": "smooth_red_sandstone",
+      "before": "oak_planks",
+      "position": [
+        78,
+        34,
+        104
+      ]
+    },
+    {
+      "after": "stripped_dark_oak_log",
+      "before": "mud_bricks",
+      "position": [
+        78,
+        35,
+        104
+      ]
+    },
+    {
+      "after": "stripped_dark_oak_log",
+      "before": "mud_bricks",
+      "position": [
+        78,
+        36,
+        104
+      ]
+    },
+    {
+      "after": "stripped_dark_oak_log",
+      "before": "mud_bricks",
+      "position": [
+        78,
+        37,
+        104
+      ]
+    },
+    {
+      "after": "stripped_dark_oak_log",
+      "before": "mud_bricks",
+      "position": [
+        78,
+        39,
+        104
+      ]
+    },
+    {
+      "after": "stripped_dark_oak_log",
+      "before": "air",
+      "position": [
+        78,
+        40,
+        104
+      ]
+    },
+    {
+      "after": "stripped_dark_oak_log",
+      "before": "air",
+      "position": [
+        78,
+        41,
+        104
+      ]
+    },
+    {
+      "after": "dark_oak_log:axis=z",
+      "before": "mud_bricks",
+      "position": [
+        78,
+        38,
+        101
+      ]
+    },
+    {
+      "after": "dark_oak_log:axis=z",
+      "before": "mud_bricks",
+      "position": [
+        78,
+        38,
+        102
+      ]
+    },
+    {
+      "after": "dark_oak_log:axis=z",
+      "before": "mud_bricks",
+      "position": [
+        78,
+        38,
+        103
+      ]
+    },
+    {
+      "after": "dark_oak_log:axis=z",
+      "before": "mud_bricks",
+      "position": [
+        78,
+        38,
+        104
+      ]
+    },
+    {
+      "after": "stone_bricks",
+      "before": "oak_planks",
+      "position": [
+        78,
+        34,
+        99
+      ]
+    },
+    {
+      "after": "stripped_dark_oak_log",
+      "before": "mud_bricks",
+      "position": [
+        78,
+        35,
+        99
+      ]
+    },
+    {
+      "after": "stripped_dark_oak_log",
+      "before": "mud_bricks",
+      "position": [
+        78,
+        36,
+        99
+      ]
+    },
+    {
+      "after": "stripped_dark_oak_log",
+      "before": "mud_bricks",
+      "position": [
+        78,
+        37,
+        99
+      ]
+    },
+    {
+      "after": "stripped_dark_oak_log",
+      "before": "mud_bricks",
+      "position": [
+        78,
+        38,
+        99
+      ]
+    },
+    {
+      "after": "stripped_dark_oak_log",
+      "before": "mud_bricks",
+      "position": [
+        78,
+        39,
+        99
+      ]
+    },
+    {
+      "after": "stone_bricks",
+      "before": "oak_planks",
+      "position": [
+        78,
+        34,
+        106
+      ]
+    },
+    {
+      "after": "stripped_dark_oak_log",
+      "before": "mud_bricks",
+      "position": [
+        78,
+        35,
+        106
+      ]
+    },
+    {
+      "after": "stripped_dark_oak_log",
+      "before": "mud_bricks",
+      "position": [
+        78,
+        36,
+        106
+      ]
+    },
+    {
+      "after": "stripped_dark_oak_log",
+      "before": "mud_bricks",
+      "position": [
+        78,
+        37,
+        106
+      ]
+    },
+    {
+      "after": "stripped_dark_oak_log",
+      "before": "mud_bricks",
+      "position": [
+        78,
+        38,
+        106
+      ]
+    },
+    {
+      "after": "stripped_dark_oak_log",
+      "before": "mud_bricks",
+      "position": [
+        78,
+        39,
+        106
+      ]
+    },
+    {
+      "after": "stone_bricks",
+      "before": "mud_bricks",
+      "position": [
+        78,
+        35,
+        100
+      ]
+    },
+    {
+      "after": "stone_bricks",
+      "before": "mud_bricks",
+      "position": [
+        78,
+        35,
+        105
+      ]
+    },
+    {
+      "after": "bricks",
+      "before": "mud_bricks",
+      "position": [
+        84,
+        35,
+        99
+      ]
+    },
+    {
+      "after": "bricks",
+      "before": "mud_bricks",
+      "position": [
+        84,
+        36,
+        99
+      ]
+    },
+    {
+      "after": "bricks",
+      "before": "mud_bricks",
+      "position": [
+        84,
+        37,
+        99
+      ]
+    },
+    {
+      "after": "stone_bricks",
+      "before": "oak_planks",
+      "position": [
+        84,
+        34,
+        100
+      ]
+    },
+    {
+      "after": "stone_bricks",
+      "before": "oak_planks",
+      "position": [
+        84,
+        34,
+        101
+      ]
+    },
+    {
+      "after": "bricks",
+      "before": "mud_bricks",
+      "position": [
+        85,
+        35,
+        99
+      ]
+    },
+    {
+      "after": "bricks",
+      "before": "mud_bricks",
+      "position": [
+        85,
+        36,
+        99
+      ]
+    },
+    {
+      "after": "bricks",
+      "before": "mud_bricks",
+      "position": [
+        85,
+        37,
+        99
+      ]
+    },
+    {
+      "after": "stone_bricks",
+      "before": "oak_planks",
+      "position": [
+        85,
+        34,
+        100
+      ]
+    },
+    {
+      "after": "stone_bricks",
+      "before": "oak_planks",
+      "position": [
+        85,
+        34,
+        101
+      ]
+    },
+    {
+      "after": "bricks",
+      "before": "mud_bricks",
+      "position": [
+        86,
+        35,
+        99
+      ]
+    },
+    {
+      "after": "bricks",
+      "before": "mud_bricks",
+      "position": [
+        86,
+        36,
+        99
+      ]
+    },
+    {
+      "after": "bricks",
+      "before": "mud_bricks",
+      "position": [
+        86,
+        37,
+        99
+      ]
+    },
+    {
+      "after": "stone_bricks",
+      "before": "oak_planks",
+      "position": [
+        86,
+        34,
+        100
+      ]
+    },
+    {
+      "after": "stone_bricks",
+      "before": "oak_planks",
+      "position": [
+        86,
+        34,
+        101
+      ]
+    },
+    {
+      "after": "bricks",
+      "before": "mud_bricks",
+      "position": [
+        87,
+        35,
+        99
+      ]
+    },
+    {
+      "after": "bricks",
+      "before": "mud_bricks",
+      "position": [
+        87,
+        36,
+        99
+      ]
+    },
+    {
+      "after": "bricks",
+      "before": "mud_bricks",
+      "position": [
+        87,
+        37,
+        99
+      ]
+    },
+    {
+      "after": "stone_bricks",
+      "before": "oak_planks",
+      "position": [
+        87,
+        34,
+        100
+      ]
+    },
+    {
+      "after": "stone_bricks",
+      "before": "oak_planks",
+      "position": [
+        87,
+        34,
+        101
+      ]
+    },
+    {
+      "after": "bricks",
+      "before": "mud_bricks",
+      "position": [
+        86,
+        38,
+        99
+      ]
+    },
+    {
+      "after": "bricks",
+      "before": "mud_bricks",
+      "position": [
+        86,
+        39,
+        99
+      ]
+    },
+    {
+      "after": "bricks",
+      "before": "mud_bricks",
+      "position": [
+        87,
+        38,
+        99
+      ]
+    },
+    {
+      "after": "bricks",
+      "before": "mud_bricks",
+      "position": [
+        87,
+        39,
+        99
+      ]
+    },
+    {
+      "after": "chain",
+      "before": "air",
+      "position": [
+        81,
+        40,
+        103
+      ]
+    },
+    {
+      "after": "lantern:hanging=true",
+      "before": "air",
+      "position": [
+        81,
+        39,
+        103
+      ]
+    }
+  ],
   "saloonAnchorBand": {
     "addedAirY": [
       41,
@@ -1607,7 +2122,7 @@
       ]
     }
   ],
-  "sourceSolids": 2361613,
+  "sourceSolids": 2361618,
   "telegraphBeamOverlay": [
     {
       "after": "stripped_spruce_log:axis=x",
@@ -1628,5 +2143,5 @@
       ]
     }
   ],
-  "visibleOrTypedSolids": 341682
+  "visibleOrTypedSolids": 341687
 }

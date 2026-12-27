@@ -800,3 +800,24 @@ for z in (82,85,88):
     for x in range(96,101):
         assert g(x,y+4,z) in ('stone_bricks','mossy_cobblestone')
         cell(x,y+4,z,'spruce_log:axis=x')
+
+# Extend the same worn intake edges over the real well_turn junction. Retain
+# its old center coarse dirt, original grade and all open lane/actor space.
+for z in (78,80):
+    for x in (75,76,78,80):
+        assert g(x,27,z) in ('coarse_dirt','packed_mud') and g(x,28,z)=='air'
+        cell(x,27,z,'andesite')
+    for x in range(82,86):
+        assert g(x,27,z) in ('coarse_dirt','packed_mud') and g(x,28,z)=='air'
+        cell(x,27,z,'mossy_cobblestone')
+# Matching timber gate at the actual supported refuge-side stair portal:
+# the old opening at z79 remains wholly untouched. Begin the return sequence
+# at z80, without adding even one obstruction or moving a stair/exit.
+z=80;y=27-(92-z)
+for x in (96,100):
+    for dy in (0,1,2,3):
+        assert g(x,y+dy,z)=='stone_bricks'
+        cell(x,y+dy,z,'mossy_cobblestone' if dy==0 else 'stripped_spruce_log')
+for x in range(96,101):
+    assert g(x,y+4,z)=='stone_bricks'
+    cell(x,y+4,z,'spruce_log:axis=x')

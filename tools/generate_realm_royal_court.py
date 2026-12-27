@@ -271,6 +271,45 @@ def sanctum():
   for z in (60,74,84):
    pillar(m,x,z,17,34,'chiseled_polished_blackstone','quartz_pillar','polished_blackstone_bricks');m.lamp(x+2,17,z)
  deck(m,6,18,84,88,19,'chiseled_stone_bricks');ramp(m,(12,80),(12,83),16,19,3)
+ # This royal nave is built as a loaded masonry section, not another broad
+ # chamfered ceiling. Retain the exact original watertight outer shell and
+ # all authored ownership cells; infill only the upper interior air.
+ # The low lateral aisles reveal the tall central processional axis.
+ def upper_air(x,y,z,n):
+  q=(x,y,z)
+  if q in m.cells and m.cells[q][0]=='air':m.put(x,y,z,n)
+ ribs={60,61,74,75,84,85}
+ for z in range(58,87):
+  for x in range(-17,35):
+   if 2<=x<=22:
+    ceiling=28+min(9,10-abs(x-12))
+    if z in ribs:ceiling-=1
+   elif x<2:
+    ceiling=28+max(0,4-abs(x+7)//2)
+    if z in ribs:ceiling-=1
+   else:
+    ceiling=28+max(0,4-abs(x-28)//2)
+    if z in ribs:ceiling-=1
+   for y in range(ceiling,39):
+    n=('calcite' if y==ceiling and z in ribs else
+       'polished_blackstone_bricks' if 2<=x<=22 else 'deepslate_bricks')
+    upper_air(x,y,z,n)
+ # Each rib starts against an existing inner column; the lower lateral
+ # colonnade reads as a bearing arcade rather than unsupported tall rods.
+ for z in (60,74,84):
+  for x in (2,22,-5,30):
+   h=27 if x in (2,22)else 26
+   for xx,zz in product(range(x-1,x+2),range(z-1,z+2)):
+    if abs(xx-x)+abs(zz-z)<=1:upper_air(xx,h,zz,'cut_sandstone')
+ # A grounded crown frame rises from the rear dais corners. Its open
+ # center preserves the south exit and the original crown/loot platform.
+ for x in (7,17):
+  for y in range(20,28):
+   upper_air(x,y,88,'chiseled_polished_blackstone' if y in (20,27)else 'quartz_pillar')
+ for x in range(7,18):
+  h=27+min(x-7,17-x)
+  for y in (h,h+1):upper_air(x,y,88,'cut_sandstone'if y==h else 'polished_blackstone_bricks')
+  for y in range(h+2,39):upper_air(x,y,88,'polished_blackstone_bricks')
  # Crown dais remains a visible reward locus; side aisles remain open.
  for x in range(9,16):
   m.put(x,20,87,'polished_blackstone_bricks')

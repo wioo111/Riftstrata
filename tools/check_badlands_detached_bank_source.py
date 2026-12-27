@@ -19,6 +19,12 @@ guards=('private final Long2IntOpenHashMap dryExterior','Heightmap.Types.MOTION_
         'new Instance(c.chunkPos(),origin,r,VERSION,end,positive?3:4,x)',
         '8_000L+Math.abs((long)end-GROUND)+Math.abs(x-70)',
         '10_000L+Math.abs((long)fallback-GROUND)',
+        'private enum ApproachStage { DIRECT, EXTERIOR_BANK, UNGUIDED }',
+        'if(excluded.contains(r))continue;',
+        'if(stage==ApproachStage.DIRECT){','}else if(stage==ApproachStage.EXTERIOR_BANK){',
+        'var alternatives=candidates(c,terrain,stage,excludedRotations);',
+        'if(alternatives.isEmpty())continue;',
+        'if(survey==null)survey=confined==null?NativeStructureProtection.begin(c):NativeStructureProtection.begin(c,confined);',
         'if(result==Verdict.UNKNOWN)return new NativePlan(result,Optional.empty(),List.of(),q->Verdict.UNKNOWN);')
 for token in guards:assert token in s,token
 assert '&&dryExit(level,town.world(end),town.world(Direction.SOUTH))' in reader
@@ -74,4 +80,20 @@ for turn in range(4):
 for end,x in product(range(-384,385),range(66,78)):
     d=abs(end-34);l=abs(x-70)
     assert d*16+l+128<8000+d+l<10000
-print(f'PASS detached bank source contract: {len(guards)} tokens; {ok} accepted/{bad} rejected relative-grade profiles; {negative} missing/step/turnaround negatives; {ownership} owned plans; source only, no native terrain proof.')
+# Three ordered lazy tiers. An unresolved or clear direct candidate exits before
+# any new detached bank probe. Only absent/all-definite-conflict direct reaches bank.
+def trial(stages):
+    visited=[]
+    for kind,options in enumerate(stages):
+        visited.append(kind)
+        for outcome in options:
+            if outcome in ('CLEAR','UNKNOWN'):return outcome,visited
+    return 'CONFLICT',visited
+for direct in ([],['CONFLICT'],['CONFLICT','CONFLICT'],['CLEAR'],['UNKNOWN'],['CONFLICT','CLEAR'],['CONFLICT','UNKNOWN']):
+    result,visited=trial([direct,['CLEAR'],['CLEAR']])
+    if 'CLEAR' in direct or 'UNKNOWN' in direct:assert visited==[0]
+    else:assert visited==[0,1] and result=='CLEAR'
+assert trial([['CONFLICT'],['UNKNOWN'],['CLEAR']])==('UNKNOWN',[0,1])
+assert trial([['CONFLICT'],['CONFLICT'],['CLEAR']])==('CLEAR',[0,1,2])
+assert max(abs(end-34)*16+7+128 for end in range(-384,385))<8000
+print(f'PASS detached bank source contract: {len(guards)} tokens; {ok} accepted/{bad} rejected relative-grade profiles; {negative} missing/step/turnaround negatives; {ownership} owned plans; 9 lazy-tier cases; source only, no native terrain proof.')

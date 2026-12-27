@@ -121,7 +121,13 @@ public final class BadlandsProductionTown extends Structure {
             net.minecraft.core.QuartPos.fromBlock(y),net.minecraft.core.QuartPos.fromBlock(z),c.randomState().sampler()));
     }
     public static Optional<Instance> preview(GenerationContext c){
-        return hostEligible(c)?candidates(c).stream().findFirst().map(Candidate::instance):Optional.empty();
+        if(!hostEligible(c))return Optional.empty();
+        var terrain=new TerrainMemo(c);var excluded=EnumSet.noneOf(Rotation.class);
+        for(var stage:ApproachStage.values()){
+            var options=candidates(c,terrain,stage,excluded);
+            if(!options.isEmpty())return Optional.of(options.get(0).instance());
+        }
+        return Optional.empty();
     }
     private static boolean dryBank(NoiseColumn col,int top,BlockPos at,int min){
         for(int y=top;y>=min;y--){
@@ -193,8 +199,8 @@ public final class BadlandsProductionTown extends Structure {
         }
         return first;
     }
-    private static List<Candidate> candidates(GenerationContext c){return candidates(c,new TerrainMemo(c));}
-    private static List<Candidate> candidates(GenerationContext c,TerrainMemo terrain){
+    private enum ApproachStage { DIRECT, EXTERIOR_BANK, UNGUIDED }
+    private static List<Candidate> candidates(GenerationContext c,TerrainMemo terrain,ApproachStage stage,Set<Rotation> excluded){
         final int lo=c.heightAccessor().getMinBuildHeight(),hi=c.heightAccessor().getMaxBuildHeight();
         if(hi-lo<120)return List.of();
         int bx=c.chunkPos().getMinBlockX()-112,bz=c.chunkPos().getMinBlockZ()-112;
@@ -204,45 +210,50 @@ public final class BadlandsProductionTown extends Structure {
         Arrays.sort(h);
         int base=Math.max(lo+4,Math.min(hi-116,h[h.length/2]-GROUND));
         BlockPos origin=new BlockPos(bx,base,bz);
-        var options=new ArrayList<Candidate>(100);
+        var options=new ArrayList<Candidate>(stage==ApproachStage.UNGUIDED?4:48);
         // Stable seed-dependent rotation ordering, never retry different native roots.
         int first=Math.floorMod(Long.hashCode(c.seed()^c.chunkPos().toLong()),4);
         for(int i=0;i<4;i++){
             Rotation r=Rotation.values()[(first+i)&3];
+            if(excluded.contains(r))continue;
             boolean positive=r==Rotation.NONE||r==Rotation.COUNTERCLOCKWISE_90;
             var plain=new Instance(c.chunkPos(),origin,r,VERSION,GROUND,positive?3:4,70);
-            for(int x=66;x<=77;x++){
-                BlockPos q=plain.world(new BlockPos(x,0,240));
-                int top=terrain.height(q.getX(),q.getZ())-1;
-                if(top<lo+1||top+3>=hi)continue;
-                NoiseColumn col=c.chunkGenerator().getBaseColumn(q.getX(),q.getZ(),c.heightAccessor(),c.randomState());
-                var state=col.getBlock(top);int mode,end;
-                if(state.is(Blocks.WATER)&&col.getBlock(top+1).isAir()){
-                    mode=2;end=top-base;
-                }else if(dryBank(col,top,q,lo)&&col.getBlock(top+1).isAir()&&col.getBlock(top+2).isAir()){
-                    mode=1;end=top-base;
-                }else continue;
-                var proposed=new Instance(c.chunkPos(),origin,r,VERSION,end,mode,x);
-                if(!BadlandsAdaptiveApproach.fits(proposed,lo,hi))continue;
-                long rank=Math.abs((long)end-GROUND)*16+Math.abs(x-70)+(mode==2?128:0);
-                options.add(new Candidate(proposed,rank));
+            if(stage==ApproachStage.DIRECT){
+                for(int x=66;x<=77;x++){
+                    BlockPos q=plain.world(new BlockPos(x,0,240));
+                    int top=terrain.height(q.getX(),q.getZ())-1;
+                    if(top<lo+1||top+3>=hi)continue;
+                    NoiseColumn col=c.chunkGenerator().getBaseColumn(q.getX(),q.getZ(),c.heightAccessor(),c.randomState());
+                    var state=col.getBlock(top);int mode,end;
+                    if(state.is(Blocks.WATER)&&col.getBlock(top+1).isAir()){
+                        mode=2;end=top-base;
+                    }else if(dryBank(col,top,q,lo)&&col.getBlock(top+1).isAir()&&col.getBlock(top+2).isAir()){
+                        mode=1;end=top-base;
+                    }else continue;
+                    var proposed=new Instance(c.chunkPos(),origin,r,VERSION,end,mode,x);
+                    if(!BadlandsAdaptiveApproach.fits(proposed,lo,hi))continue;
+                    long rank=Math.abs((long)end-GROUND)*16+Math.abs(x-70)+(mode==2?128:0);
+                    options.add(new Candidate(proposed,rank));
+                }
+            }else if(stage==ApproachStage.EXTERIOR_BANK){
+                int gateZ=positive?255:239;
+                for(int x=66;x<=77;x++){
+                    int firstFloor=exteriorGrade(terrain,plain,x,gateZ);
+                    if(firstFloor==Integer.MAX_VALUE)continue;
+                    int end=firstFloor-base;
+                    var deck=new Instance(c.chunkPos(),origin,r,VERSION,end,positive?3:4,x);
+                    if(!BadlandsAdaptiveApproach.fits(deck,lo,hi))continue;
+                    // Direct ranks always precede these proposals; unwitnessed legacy fallback follows.
+                    options.add(new Candidate(deck,8_000L+Math.abs((long)end-GROUND)+Math.abs(x-70)));
+                }
+            }else{
+                int exteriorZ=positive?254:238;
+                var outside=plain.world(new BlockPos(70,GROUND,exteriorZ));
+                int landing=terrain.height(outside.getX(),outside.getZ());
+                int fallback=Math.max(lo+4,Math.min(hi-6,landing))-base;
+                var deck=new Instance(c.chunkPos(),origin,r,VERSION,fallback,positive?3:4,70);
+                if(BadlandsAdaptiveApproach.fits(deck,lo,hi))options.add(new Candidate(deck,10_000L+Math.abs((long)fallback-GROUND)));
             }
-            int gateZ=positive?255:239;
-            for(int x=66;x<=77;x++){
-                int firstFloor=exteriorGrade(terrain,plain,x,gateZ);
-                if(firstFloor==Integer.MAX_VALUE)continue;
-                int end=firstFloor-base;
-                var deck=new Instance(c.chunkPos(),origin,r,VERSION,end,positive?3:4,x);
-                if(!BadlandsAdaptiveApproach.fits(deck,lo,hi))continue;
-                // Direct ranks always precede these proposals; unwitnessed legacy fallback follows.
-                options.add(new Candidate(deck,8_000L+Math.abs((long)end-GROUND)+Math.abs(x-70)));
-            }
-            int exteriorZ=positive?254:238;
-            var outside=plain.world(new BlockPos(70,GROUND,exteriorZ));
-            int landing=terrain.height(outside.getX(),outside.getZ());
-            int fallback=Math.max(lo+4,Math.min(hi-6,landing))-base;
-            var deck=new Instance(c.chunkPos(),origin,r,VERSION,fallback,positive?3:4,70);
-            if(BadlandsAdaptiveApproach.fits(deck,lo,hi))options.add(new Candidate(deck,10_000L+Math.abs((long)fallback-GROUND)));
         }
         options.sort(Comparator.comparingLong(Candidate::score));return List.copyOf(options);
     }
@@ -252,34 +263,42 @@ public final class BadlandsProductionTown extends Structure {
                              java.util.function.Function<BoundingBox,Verdict> relation){}
     public static NativePlan nativePlan(GenerationContext c,ChunkGeneratorStructureState confined){
         if(!hostEligible(c))return new NativePlan(Verdict.CONFLICT,Optional.empty(),List.of(),q->Verdict.CLEAR);
-        var terrain=new TerrainMemo(c);var alternatives=candidates(c,terrain);
-        if(alternatives.isEmpty())return new NativePlan(Verdict.UNKNOWN,Optional.empty(),List.of(),q->Verdict.UNKNOWN);
-        var survey=confined==null?NativeStructureProtection.begin(c):NativeStructureProtection.begin(c,confined);
+        var terrain=new TerrainMemo(c);
+        NativeStructureProtection.Survey survey=null;
         var excludedRotations=EnumSet.noneOf(Rotation.class);
         int min=c.heightAccessor().getMinBuildHeight(),max=c.heightAccessor().getMaxBuildHeight()-1;
-        for(var option:alternatives){
-            var i=option.instance();if(excludedRotations.contains(i.rotation()))continue;
-            Relation relation;
-            try{relation=new Relation(c,i,terrain);}catch(RuntimeException invalid){return new NativePlan(Verdict.UNKNOWN,Optional.empty(),List.of(),q->Verdict.UNKNOWN);}
-            BoundingBox search=new BoundingBox(i.origin().getX()-32,min,i.origin().getZ()-32,
-                i.origin().getX()+255,max,i.origin().getZ()+255);
-            Verdict result=Verdict.CLEAR;
-            for(String family:List.of("villages","pillager_outposts","ruined_portals","mineshafts","strongholds",
-                "desert_pyramids","jungle_temples","swamp_huts","igloos","trail_ruins","ancient_cities","woodland_mansions",
-                "ocean_monuments","shipwrecks","ocean_ruins","buried_treasures")){
-                result=survey.checkStock("minecraft:"+family,search,8,relation::apply);
-                if(result!=Verdict.CLEAR)break;
+        boolean considered=false;
+        // Do not query exterior columns at all for a successful or unresolved direct admission.
+        for(var stage:ApproachStage.values()){
+            var alternatives=candidates(c,terrain,stage,excludedRotations);
+            if(alternatives.isEmpty())continue;
+            considered=true;
+            if(survey==null)survey=confined==null?NativeStructureProtection.begin(c):NativeStructureProtection.begin(c,confined);
+            for(var option:alternatives){
+                var i=option.instance();if(excludedRotations.contains(i.rotation()))continue;
+                Relation relation;
+                try{relation=new Relation(c,i,terrain);}catch(RuntimeException invalid){return new NativePlan(Verdict.UNKNOWN,Optional.empty(),List.of(),q->Verdict.UNKNOWN);}
+                BoundingBox search=new BoundingBox(i.origin().getX()-32,min,i.origin().getZ()-32,
+                    i.origin().getX()+255,max,i.origin().getZ()+255);
+                Verdict result=Verdict.CLEAR;
+                for(String family:List.of("villages","pillager_outposts","ruined_portals","mineshafts","strongholds",
+                    "desert_pyramids","jungle_temples","swamp_huts","igloos","trail_ruins","ancient_cities","woodland_mansions",
+                    "ocean_monuments","shipwrecks","ocean_ruins","buried_treasures")){
+                    result=survey.checkStock("minecraft:"+family,search,8,relation::apply);
+                    if(result!=Verdict.CLEAR)break;
+                }
+                var boxes=new ArrayList<BoundingBox>(129);
+                for(int n=0;n<(i.adaptiveApproachMode()==3?129:128);n++)boxes.add(BadlandsProductionPiece.bounds(i,n));
+                if(result==Verdict.CLEAR)result=survey.checkDirected("riftstrata:wild_badlands_settlement","riftstrata:far_rift_gate",
+                    search,2,boxes,relation::apply,NativeStructureProtection::knownDirected);
+                // Only a definite actual overlap permits a different geometry at this SAME native root.
+                // Uncertain source/stock metadata never manufactures a successful alternate.
+                if(result==Verdict.UNKNOWN)return new NativePlan(result,Optional.empty(),List.of(),q->Verdict.UNKNOWN);
+                if(result==Verdict.CONFLICT){if(relation.coreConflict)excludedRotations.add(i.rotation());continue;}
+                return new NativePlan(Verdict.CLEAR,Optional.of(i),List.copyOf(boxes),relation::apply);
             }
-            var boxes=new ArrayList<BoundingBox>(129);
-            for(int n=0;n<(i.adaptiveApproachMode()==3?129:128);n++)boxes.add(BadlandsProductionPiece.bounds(i,n));
-            if(result==Verdict.CLEAR)result=survey.checkDirected("riftstrata:wild_badlands_settlement","riftstrata:far_rift_gate",
-                search,2,boxes,relation::apply,NativeStructureProtection::knownDirected);
-            // Only a definite actual overlap permits a different geometry at this SAME native root.
-            // Uncertain source/stock metadata never manufactures a successful alternate.
-            if(result==Verdict.UNKNOWN)return new NativePlan(result,Optional.empty(),List.of(),q->Verdict.UNKNOWN);
-            if(result==Verdict.CONFLICT){if(relation.coreConflict)excludedRotations.add(i.rotation());continue;}
-            return new NativePlan(Verdict.CLEAR,Optional.of(i),List.copyOf(boxes),relation::apply);
         }
+        if(!considered)return new NativePlan(Verdict.UNKNOWN,Optional.empty(),List.of(),q->Verdict.UNKNOWN);
         return new NativePlan(Verdict.CONFLICT,Optional.empty(),List.of(),q->Verdict.CLEAR);
     }
     public static Optional<Instance> nativeAdmission(GenerationContext c){return nativePlan(c,null).instance();}

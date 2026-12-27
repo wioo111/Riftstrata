@@ -41,12 +41,15 @@ for module,prefix,root in spec:
 assert actual['reshape_mine_deep']['caches']==1
 assert actual['reshape_court_armory']['caches']==3
 assert actual['far_rift_realm_garden']['caches']==1
+assert actual['reshape_court_crown']['caches']==1 and actual['reshape_court_relic']['caches']==2
+crown=actual['reshape_court_crown']['guaranteed']
+assert crown=={'minecraft:diamond':(1,1),'riftstrata:fallen_star':(3,3),'minecraft:gold_ingot':(2,4),'minecraft:amethyst_shard':(1,1),'minecraft:lapis_lazuli':(1,1)}
 deep=actual['reshape_mine_deep']['guaranteed']
 recipe=json.loads((D/'recipes/mana_crystal.json').read_text())
 assert recipe['result']['item']=='riftstrata:mana_crystal'
 need=Counter(i['item']for i in recipe['ingredients'])
 assert need=={'riftstrata:fallen_star':3,'minecraft:amethyst_shard':1,'minecraft:lapis_lazuli':1}
-assert all(deep[item][0]>=count for item,count in need.items())
+assert all(deep[item][0]>=count and crown[item][0]>=count for item,count in need.items())
 java=R/'src/main/java/dev/riftstrata'
 def source(name):return (java/name).read_text()
 assert 'ITEMS.register("mana_crystal"' in source('progression/ProgressionContent.java')
@@ -59,4 +62,4 @@ f=source('world/crafts/CraftFoods.java')
 assert 'add("star_apple",food(4,.5f),null,Benefit.MANA,64)' in f
 assert 'PlayerProgression.restoreMana(player,12)' in f and '!player.hasEffect(sickness)' in f
 assert actual['far_rift_realm_garden']['guaranteed']['riftstrata:star_apple']==(1,1)
-print(json.dumps(dict(scope='static source+packed actual authored unopened barrel table refs and existing registered item/recipe/use; not native gameplay',tables=len(actual),containers=sum(v['caches']for v in actual.values()),targets={k:actual[k] for k in ('reshape_mine_deep','reshape_court_armory','far_rift_realm_garden')}),indent=2))
+print(json.dumps(dict(scope='static source+packed actual authored unopened barrel table refs and existing registered item/recipe/use; not native gameplay',tables=len(actual),containers=sum(v['caches']for v in actual.values()),targets={k:actual[k] for k in ('reshape_mine_deep','reshape_court_armory','reshape_court_crown','far_rift_realm_garden')}),indent=2))

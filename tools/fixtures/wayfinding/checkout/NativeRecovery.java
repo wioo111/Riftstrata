@@ -62,7 +62,7 @@ public final class NativeRecovery {
                 ||p.getEyePosition().distanceToSqr(net.minecraft.world.phys.Vec3.atCenterOf(at))>36)return;
             var sealed=b.saveWithoutMetadata();if(!sealed.contains("LootTable",net.minecraft.nbt.Tag.TAG_STRING))return;
             var t=net.minecraft.resources.ResourceLocation.tryParse(sealed.getString("LootTable"));if(t==null||!t.getNamespace().equals("riftstrata"))return;
-            String target=switch(t.getPath()){case "chests/wilderness/reshape_mine_deep"->"ancient_waystation";case "chests/wilderness/reshape_court_relic"->"far_rift_ring";default->null;};if(target==null)return;
+            String target=switch(t.getPath()){case "chests/wilderness/reshape_mine_deep"->"ancient_waystation";case "chests/wilderness/reshape_court_relic","chests/wilderness/reshape_court_crown"->"far_rift_ring";default->null;};if(target==null)return;
             if(!dev.riftstrata.world.wayfinding.Wayfinding.nativeDeepRecordSource(l,at,t)){log("HOLD_DEEP_RECORD noNativeRootOrClip "+at+" "+t);return;}
             var dest=new net.minecraft.resources.ResourceLocation("riftstrata",target);boolean owned=false;
             for(int i=0;i<p.getInventory().getContainerSize();i++)if(dest.equals(VillageWayfinding.fieldTarget(p.getInventory().getItem(i)))){owned=true;break;}
@@ -491,7 +491,7 @@ public final class NativeRecovery {
         }
         // Even real upward-facing barrels with these genuine tables must not dispense a regional clue at
         // the sky fixture. Native positive cases require those same barrels in actual generated source clips.
-        for(String deep:List.of("reshape_mine_deep","reshape_court_relic")){
+        for(String deep:List.of("reshape_mine_deep","reshape_court_relic","reshape_court_crown")){
             var table=new net.minecraft.resources.ResourceLocation("riftstrata","chests/wilderness/"+deep);
             var original=w.getBlockState(at);
             try{

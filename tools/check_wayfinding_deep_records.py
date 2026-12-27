@@ -15,21 +15,28 @@ def verify(source,reader):
         pattern=r'new '+wing+r'\("riftstrata:reshape/'+family+r'/([a-z0-9_]+)",new BlockPos\((-?\d+),(-?\d+),(-?\d+)\)'
         offsets={n:tuple(map(int,xyz)) for n,*xyz in re.findall(pattern,(java/(wing+'.java')).read_text())}
         table='riftstrata:chests/wilderness/'+loot
+        crown='riftstrata:chests/wilderness/reshape_court_crown'
+        crown_path=source/'src/main/resources/data/riftstrata/loot_tables/chests/wilderness/reshape_court_crown.json'
+        crown_coords=set()
         lt=json.loads((source/('src/main/resources/data/riftstrata/loot_tables/chests/wilderness/'+loot+'.json')).read_text())
         assert lt['type']=='minecraft:chest' and lt['pools']
         for f in sorted((structures/family).glob('*.nbt')):
             _,doc=read_nbt(gzip.decompress(f.read_bytes()));pal=doc[b'palette'][1][1]
             for row in doc[b'blocks'][1][1]:
                 b=row.get(b'nbt',(None,{}))[1]
-                if b.get(b'LootTable',(None,b''))[1].decode()!=table:continue
+                actual=b.get(b'LootTable',(None,b''))[1].decode()
+                if actual!=table and not (family=='royal_court' and crown_path.exists() and actual==crown):continue
                 state=pal[int_value(row[b'state'][1])]
                 assert b[b'id'][1]==state[b'Name'][1]==b'minecraft:barrel'
                 assert state[b'Properties'][1][b'facing'][1]==b'up'
                 xyz=tuple(a+int_value(v) for a,v in zip(offsets[f.stem],row[b'pos'][1][1]))
                 assert xyz not in coords;coords.add(xyz)
+                if actual==crown:crown_coords.add(xyz)
         line=re.search(r'\b'+token+r'=List\.of\((.*?)\);',r).group(1)
         code={tuple(map(int,a)) for a in re.findall(r'new BlockPos\((-?\d+),(-?\d+),(-?\d+)\)',line)}
         assert code==coords and len(coords)==count,(token,code,coords)
+        if family=='royal_court' and crown_path.exists():
+            assert crown_coords=={(16,20,86)} and 'if(crown){if(p.world(COURT_RECORDS.get(0)).equals(at))return true;continue;}' in r
         for x,y,z in coords:
             turns=((x,z),(-z,x),(-x,-z),(z,-x))
             assert len(set(turns))==4

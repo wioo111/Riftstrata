@@ -47,7 +47,8 @@ final class FieldRouteLoot {
         Map.entry("riftstrata:chests/wilderness/altar","corruption_ravine"),
         Map.entry("riftstrata:chests/wilderness/hunter","lost_village"),
         Map.entry("riftstrata:chests/wilderness/reshape_mine_deep","ancient_waystation"),
-        Map.entry("riftstrata:chests/wilderness/reshape_court_relic","far_rift_ring"));
+        Map.entry("riftstrata:chests/wilderness/reshape_court_relic","far_rift_ring"),
+        Map.entry("riftstrata:chests/wilderness/reshape_court_crown","far_rift_ring"));
     private FieldRouteLoot(){}
     private static final String CAMP="riftstrata:long_night/forest_hunting_camp";
     private static final String CAMP_HUNTER_TABLE="riftstrata:chests/wilderness/hunter";
@@ -143,7 +144,7 @@ final class FieldRouteLoot {
         // the optional note; no change to any roll or order.
         if(camp&&(!(ctx.getParamOrNull(LootContextParams.THIS_ENTITY) instanceof ServerPlayer player)
                 ||player instanceof FakePlayer||!nativeCampChest(level,c,at)))return true;
-        if((table.getPath().equals("chests/wilderness/reshape_mine_deep")||table.getPath().equals("chests/wilderness/reshape_court_relic"))
+        if((table.getPath().equals("chests/wilderness/reshape_mine_deep")||table.getPath().equals("chests/wilderness/reshape_court_relic")||table.getPath().equals("chests/wilderness/reshape_court_crown"))
                 &&!dev.riftstrata.world.wayfinding.Wayfinding.nativeDeepRecordSource(level,at,table))return true;
         var target=new ResourceLocation("riftstrata",name);
         // No permanent 'seen' flag or progress gate. A lost record can be found again at another place.

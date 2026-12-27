@@ -957,7 +957,8 @@ final class WayfindingTargets {
     static boolean deepRecordSource(ServerLevel l,BlockPos at,ResourceLocation table){
         if(!l.getServer().isSameThread()||!Level.OVERWORLD.equals(l.dimension())||!table.getNamespace().equals("riftstrata"))return false;
         boolean mine=table.getPath().equals("chests/wilderness/reshape_mine_deep");
-        if(!mine&&!table.getPath().equals("chests/wilderness/reshape_court_relic"))return false;
+        boolean crown=table.getPath().equals("chests/wilderness/reshape_court_crown");
+        if(!mine&&!crown&&!table.getPath().equals("chests/wilderness/reshape_court_relic"))return false;
         var spec=get(id(mine?"expansion_mine":"ancient_waystation"));
         var type=l.registryAccess().registryOrThrow(Registries.STRUCTURE).get(spec.structure());
         var cs=l.getChunkSource();var local=cs.getChunkNow(at.getX()>>4,at.getZ()>>4);if(local==null||type==null)return false;
@@ -976,6 +977,9 @@ final class WayfindingTargets {
                         ||!dev.riftstrata.world.reshape.RoyalCourtWing.exact(p.royalWings())
                         ||!dev.riftstrata.world.reshape.WaystationChild.exact(p.waystationChildren()))continue;
             if(!p.loadedWitness(l,local))continue;
+            // The new crown table belongs only to the central sanctuary barrel.
+            // Legacy unopened central barrels retain the original relic table and route note.
+            if(crown){if(p.world(COURT_RECORDS.get(0)).equals(at))return true;continue;}
             for(var expected:mine?MINE_RECORDS:COURT_RECORDS)if(p.world(expected).equals(at))return true;
         }
         return false;

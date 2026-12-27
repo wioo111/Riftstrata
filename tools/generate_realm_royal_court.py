@@ -276,7 +276,7 @@ def sanctum():
   m.put(x,20,87,'polished_blackstone_bricks')
  for y in (21,22,23):m.put(12,y,87,'chiseled_polished_blackstone')
  m.put(12,24,87,'cut_copper')
- m.cache('crown sanctuary reserve',16,20,86,'relic');m.cache('sanctum side offering',25,17,80,'supplies')
+ m.cache('crown sanctuary reserve',16,20,86,'crown');m.cache('sanctum side offering',25,17,80,'supplies')
  native(m,'court_guard',12,17,75);native(m,'court_guard',1,17,81)
  m.node('old courtyard stair',12,27,45);m.node('west catacomb',-18,17,70);m.node('east crypt',35,17,70);m.node('southern exit',12,17,91);m.node('throne approach',12,20,84)
  return m
@@ -364,7 +364,8 @@ def modules():
 TABLES={'supplies':reward([('minecraft:bread',3,5),('minecraft:torch',5,8),('minecraft:iron_ingot',2,3)]),
  'archive':reward([('minecraft:book',2,4),('minecraft:lapis_lazuli',4,7),('minecraft:paper',4,6),('minecraft:redstone',2,4)]),
  'armory':reward([('minecraft:iron_ingot',4,6),('minecraft:arrow',8,12),('minecraft:copper_ingot',3,5),('minecraft:shield',1,1),('riftstrata:armor_piercing_arrow',2,2)]),
- 'relic':reward([('minecraft:diamond',1,1),('riftstrata:fallen_star',2,3),('minecraft:gold_ingot',2,4)])}
+ 'relic':reward([('minecraft:diamond',1,1),('riftstrata:fallen_star',2,3),('minecraft:gold_ingot',2,4)]),
+ 'crown':reward([('minecraft:diamond',1,1),('riftstrata:fallen_star',3,3),('minecraft:gold_ingot',2,4),('minecraft:amethyst_shard',1,1),('minecraft:lapis_lazuli',1,1)])}
 def validate(mods):
  # Old source intact in memory and original file; exact original Jigsaw
  # connector final_state air is applied only for reference graph.

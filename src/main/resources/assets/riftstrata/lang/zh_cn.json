@@ -530,7 +530,7 @@
   "subtitles.riftstrata.wild.corpse_dog.action": "食尸犬嗅闻",
   "item.riftstrata.blind_eye": "盲者之眼",
   "item.riftstrata.blind_eye.benefit": "副手：潜行时察觉移动的敌人",
-  "item.riftstrata.blind_eye.cost": "潜行窥探时，远处会变暗",
+  "item.riftstrata.blind_eye.cost": "潜行窥探时视野变暗；交战前换盾。",
   "item.riftstrata.blind_eye.detail1": "每2秒用灵火标记10格内的移动敌人。",
   "item.riftstrata.blind_eye.detail2": "只标记视线内至多6名敌人；失明1.3秒。",
   "item.riftstrata.ash_pocket_watch": "灰烬怀表",

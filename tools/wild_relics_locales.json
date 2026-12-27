@@ -2,7 +2,7 @@
   "zh_cn": {
     "item.riftstrata.blind_eye": "盲者之眼",
     "item.riftstrata.blind_eye.benefit": "副手：潜行时察觉移动的敌人",
-    "item.riftstrata.blind_eye.cost": "潜行窥探时，远处会变暗",
+    "item.riftstrata.blind_eye.cost": "潜行窥探时视野变暗；交战前换盾。",
     "item.riftstrata.blind_eye.detail1": "每2秒用灵火标记10格内的移动敌人。",
     "item.riftstrata.blind_eye.detail2": "只标记视线内至多6名敌人；失明1.3秒。",
     "item.riftstrata.ash_pocket_watch": "灰烬怀表",
@@ -64,7 +64,7 @@
   "en_us": {
     "item.riftstrata.blind_eye": "Blind Seer's Eye",
     "item.riftstrata.blind_eye.benefit": "Off hand: Crouch to spot moving foes",
-    "item.riftstrata.blind_eye.cost": "Crouching briefly dims your sight",
+    "item.riftstrata.blind_eye.cost": "Crouching dims sight; swap to shield to fight.",
     "item.riftstrata.blind_eye.detail1": "Every 2 s, soul sparks mark moving foes within 10 blocks.",
     "item.riftstrata.blind_eye.detail2": "Marks up to 6 foes in sight. Blindness lasts 1.3 s.",
     "item.riftstrata.ash_pocket_watch": "Ashen Watch",

@@ -308,6 +308,41 @@ def crosscut():
  for x,z in ((-46,-5),(-26,-5),(-46,20),(-26,20)):beam(m,x,z,-3,4);m.lamp(x,3,z)
  for x,z in ((-43,-4),(-41,-4),(-29,18)):
   m.put(x,1 if z<0 else -3,z,'furnace',{'facing':'south','lit':'false'})
+ # West transfer: the original four corner uprights never carried a
+ # transverse load. Two working-level timber frames now tie the true
+ # retaining ceiling to the actual upper/lower slabs. Keep the central
+ # transfer ramp and both connected three-wide access throats intact.
+ for z,base in ((-2,0),(15,-4)):
+  for x in (-46,-40,-30,-26):
+   assert m.cells[x,base,z][0] in FLOORS
+   for y in range(base+1,5):
+    assert m.cells[x,y,z][0]=='air'
+    m.put(x,y,z,'stripped_dark_oak_log',{'axis':'y'})
+  for x in range(-46,-25):
+   if x not in (-46,-40,-30,-26):
+    assert m.cells[x,4,z][0]=='air';m.put(x,4,z,'stripped_dark_oak_log',{'axis':'x'})
+  if base==-4:
+   # Lower loading level keeps three full blocks of headroom under the
+   # intermediate beam, and the same actual posts continue to the roof.
+   for x in range(-46,-25):
+    if x not in (-46,-40,-30,-26):
+     assert m.cells[x,0,z][0]=='air';m.put(x,0,z,'stripped_dark_oak_log',{'axis':'x'})
+ # Short inward knees visually and structurally tie post/beam joints.
+ # The main center lane (x=-35) stays unobstructed.
+ for z,base in ((-2,0),(15,-4)):
+  for x in (-45,-41,-39,-31,-29,-27):
+   assert m.cells[x,3,z][0]=='air';m.put(x,3,z,'stripped_dark_oak_log',{'axis':'x'})
+ # Distinguish the handling lane from the two working bays using the
+ # existing supported floors only, never place a rail or fabricate a lift.
+ for z0,z1,y in ((-6,3,0),(13,21,-4)):
+  for z in range(z0,z1+1):
+   for x in (-36,-35,-34):
+    assert m.cells[x,y,z][0]=='deepslate_tiles';m.put(x,y,z,'stone_bricks'if x==-35 else 'cobblestone')
+ # Upper sorting bench beside (not on) the existing cache approach;
+ # lower handling counter leaves furnace front and resident anchor clear.
+ for x,y,z in ((-43,1,2),(-42,1,2),(-32,-3,17),(-31,-3,17)):
+  assert m.cells[x,y-1,z][0]=='deepslate_tiles'and m.cells[x,y,z][0]=='air'
+  m.put(x,y,z,'dark_oak_planks')
  m.cache('crosscut transfer stores',-44,1,0,'tools');m.actor('bone_stitcher',-28,-3,18)
  m.node('transfer upper',-35,1,0);m.node('transfer lower',-35,-3,18)
  return m

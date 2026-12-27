@@ -18,7 +18,7 @@
             72
           ]
         ],
-        "standing": 11217,
+        "standing": 11203,
         "sourceCaches": 15,
         "sourceActors": 12
       },
@@ -541,7 +541,7 @@
               18
             ]
           },
-          "sha256": "3963948077fa04973c8047290a1c18f0ffb314c07a35ccf90aed03f4c28b8cea"
+          "sha256": "32f354073776da82f92e96c164adacb917512e64d0d9a78f3d722838eec288e3"
         },
         {
           "asset": "riftstrata:reshape/mine/lift_sorting",
@@ -852,7 +852,7 @@
             72
           ]
         ],
-        "standing": 11157,
+        "standing": 11143,
         "sourceCaches": 15,
         "sourceActors": 12
       },
@@ -1375,7 +1375,7 @@
               18
             ]
           },
-          "sha256": "3963948077fa04973c8047290a1c18f0ffb314c07a35ccf90aed03f4c28b8cea"
+          "sha256": "32f354073776da82f92e96c164adacb917512e64d0d9a78f3d722838eec288e3"
         },
         {
           "asset": "riftstrata:reshape/mine/lift_sorting",

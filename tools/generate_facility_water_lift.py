@@ -12,6 +12,13 @@ WATER={(4,y,4) for y in range(2,10)}
 BASE=(4,1,4)
 ACCESS=(4,2,3)
 
+def route_sign(a, x, y, z, lines, angle):
+    # Both approaches of the existing sign carry the same repair/return clue.
+    # This is vanilla sign NBT only, no new block or interaction.
+    a.sign(x,y,z,lines,angle=angle)
+    tag=a.blocks[x,y,z][2]
+    tag["back_text"]=tag["front_text"]
+
 def lift(*, live_signs=False):
     a=n.Build(SIZE)
     a.room((0,0,0),(8,11,8))
@@ -41,8 +48,12 @@ def lift(*, live_signs=False):
         a.put(1,y,5,"ladder",{"facing":"east","waterlogged":"false"})
     for z in range(2,5):
         a.put(1,8,z,"deepslate_tiles")
-    a.sign(2,1,2,["Water lift / 水梯",("Use soul sand" if live_signs else "Replace cracked base"),"底座换灵魂沙","Ladder / 梯可绕行"])
-    a.sign(6,9,2,["Lift / 水梯",("Ladder / 下行" if live_signs else "Ladder down / 下行")])
+    if live_signs:
+        route_sign(a,2,1,2,["裂砖换灵魂沙","Replace cracked","base: soul sand","干梯 / Ladder"],"12")
+        route_sign(a,6,9,2,["气泡向上","Bubbles up","干梯下行","Ladder down"],"12")
+    else:
+        a.sign(2,1,2,["Water lift / 水梯","Replace cracked base","底座换灵魂沙","Ladder / 梯可绕行"])
+        a.sign(6,9,2,["Lift / 水梯","Ladder down / 下行"])
     for p in ((2,3,1),(6,3,1),(7,10,1)):
         a.put(*p,"ochre_froglight")
     return a

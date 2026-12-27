@@ -1,6 +1,6 @@
 """Optional natural host for the exact #93 module. Never rebuild or edit its raw NBT."""
 import generate_ancient as n
-from generate_facility_water_lift import lift
+from generate_facility_water_lift import lift, route_sign
 KEY="riftstrata:facility/water_lift_station"
 SHIFT=(4,0,11)
 SIZE=(20,13,22)
@@ -26,7 +26,7 @@ def station():
     a.box((7,8,0),(9,8,1),"deepslate_tiles")
     a.box((7,9,0),(9,11,1),"air")
     a.put(6,9,1,"deepslate_bricks")
-    a.sign(6,10,1,["旧水梯 / LIFT","向下到维修口","Lower repair bay","Dry bypass inside"])
+    route_sign(a,6,10,1,["下行维修口","Repair bay below","灵魂沙在桶中","Soul sand: barrel"],"12")
     # One usable material in a normal barrel, not a recurring reward.
     a.put(6,0,10,"deepslate_tiles")
     a.put(6,1,10,"barrel",{"facing":"up","open":"false"},{
@@ -38,7 +38,7 @@ def station():
     for x in range(13,20):
         for z in (11,15): a.put(x,9,z,"deepslate_bricks")
     a.put(16,9,15,"ochre_froglight")
-    a.sign(18,10,15,["上口 / UPPER","水梯或干梯下行","Water or ladder","No key needed"])
+    route_sign(a,18,10,15,["气泡向上","Bubbles up","干梯下行","Ladder down"],"8")
     return a
 
 def write():

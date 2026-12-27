@@ -78,7 +78,18 @@ retained=0
 for p in (D/'loot_tables/entities').glob('*.json'):
  if subprocess.run(['git','-C',str(R),'cat-file','-e',B+':'+p.relative_to(R).as_posix()],capture_output=True).returncode:continue
  before=json.loads(old(p));after=read(p)
- assert all(x in after.get('pools',[])for x in before.get('pools',[])),p
+ if p.name=='ash_feather_hunter.json':
+  # Preserve precisely the historical rotten-flesh bonus condition and one
+  # output; one nested singleton reference adds one correlated ordinary arrow.
+  old_bonus={'rolls':1,'entries':[{'type':'minecraft:item','name':'minecraft:rotten_flesh'}],
+             'conditions':[{'condition':'minecraft:killed_by_player'},{'condition':'minecraft:random_chance_with_looting','chance':.24,'looting_multiplier':.08}]}
+  assert before=={'type':'minecraft:entity','pools':[old_bonus]},p
+  ref={'type':'minecraft:loot_table','name':'riftstrata:wildlife/ash_feather_hunter_bonus'}
+  feather={'rolls':1,'entries':[{'type':'minecraft:item','name':'minecraft:feather'}],'conditions':[{'condition':'minecraft:killed_by_player'}]}
+  assert after=={'type':'minecraft:entity','pools':[feather,dict(old_bonus,entries=[ref])]},p
+  nested=read(D/'loot_tables/wildlife/ash_feather_hunter_bonus.json')
+  assert nested=={'type':'minecraft:entity','pools':[{'rolls':1,'entries':[{'type':'minecraft:item','name':i}]}for i in ('minecraft:rotten_flesh','minecraft:arrow')]},p
+ else:assert all(x in after.get('pools',[])for x in before.get('pools',[])),p
  retained+=1
 # Actual packed active native root assets still carry the expected brush/record source.
 expected_assets={

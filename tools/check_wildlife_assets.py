@@ -85,6 +85,9 @@ def check():
     files = sorted({p for mob in MODELS for p in (
         ASSET / f"geo/{mob}.geo.json", ASSET / f"animations/{mob}.animation.json",
         ASSET / f"textures/entity/{mob}.png", DATA / f"loot_tables/entities/{mob}.json")})
+    # The new nested reward is source-generated too, and checked in the same
+    # disposable regeneration rather than silently omitted from the roster.
+    files += [DATA / "loot_tables/wildlife/ash_feather_hunter_bonus.json"]
     files += [TOOLS / f"{name}.json" for name in ("en_us", "zh_cn", "sounds")]
     # Check PNG pixel and rendering metadata, not Pillow/zlib's compression
     # bytes. Use a fresh authoring directory so checks never alter shipped art.
@@ -109,7 +112,7 @@ def check():
             regenerated = scratch / file.relative_to(ROOT)
             assert generation_digest(file) == generation_digest(regenerated), file.relative_to(ROOT)
     print(f"PASS: 10 entities, {bones_count} bones, {boxes_count} UV cubes, 58 unique Vorbis clips; "
-          "43 base regenerated files match JSON bytes (newline-normalized) and decoded PNG pixels/metadata.")
+          "44 base regenerated files match JSON bytes (newline-normalized) and decoded PNG pixels/metadata.")
 
 
 if __name__ == "__main__":

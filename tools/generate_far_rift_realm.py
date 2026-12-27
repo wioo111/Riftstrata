@@ -355,6 +355,27 @@ def garden():
  for i,z in enumerate(range(41,44)):
   for x in (-36,-35,-34):c.path(x,17+i,z,'deepslate_brick_stairs','south')
  for x in range(-43,-29):c.rail(x,20,47)
+ # Native crystal growth concentrates where the ridge was split; the
+ # western mass has a broad branching profile, the eastern one a narrow
+ # leaned needle. Keep the raised terrace, quiet lane, and all anchors.
+ def crystal(p,expected,name,props=None):
+  assert c.cells.get(p,(None,))[0] in expected,(p,c.cells.get(p))
+  c.put(*p,name,props)
+ for y in range(20,24):crystal((-47,y,46),('basalt',),'amethyst_block')
+ for x,z,top in ((-48,46,22),(-46,46,24),(-47,45,20),(-47,47,21)):
+  for y in range(18,top+1):crystal((x,y,z),(None,'air'),'amethyst_block')
+ for x,z,top in ((-49,46,19),(-46,47,21),(-46,48,19)):
+  crystal((x,17,z),('air',),'smooth_basalt')
+  for y in range(18,top+1):crystal((x,y,z),(None,'air'),'amethyst_block')
+ for p,face in (((-46,25,46),'up'),((-50,19,46),'west'),((-45,21,47),'east'),((-47,20,44),'north')):
+  crystal(p,(None,'air'),'amethyst_cluster',{'facing':face,'waterlogged':'false'})
+ for y in range(21,25):crystal((-26,y,30),('basalt',),'amethyst_block')
+ for y in range(18,23):crystal((-27,y,30),(None,'air'),'amethyst_block')
+ for x,z,top in ((-27,29,20),(-28,29,19),(-25,31,18)):
+  crystal((x,17,z),('air',),'smooth_basalt')
+  for y in range(18,top+1):crystal((x,y,z),(None,'air'),'amethyst_block')
+ for p,face in (((-29,19,29),'west'),((-25,19,31),'up'),((-27,23,30),'up')):
+  crystal(p,(None,'air'),'amethyst_cluster',{'facing':face,'waterlogged':'false'})
  for x,z in ((-48,37),(-23,43),(-43,27),(-27,55)):
   c.put(x,16,z,'end_stone');c.put(x,17,z,'chorus_flower',{'age':'0'})
  c.cache('crystal station',-31,20,45,'garden');c.cache('garden stores',-40,17,34,'waypoint')

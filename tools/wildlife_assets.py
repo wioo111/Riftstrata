@@ -413,6 +413,16 @@ def audio(name, cue, base, style):
                         "-c:a", "libvorbis", "-q:a", "4", str(path)], check=True)
 
 
+ASH_FEATHER_BONUS_ID = "riftstrata:wildlife/ash_feather_hunter_bonus"
+
+def ash_feather_bonus():
+    # A single parent bonus selection delegates to two deterministic vanilla
+    # singleton pools; no extra random draw, no loss of old rotten-flesh loot.
+    return {"type": "minecraft:entity", "pools": [
+        {"rolls": 1, "entries": [{"type": "minecraft:item", "name": item}]}
+        for item in ("minecraft:rotten_flesh", "minecraft:arrow")]}
+
+
 def entity_loot(name, style):
     # One usable, thematic vanilla reward on a player kill; retain the old chance pool as a bonus.
     guaranteed = "minecraft:" + {"silent_miner": "coal", "bell_keeper": "copper_ingot", "iron_mask_prisoner": "iron_nugget", "ash_feather_hunter": "feather", "acid_beetle": "gunpowder", "stele_bearer": "bone", "lampless_watchman": "coal", "bone_stitcher": "bone", "red_clad_ghost": "string", "corpse_dog": "bone"}[name]
@@ -423,6 +433,8 @@ def entity_loot(name, style):
         "rolls": 1, "entries": [{"type": "minecraft:item", "name": item}],
         "conditions": [{"condition": "minecraft:killed_by_player"},
                        {"condition": "minecraft:random_chance_with_looting", "chance": .24, "looting_multiplier": .08}]}]}
+    if name == "ash_feather_hunter":
+        loot["pools"][1]["entries"] = [{"type": "minecraft:loot_table", "name": ASH_FEATHER_BONUS_ID}]
     if name == "iron_mask_prisoner":
         loot["pools"].append({"name": "riftstrata_334_prisoner_repair", "rolls": 1,
             "entries": [{"type": "minecraft:item", "name": "minecraft:iron_ingot"}],
@@ -459,6 +471,7 @@ def generate(with_audio=False):
             if with_audio:
                 audio(name, cue, base, style)
         dump(DATA / f"loot_tables/entities/{name}.json", entity_loot(name, style))
+    dump(DATA / "loot_tables/wildlife/ash_feather_hunter_bonus.json", ash_feather_bonus())
     from immersion_red_ghost import generate as red_ghost
     red_ghost.generate(); red_ghost.fragments()
     if with_audio: red_ghost.audio()

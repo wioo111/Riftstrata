@@ -2,7 +2,7 @@
   "scope": "actual source-only modular realm, no native acceptance",
   "stats": {
     "deck_district": {
-      "rows": 188630,
+      "rows": 188651,
       "solidBounds": [
         [
           -60,
@@ -17,14 +17,14 @@
           124
         ]
       ],
-      "reachableExplicitStandingCells": 15299,
+      "reachableExplicitStandingCells": 15291,
       "satelliteIslands": 8,
       "bridges": 10,
       "sourceCaches": 22,
       "nativeResidents": 20
     },
     "deck_courtyard_district": {
-      "rows": 188611,
+      "rows": 188632,
       "solidBounds": [
         [
           -60,
@@ -39,7 +39,7 @@
           124
         ]
       ],
-      "reachableExplicitStandingCells": 15299,
+      "reachableExplicitStandingCells": 15291,
       "satelliteIslands": 8,
       "bridges": 10,
       "sourceCaches": 22,
@@ -501,7 +501,7 @@
         22,
         48
       ],
-      "rows": 23650,
+      "rows": 23671,
       "residents": [
         {
           "id": "riftstrata:lost_sentinel",
@@ -570,8 +570,8 @@
           35
         ]
       },
-      "sha256": "8dd0121bbea80171a19d4f9e1046b6f1ee0760740599c179a2e06678f81bdf0c",
-      "rawSha256": "01fcaecbea19463eb366be7fb53334af074f3c859a621918dc0fd21ca8c9e9b1"
+      "sha256": "693eb251225385efd6f9f6757aa25953b311cde9bc84e2a0d57e6856b8d66a56",
+      "rawSha256": "ba8f879ac2725cb5151f897a9f5aff0a15264615656b0a01003bfb806efebde4"
     },
     {
       "asset": "riftstrata:far_rift/realm/northwest_watch",

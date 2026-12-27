@@ -115,6 +115,11 @@ guards=[
     ("bounded actual owned footprint","piece","if(full.minY()<c.heightAccessor().getMinBuildHeight()+1||full.maxY()>=c.heightAccessor().getMaxBuildHeight()||!within(c.chunkPos(),full))return Optional.empty();"),
     ("rotated local actual writes","piece","out.put(local(p.getX(),p.getY(),p.getZ()),e.getValue().rotate(getRotation()));"),
     ("no authored-route overlap","piece",'if(expected.putIfAbsent(e.getKey(),e.getValue())!=null){hold(chunk,"extra overlap",e.getKey());return;}'),
+    ("centered valid native worldgen only","piece","if(!valid||!(level instanceof WorldGenRegion region)||!chunk.equals(region.getCenter()))return;"),
+    ("old upgrading FULL chunk rejection","piece","if(supplied==null||supplied.getClass()!=ProtoChunk.class||supplied.isUpgrading()||supplied.isOldNoiseGeneration()||supplied.getStatus().isOrAfter(ChunkStatus.FULL))return;"),
+    ("native exact root reference","piece","if(own==null)return null;var refs=proto.getReferencesForStructure(own);if(!refs.contains(rootKey)&&local.toLong()!=rootKey)return null;"),
+    ("complete native facility root witness","piece","if(role==Role.WRECK?!completeWreck(ownStart):FacilityAccessPlan.facility(role)?!completeFacility(ownStart):role==Role.PALACE||role==Role.RETURN?!completePalace(ownStart):!completeAbyss(ownStart))return null;"),
+    ("foreign unresolved reference fail closed","piece",'var protection=foreign(region,proto,chunk);if(protection==null){hold(chunk,"reference",getPosition());return;}'),
     ("no old/player/foreign writes","piece","boolean owned=writable.isInside(p)&&!protectedAt(protection,p)&&!old.hasBlockEntity()&&proto.getBlockEntity(p)==null;"),
 ]
 def require_active(sources):

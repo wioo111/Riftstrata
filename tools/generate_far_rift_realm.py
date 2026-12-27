@@ -433,6 +433,38 @@ def watch():
   out=-1 if x==-39 else 1
   for y in range(17,24):c.put(x+out,y,z,'polished_blackstone_bricks')
   for y in range(17,20):c.put(x+2*out,y,z,'chiseled_deepslate')
+ # A high central command crown and two stepped low covered wings make the
+ # tower legible from the garden crossing. The roof tapers towards the
+ # supported outer flanks; preserve the original northern stairwell opening.
+ for x,z in product(range(-40,-25),range(-31,-23)):
+  if -35<=x<=-31 and z<=-28:continue
+  roof=33 if x<=-38 or x>=-28 else 34 if x in (-37,-29) else 35
+  if roof==35:continue
+  assert c.cells[(x,35,z)][0]=='polished_blackstone_bricks',(x,z)
+  # The lower wings remain three blocks clear above the original deck.
+  c.put(x,roof,z,'polished_blackstone_bricks')
+  for y in range(roof+1,36):c.put(x,y,z,'air')
+  if c.cells.get((x,36,z),('air',))[0]=='chiseled_deepslate':
+   c.put(x,36,z,'air');c.put(x,roof+1,z,'chiseled_deepslate')
+ # The command crown has its own continuous stone bearing and recognizable
+ # paired cap stones. Their y36 stays inside the original envelope.
+ for x in (-36,-30):
+  for z in (-24,-27):
+   assert c.cells[(x,35,z)][0]=='polished_blackstone_bricks',(x,z)
+   c.put(x,36,z,'chiseled_deepslate')
+ # The old slit sill was above the player's eye. Open the actual horizontal
+ # garden-bearing bay at y31/32 instead; the parapet y30 remains solid.
+ for x in (-35,-34,-33):
+  for y in (31,32):c.put(x,y,-24,'air')
+ for x in (-36,-32):
+  for y in (30,31,32,33):c.put(x,y,-24,'end_stone_bricks')
+ # The east bay is oriented to the actual harbor bridge at z=-40.
+ # The retained low east-wing roof is its lintel, not a floating arch.
+ for z in (-29,-28,-27):
+  for y in (31,32):c.put(-26,y,z,'air')
+ for z in (-30,-26):
+  for y in (30,31,32):c.put(-26,y,z,'end_stone_bricks')
+
  # Accessible east and west lookout ends behind the protected slit.
  c.node('covered west lookout',-38,30,-26);c.node('covered east lookout',-28,30,-26)
  c.cache('upper sentinel cache',-30,30,-26,'watch');c.cache('patrol stores',-43,17,-41,'salvage')

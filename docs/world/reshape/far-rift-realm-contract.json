@@ -2,7 +2,7 @@
   "scope": "actual source-only modular realm, no native acceptance",
   "stats": {
     "deck_district": {
-      "rows": 188562,
+      "rows": 188630,
       "solidBounds": [
         [
           -60,
@@ -24,7 +24,7 @@
       "nativeResidents": 20
     },
     "deck_courtyard_district": {
-      "rows": 188543,
+      "rows": 188611,
       "solidBounds": [
         [
           -60,
@@ -585,7 +585,7 @@
         32,
         48
       ],
-      "rows": 22444,
+      "rows": 22512,
       "residents": [
         {
           "id": "riftstrata:lost_sentinel",
@@ -648,8 +648,8 @@
           -35
         ]
       },
-      "sha256": "b457eae2d0985aa16d78675768e66d23b5502aa243d45e4526033b688ddc6762",
-      "rawSha256": "a82775bee0e870da4c560c689a9ca91cd3bfac39a2d10f78d61c60af9b888aaa"
+      "sha256": "babd0f352d87aab3201dfc5e00a3a06a70efbe77bd671c06a70fd04bf887e4e2",
+      "rawSha256": "337b507c6605a7a2f607c45a9773d6b3a7a28b1a06500c90afdc840791b959be"
     },
     {
       "asset": "riftstrata:far_rift/realm/central_north",

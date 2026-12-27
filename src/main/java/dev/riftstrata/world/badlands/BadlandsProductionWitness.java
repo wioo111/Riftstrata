@@ -94,7 +94,7 @@ public final class BadlandsProductionWitness {
         var nativeScenery=new HashMap<Long,BadlandsProductionPiece.NativeSceneryColumn>();
         if(tag.contains(NATIVE_SCENERY)){
             if(i.get().version()!=4||!tag.contains(NATIVE_SCENERY,Tag.TAG_LIST)
-                    ||!tag.contains("LateVerified",Tag.TAG_BYTE)||!tag.getBoolean("LateVerified"))return;
+                    ||!tag.contains("LateVerified",Tag.TAG_BYTE)||tag.getByte("LateVerified")!=1)return;
             var list=tag.getList(NATIVE_SCENERY,Tag.TAG_COMPOUND);
             if(list.isEmpty()||list.size()>BadlandsProductionPiece.MAX_NATIVE_SCENERY_COLUMNS)return;
             try{

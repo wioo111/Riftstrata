@@ -48,6 +48,7 @@ final class BadlandsMapRoute {
                 &&s.isCollisionShapeFullBlock(EmptyBlockGetter.INSTANCE,p)&&clear(level,feet)&&clear(level,feet.above());
     }
     private static boolean witnessed(ServerLevel level,BadlandsProductionTown.Instance town,BlockPos p,Set<Long> checked){
+        if(!town.outsideReserve(p))return false;
         var q=new ChunkPos(p);
         if(!checked.add(q.toLong()))return true;
         var c=level.getChunkSource().getChunkNow(q.x,q.z);

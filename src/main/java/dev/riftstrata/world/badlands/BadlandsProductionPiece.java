@@ -30,39 +30,107 @@ public final class BadlandsProductionPiece extends StructurePiece {
     private static final ResourceLocation STRUCTURE=new ResourceLocation("riftstrata","wild_badlands_settlement");
     static final BlockState STRATUM=Blocks.SMOOTH_RED_SANDSTONE.defaultBlockState(),AIR=Blocks.AIR.defaultBlockState();
     private final BadlandsProductionTown.Instance instance;
-    private final int order;
+    private final int order,fragment;
+    public record PartRef(int order,int fragment){}
+    private record Slice(int x0,int z0,int x1,int z1){}
     public static void register(IEventBus bus){TYPES.register(bus);}
-    public BadlandsProductionPiece(BadlandsProductionTown.Instance instance,int order){
-        super(TYPE.get(),0,bounds(instance,order));this.instance=instance;this.order=order;
+    public BadlandsProductionPiece(BadlandsProductionTown.Instance instance,int order){this(instance,order,0);}
+    public BadlandsProductionPiece(BadlandsProductionTown.Instance instance,int order,int fragment){
+        super(TYPE.get(),0,bounds(instance,order,fragment));this.instance=instance;this.order=order;this.fragment=fragment;
     }
     private BadlandsProductionPiece(StructurePieceSerializationContext c,CompoundTag t){
         super(TYPE.get(),t);
         instance=BadlandsProductionTown.Instance.read(t).orElse(null);
         order=t.contains("TownPart",Tag.TAG_INT)?t.getInt("TownPart"):-1;
+        boolean shiftedMask=instance!=null&&instance.version()==4;
+        fragment=shiftedMask?(t.contains("TownFragment",Tag.TAG_INT)?t.getInt("TownFragment"):-1):
+            (t.contains("TownFragment")?-1:0);
     }
     public BadlandsProductionTown.Instance instance(){return instance;}
     public int order(){return order;}
-    static BoundingBox bounds(BadlandsProductionTown.Instance i,int order){
+    public int fragment(){return fragment;}
+    // Canonical disjoint rectangle subtraction. Preserve the complete vertical
+    // extent and every unreserved source column, with no native PIECE spawn areas
+    // across the protected stock reservation.
+    private static void addSlice(List<Slice> out,int x0,int z0,int x1,int z1){
+        if(x0<=x1&&z0<=z1)out.add(new Slice(x0,z0,x1,z1));
+    }
+    private static List<Slice> slices(BadlandsProductionTown.Instance i,int order){
+        var p=BadlandsProductionSource.metadata().parts.get(order);
+        int x0=p.x(),z0=p.z(),x1=x0+p.dx()-1,z1=z0+p.dz()-1;
+        var r=i.reserve();
+        if(i.version()!=4||r==null)return List.of(new Slice(x0,z0,x1,z1));
+        int a=Math.max(x0,r.x0()),b=Math.max(z0,r.z0()),c=Math.min(x1,r.x1()),d=Math.min(z1,r.z1());
+        if(a>c||b>d)return List.of(new Slice(x0,z0,x1,z1));
+        var out=new ArrayList<Slice>(4);
+        addSlice(out,x0,z0,x1,b-1);addSlice(out,x0,d+1,x1,z1);
+        addSlice(out,x0,b,a-1,d);addSlice(out,c+1,b,x1,d);
+        return List.copyOf(out);
+    }
+    static List<PartRef> roster(BadlandsProductionTown.Instance i){
+        if(!i.valid())throw new IllegalArgumentException("invalid badlands instance");
+        var out=new ArrayList<PartRef>(136);
+        for(int n=0;n<127;n++){
+            int count=slices(i,n).size();
+            for(int f=0;f<count;f++)out.add(new PartRef(n,f));
+        }
+        out.add(new PartRef(127,0));if(i.adaptiveApproachMode()==3)out.add(new PartRef(128,0));
+        return List.copyOf(out);
+    }
+    static BoundingBox bounds(BadlandsProductionTown.Instance i,int order){return bounds(i,order,0);}
+    static BoundingBox bounds(BadlandsProductionTown.Instance i,int order,int fragment){
         if(order>=0&&order<127){
             var p=BadlandsProductionSource.metadata().parts.get(order);
-            return i.worldBox(p.x(),p.y(),p.z(),p.dx(),p.dy(),p.dz());
+            var s=slices(i,order);
+            if(fragment<0||fragment>=s.size())throw new IllegalArgumentException("badlands source fragment "+order+"/"+fragment);
+            var q=s.get(fragment);
+            return i.worldBox(q.x0(),p.y(),q.z0(),q.x1()-q.x0()+1,p.dy(),q.z1()-q.z0()+1);
         }
-        if(order==127||order==128&&i.adaptiveApproachMode()==3){
+        if(fragment==0&&(order==127||order==128&&i.adaptiveApproachMode()==3)){
             int lo=Math.min(34,i.adaptiveApproachEnd()),hi=Math.max(34,i.adaptiveApproachEnd())+3;
             return i.worldBox(64,lo,order==127?224:240,16,hi-lo+1,16);
         }
-        throw new IllegalArgumentException("badlands piece order "+order);
+        throw new IllegalArgumentException("badlands piece order "+order+"/"+fragment);
     }
-    static int[] boundsArray(BadlandsProductionTown.Instance i,int order){
-        var b=bounds(i,order);return new int[]{b.minX(),b.minY(),b.minZ(),b.maxX(),b.maxY(),b.maxZ()};
+    static int[] boundsArray(BadlandsProductionTown.Instance i,int order){return boundsArray(i,order,0);}
+    static int[] boundsArray(BadlandsProductionTown.Instance i,int order,int fragment){
+        var b=bounds(i,order,fragment);return new int[]{b.minX(),b.minY(),b.minZ(),b.maxX(),b.maxY(),b.maxZ()};
+    }
+    private static boolean intersects(BoundingBox b,ChunkPos c){
+        return b.minX()<=c.getMaxBlockX()&&b.maxX()>=c.getMinBlockX()
+            &&b.minZ()<=c.getMaxBlockZ()&&b.maxZ()>=c.getMinBlockZ();
+    }
+    private static Optional<PartRef> sourceWriter(BadlandsProductionTown.Instance i,ChunkPos c){
+        var l=i.local(new BlockPos(c.getMiddleBlockX(),i.origin().getY(),c.getMiddleBlockZ()));
+        if(l.getX()<0||l.getX()>=224||l.getZ()<0||l.getZ()>=224)return Optional.empty();
+        var group=BadlandsProductionSource.metadata().horizontal.get((l.getX()/32)*7+l.getZ()/32);
+        if(group==null)return Optional.empty();
+        PartRef first=null;
+        for(var p:group)for(int f=0;f<slices(i,p.order()).size();f++){
+            if(intersects(bounds(i,p.order(),f),c)&&(first==null||p.order()<first.order()||p.order()==first.order()&&f<first.fragment()))
+                first=new PartRef(p.order(),f);
+        }
+        return Optional.ofNullable(first);
+    }
+    static boolean ownsChunk(BadlandsProductionTown.Instance i,ChunkPos c){
+        if(i.version()!=4){
+            var p=i.local(new BlockPos(c.getMiddleBlockX(),i.origin().getY(),c.getMiddleBlockZ()));
+            if(p.getX()>=0&&p.getX()<224&&p.getZ()>=0&&p.getZ()<224)return true;
+            return p.getX()>=64&&p.getX()<80&&p.getZ()>=224&&p.getZ()<(i.adaptiveApproachMode()==3?256:240);
+        }
+        return sourceWriter(i,c).isPresent()||intersects(bounds(i,127,0),c)
+            ||i.adaptiveApproachMode()==3&&intersects(bounds(i,128,0),c);
     }
     public boolean canonicalBounds(){
-        if(instance==null||!instance.valid()||order<0||order>128||order==128&&instance.adaptiveApproachMode()!=3)return false;
-        var b=getBoundingBox();return Arrays.equals(boundsArray(instance,order),new int[]{b.minX(),b.minY(),b.minZ(),b.maxX(),b.maxY(),b.maxZ()});
+        if(instance==null||!instance.valid()||order<0||order>128||fragment<0||order==128&&instance.adaptiveApproachMode()!=3)return false;
+        try{
+            var b=getBoundingBox();return Arrays.equals(boundsArray(instance,order,fragment),new int[]{b.minX(),b.minY(),b.minZ(),b.maxX(),b.maxY(),b.maxZ()});
+        }catch(IllegalArgumentException invalid){return false;}
     }
     @Override protected void addAdditionalSaveData(StructurePieceSerializationContext c,CompoundTag t){
         if(instance==null||!canonicalBounds())return;
         t.merge(instance.save());t.putInt("TownPart",order);
+        if(instance.version()==4)t.putInt("TownFragment",fragment);
     }
     public static boolean stable(BlockState s,BlockPos pos){
         if(!s.getFluidState().isEmpty()||s.hasBlockEntity()||s.getBlock() instanceof FallingBlock
@@ -143,7 +211,12 @@ public final class BadlandsProductionPiece extends StructurePiece {
             var p=BadlandsProductionSource.metadata().parts.get(order);
             // Exact first source part in the horizontal group is sole local writer.
             var group=BadlandsProductionSource.metadata().horizontal.get((p.x()/32)*7+p.z()/32);
-            if(group.get(0).order()!=order)return;
+            if(instance.version()==4){
+                // A clipped part can have two fragments in one chunk. Exactly
+                // one canonical intersecting source fragment performs the
+                // full unreserved tile preflight/write, never duplicate writes.
+                if(sourceWriter(instance,chunk).filter(r->r.order()==order&&r.fragment()==fragment).isEmpty())return;
+            }else if(group.get(0).order()!=order)return;
         }
         var supplied=region.getChunk(chunk.x,chunk.z,ChunkStatus.CARVERS,false);
         if(supplied==null||supplied.getClass()!=ProtoChunk.class||supplied.isUpgrading()||supplied.isOldNoiseGeneration()
@@ -165,6 +238,7 @@ public final class BadlandsProductionPiece extends StructurePiece {
         var tile=BadlandsProductionSource.tile(lx,lz);var states=BadlandsProductionSource.states(instance.rotation());
         var columns=new ArrayList<Column>(256);int min=region.getMinBuildHeight(),max=region.getMaxBuildHeight();
         for(int x=lx;x<lx+16;x++)for(int z=lz;z<lz+16;z++){
+            if(instance.reserved(x,z))continue;
             int high=BadlandsProductionSource.metadata().upper(x,z),lower=BadlandsProductionSource.metadata().lower(x,z);
             if(high==255)continue;
             // Derived offline from exact grid: hidden basal geology only, at least four retained

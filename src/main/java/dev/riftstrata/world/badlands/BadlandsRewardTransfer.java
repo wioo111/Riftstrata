@@ -26,7 +26,7 @@ public final class BadlandsRewardTransfer {
     private static final ResourceLocation SEAL=new ResourceLocation("riftstrata","old_king_seal");
     private record Snapshot(ChestBlockEntity chest,BadlandsProductionTown.Instance instance,ItemStack signature,int source,int actor){}
     static void mark(ChestBlockEntity chest,BadlandsProductionTown.Instance i){
-        if(i.world(LOCAL).equals(chest.getBlockPos())){
+        if(i.outsideReserve(chest.getBlockPos())&&i.world(LOCAL).equals(chest.getBlockPos())){
             chest.getPersistentData().put(MARK,i.save());chest.setChanged();
         }
     }
@@ -39,7 +39,7 @@ public final class BadlandsRewardTransfer {
         try{
             if(!LOOT.equals(table)||!(raw instanceof ChestBlockEntity chest)||!(raw.getLevel() instanceof ServerLevel l))return null;
             var i=BadlandsProductionTown.Instance.read(chest.getPersistentData().getCompound(MARK));
-            if(i.isEmpty()||!i.get().world(LOCAL).equals(raw.getBlockPos()))return null;
+            if(i.isEmpty()||!i.get().outsideReserve(raw.getBlockPos())||!i.get().world(LOCAL).equals(raw.getBlockPos()))return null;
             // The loot may be unpacked by a hopper; still prove the actual
             // newly generated item, without awarding the player event.
             var at=chest.getBlockPos();var c=l.getChunkSource().getChunkNow(at.getX()>>4,at.getZ()>>4);

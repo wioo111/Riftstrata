@@ -31,6 +31,7 @@ import net.minecraftforge.registries.RegistryObject;
 public final class BadlandsProductionTown extends Structure {
     public static final int VERSION=2,SIZE=224,GROUND=34;
     private static final int OFFSET_VERSION=3;
+    public static final int SCENERY_VERSION=4;
     private record Offset(int x,int z){}
     // Legacy centered geometry first; bounded same-root, chunk-aligned alternatives only after definite conflict.
     private static final List<Offset> ORIGINS=List.of(new Offset(0,0),new Offset(0,-16),new Offset(-16,0),
@@ -44,7 +45,13 @@ public final class BadlandsProductionTown extends Structure {
     @Override public StructureType<?> type(){return TYPE.get();}
 
     public record Instance(ChunkPos root,BlockPos origin,Rotation rotation,int version,
-                           int adaptiveApproachEnd,int adaptiveApproachMode,int adaptiveApproachEndX) {
+                           int adaptiveApproachEnd,int adaptiveApproachMode,int adaptiveApproachEndX,SceneryReserve.Rect reserve) {
+        public Instance{
+            if(version==SCENERY_VERSION?(reserve==null||!reserve.allowed()):reserve!=null)throw new IllegalArgumentException("scenery reservation");
+        }
+        public Instance(ChunkPos root,BlockPos origin,Rotation rotation,int version,int end,int mode,int endX){this(root,origin,rotation,version,end,mode,endX,null);}
+        public boolean reserved(int x,int z){return reserve!=null&&reserve.contains(x,z);}
+        public boolean outsideReserve(BlockPos p){if(reserve==null)return true;var q=local(p);return !reserved(q.getX(),q.getZ());}
         public Instance(ChunkPos root,BlockPos origin,Rotation rotation,int version){this(root,origin,rotation,version,GROUND,rotation==Rotation.NONE||rotation==Rotation.COUNTERCLOCKWISE_90?3:4,70);}
         public BlockPos world(BlockPos p){
             int x=p.getX(),z=p.getZ();
@@ -97,14 +104,14 @@ public final class BadlandsProductionTown extends Structure {
         public boolean valid(){
             boolean centered=origin.getX()==root.getMinBlockX()-112&&origin.getZ()==root.getMinBlockZ()-112;
             boolean permittedOrigin=version==VERSION&&centered;
-            if(version==OFFSET_VERSION&&!centered){
+            if((version==OFFSET_VERSION&&!centered)||version==SCENERY_VERSION){
                 long dx=origin.getX()-(16L*root.x-112),dz=origin.getZ()-(16L*root.z-112);
                 // Exact same native StructureStart root; every whole piece must remain discoverable by vanilla ±8 references.
                 permittedOrigin=dx>=-16&&dx<=16&&dz>=-16&&dz<=16
                     &&ORIGINS.contains(new Offset((int)dx,(int)dz))&&ownsCorners(0,223,0,223)
                     &&ownsCorners(64,79,224,adaptiveApproachMode==3?255:239);
             }
-            return permittedOrigin&&adaptiveApproachMode>=1&&adaptiveApproachMode<=4&&adaptiveApproachEndX>=66&&adaptiveApproachEndX<=77
+            return permittedOrigin&&(version==SCENERY_VERSION)==(reserve!=null)&&adaptiveApproachMode>=1&&adaptiveApproachMode<=4&&adaptiveApproachEndX>=66&&adaptiveApproachEndX<=77
                 &&adaptiveApproachEnd>=-384&&adaptiveApproachEnd<=384
                 &&(adaptiveApproachMode!=3||rotation==Rotation.NONE||rotation==Rotation.COUNTERCLOCKWISE_90)
                 &&(adaptiveApproachMode!=4||rotation==Rotation.CLOCKWISE_90||rotation==Rotation.CLOCKWISE_180);
@@ -119,15 +126,21 @@ public final class BadlandsProductionTown extends Structure {
         public CompoundTag save(){
             var t=new CompoundTag();t.putInt("TownVersion",version);t.putInt("TownRootX",root.x);t.putInt("TownRootZ",root.z);
             t.putLong("TownOrigin",origin.asLong());t.putString("TownTurn",rotation.name());
-            t.putInt("TownApproachEnd",adaptiveApproachEnd);t.putInt("TownApproachMode",adaptiveApproachMode);t.putInt("TownApproachEndX",adaptiveApproachEndX);return t;
+            t.putInt("TownApproachEnd",adaptiveApproachEnd);t.putInt("TownApproachMode",adaptiveApproachMode);t.putInt("TownApproachEndX",adaptiveApproachEndX);
+            if(version==SCENERY_VERSION)t.putIntArray("TownReserve",reserve.encode());return t;
         }
         static Optional<Instance> read(CompoundTag t){
             if(!t.contains("TownVersion",Tag.TAG_INT)||!t.contains("TownRootX",Tag.TAG_INT)||!t.contains("TownRootZ",Tag.TAG_INT)
                 ||!t.contains("TownOrigin",Tag.TAG_LONG)||!t.contains("TownTurn",Tag.TAG_STRING)
                 ||!t.contains("TownApproachEnd",Tag.TAG_INT)||!t.contains("TownApproachMode",Tag.TAG_INT)||!t.contains("TownApproachEndX",Tag.TAG_INT))return Optional.empty();
             try{
+                int version=t.getInt("TownVersion");SceneryReserve.Rect reserve=null;
+                if(version==SCENERY_VERSION){
+                    if(!t.contains("TownReserve",Tag.TAG_INT_ARRAY))return Optional.empty();
+                    var a=t.getIntArray("TownReserve");if(a.length!=4)return Optional.empty();reserve=new SceneryReserve.Rect(a[0],a[1],a[2],a[3]);
+                }else if(t.contains("TownReserve"))return Optional.empty();
                 var v=new Instance(new ChunkPos(t.getInt("TownRootX"),t.getInt("TownRootZ")),BlockPos.of(t.getLong("TownOrigin")),
-                    Rotation.valueOf(t.getString("TownTurn")),t.getInt("TownVersion"),t.getInt("TownApproachEnd"),t.getInt("TownApproachMode"),t.getInt("TownApproachEndX"));
+                    Rotation.valueOf(t.getString("TownTurn")),version,t.getInt("TownApproachEnd"),t.getInt("TownApproachMode"),t.getInt("TownApproachEndX"),reserve);
                 return v.valid()?Optional.of(v):Optional.empty();
             }catch(IllegalArgumentException e){return Optional.empty();}
         }
@@ -142,9 +155,9 @@ public final class BadlandsProductionTown extends Structure {
     }
     public static Optional<Instance> preview(GenerationContext c){
         if(!hostEligible(c))return Optional.empty();
-        var terrain=new TerrainMemo(c);var excluded=EnumSet.noneOf(Rotation.class);
+        var terrain=new TerrainMemo(c);var excluded=EnumSet.noneOf(Rotation.class);var origin=datum(c,terrain,ORIGINS.get(0));
         for(var stage:ApproachStage.values()){
-            var options=candidates(c,terrain,stage,excluded,ORIGINS.get(0));
+            var options=candidates(c,terrain,stage,excluded,ORIGINS.get(0),origin);
             if(!options.isEmpty())return Optional.of(options.get(0).instance());
         }
         return Optional.empty();
@@ -220,17 +233,20 @@ public final class BadlandsProductionTown extends Structure {
         return first;
     }
     private enum ApproachStage { DIRECT, EXTERIOR_BANK, UNGUIDED }
-    private static List<Candidate> candidates(GenerationContext c,TerrainMemo terrain,ApproachStage stage,Set<Rotation> excluded,Offset offset){
+    private static BlockPos datum(GenerationContext c,TerrainMemo terrain,Offset offset){
         final int lo=c.heightAccessor().getMinBuildHeight(),hi=c.heightAccessor().getMaxBuildHeight();
-        if(hi-lo<120)return List.of();
+        if(hi-lo<120)return null;
         int bx=c.chunkPos().getMinBlockX()-112+offset.x(),bz=c.chunkPos().getMinBlockZ()-112+offset.z();
-        int version=offset.x()==0&&offset.z()==0?VERSION:OFFSET_VERSION;
         int[] h=new int[196];int k=0;
-        for(int x=8;x<224;x+=16)for(int z=8;z<224;z+=16)
-            h[k++]=terrain.height(bx+x,bz+z)-1;
+        for(int x=8;x<224;x+=16)for(int z=8;z<224;z+=16)h[k++]=terrain.height(bx+x,bz+z)-1;
         Arrays.sort(h);
         int base=Math.max(lo+4,Math.min(hi-116,h[h.length/2]-GROUND));
-        BlockPos origin=new BlockPos(bx,base,bz);
+        return new BlockPos(bx,base,bz);
+    }
+    private static List<Candidate> candidates(GenerationContext c,TerrainMemo terrain,ApproachStage stage,Set<Rotation> excluded,Offset offset,BlockPos origin){
+        if(origin==null)return List.of();
+        final int lo=c.heightAccessor().getMinBuildHeight(),hi=c.heightAccessor().getMaxBuildHeight(),base=origin.getY();
+        int version=offset.x()==0&&offset.z()==0?VERSION:OFFSET_VERSION;
         var options=new ArrayList<Candidate>(stage==ApproachStage.UNGUIDED?4:48);
         // Stable seed-dependent rotation ordering, never retry different native roots.
         int first=Math.floorMod(Long.hashCode(c.seed()^c.chunkPos().toLong()),4);
@@ -289,14 +305,16 @@ public final class BadlandsProductionTown extends Structure {
     public static NativePlan nativePlan(GenerationContext c,ChunkGeneratorStructureState confined){
         if(!hostEligible(c))return new NativePlan(Verdict.CONFLICT,Optional.empty(),List.of(),q->Verdict.CLEAR);
         var terrain=new TerrainMemo(c);
-        NativeStructureProtection.Survey survey=null;
+        NativeStructureProtection.Survey survey=null;boolean outpostConflict=false;
+        var datums=new LinkedHashMap<Offset,BlockPos>();
         int min=c.heightAccessor().getMinBuildHeight(),max=c.heightAccessor().getMaxBuildHeight()-1;
         for(var offset:ORIGINS){
+            var origin=datum(c,terrain,offset);datums.put(offset,origin);
             var excludedRotations=EnumSet.noneOf(Rotation.class);
             boolean considered=false,hadConflict=false;
             // Do not query exterior columns at all for a successful or unresolved direct admission.
             for(var stage:ApproachStage.values()){
-                var alternatives=candidates(c,terrain,stage,excludedRotations,offset);
+                var alternatives=candidates(c,terrain,stage,excludedRotations,offset,origin);
                 if(alternatives.isEmpty())continue;
                 considered=true;
                 if(survey==null)survey=confined==null?NativeStructureProtection.begin(c):NativeStructureProtection.begin(c,confined);
@@ -311,11 +329,13 @@ public final class BadlandsProductionTown extends Structure {
                         "desert_pyramids","jungle_temples","swamp_huts","igloos","trail_ruins","ancient_cities","woodland_mansions",
                         "ocean_monuments","shipwrecks","ocean_ruins","buried_treasures")){
                         result=survey.checkStock("minecraft:"+family,search,8,relation::apply);
+                        if(result==Verdict.CONFLICT&&family.equals("pillager_outposts")&&relation.coreConflict)outpostConflict=true;
                         if(result!=Verdict.CLEAR)break;
                     }
-                    var boxes=new ArrayList<BoundingBox>(129);
-                    for(int n=0;n<(i.adaptiveApproachMode()==3?129:128);n++)boxes.add(BadlandsProductionPiece.bounds(i,n));
-                    if(result==Verdict.CLEAR)result=survey.checkDirected("riftstrata:wild_badlands_settlement","riftstrata:far_rift_gate",
+                    if(result==Verdict.UNKNOWN)return new NativePlan(result,Optional.empty(),List.of(),q->Verdict.UNKNOWN);
+                    if(result==Verdict.CONFLICT){hadConflict=true;if(relation.coreConflict)excludedRotations.add(i.rotation());continue;}
+                    var boxes=logicalBoxes(i);
+                    result=survey.checkDirected("riftstrata:wild_badlands_settlement","riftstrata:far_rift_gate",
                         search,2,boxes,relation::apply,NativeStructureProtection::knownDirected);
                     // Only a definite actual overlap permits a different geometry at this SAME native root.
                     // Uncertain source/stock metadata never manufactures a successful alternate.
@@ -327,6 +347,61 @@ public final class BadlandsProductionTown extends Structure {
             // A centered unresolved/no-fit plan is not permission to move it. Only witnessed conflict reaches another origin.
             if(offset.equals(ORIGINS.get(0))&&(!considered||!hadConflict))
                 return new NativePlan(Verdict.UNKNOWN,Optional.empty(),List.of(),q->Verdict.UNKNOWN);
+        }
+        if(outpostConflict&&survey!=null)return scenicPlan(c,terrain,survey,datums);
+        return new NativePlan(Verdict.CONFLICT,Optional.empty(),List.of(),q->Verdict.CLEAR);
+    }
+    private static List<BoundingBox> logicalBoxes(Instance i){
+        var out=new ArrayList<BoundingBox>();
+        for(var ref:BadlandsProductionPiece.roster(i))out.add(BadlandsProductionPiece.bounds(i,ref.order(),ref.fragment()));
+        return List.copyOf(out);
+    }
+    private record ScenicCandidate(Candidate candidate,SceneryReserve.Rect reserve){}
+    /** Only after all ordinary same-root geometry had definite conflicts. Full actual stock envelopes are reserved,
+     * never selectively ignored. Direct approaches first, then least scenic columns and original route grade. */
+    private static NativePlan scenicPlan(GenerationContext c,TerrainMemo terrain,NativeStructureProtection.Survey survey,Map<Offset,BlockPos> datums){
+        int min=c.heightAccessor().getMinBuildHeight(),max=c.heightAccessor().getMaxBuildHeight()-1;
+        var envelopes=new HashMap<Offset,List<BoundingBox>>();var allowed=new HashMap<SceneryReserve.Rect,Boolean>();
+        for(var stage:ApproachStage.values()){
+            var eligible=new ArrayList<ScenicCandidate>();
+            for(var offset:ORIGINS){
+                var options=candidates(c,terrain,stage,Set.of(),offset,datums.get(offset));if(options.isEmpty())continue;
+                var stock=envelopes.get(offset);
+                if(stock==null){
+                    var o=datums.get(offset);var search=new BoundingBox(o.getX()-32,min,o.getZ()-32,o.getX()+255,max,o.getZ()+255);
+                    var result=survey.outpostEnvelopes(search,8);
+                    if(result.verdict()!=Verdict.CLEAR)return new NativePlan(Verdict.UNKNOWN,Optional.empty(),List.of(),q->Verdict.UNKNOWN);
+                    stock=result.boxes();envelopes.put(offset,stock);
+                }
+                for(var option:options){
+                    var i=option.instance();SceneryReserve.Rect rect=null;boolean safe=true;
+                    for(var b:stock){
+                        var p=SceneryReserve.project(i,b);
+                        if(p.intersectsApproach()||(p.core()!=null&&rect!=null)){safe=false;break;}
+                        if(p.core()!=null){rect=p.core();if(!allowed.computeIfAbsent(rect,SceneryReserve.Rect::allowed)){safe=false;break;}}
+                    }
+                    if(safe&&rect!=null)eligible.add(new ScenicCandidate(option,rect));
+                }
+            }
+            eligible.sort(Comparator.comparingInt((ScenicCandidate x)->x.reserve().area()).thenComparingLong(x->x.candidate().score()));
+            for(var choice:eligible){
+                var p=choice.candidate().instance();var i=new Instance(p.root(),p.origin(),p.rotation(),SCENERY_VERSION,p.adaptiveApproachEnd(),p.adaptiveApproachMode(),p.adaptiveApproachEndX(),choice.reserve());
+                if(!BadlandsAdaptiveApproach.fits(i,min,max+1))continue;
+                Relation relation;try{relation=new Relation(c,i,terrain);}catch(RuntimeException invalid){return new NativePlan(Verdict.UNKNOWN,Optional.empty(),List.of(),q->Verdict.UNKNOWN);}
+                var o=i.origin();var search=new BoundingBox(o.getX()-32,min,o.getZ()-32,o.getX()+255,max,o.getZ()+255);
+                Verdict result=Verdict.CLEAR;
+                for(String family:List.of("villages","pillager_outposts","ruined_portals","mineshafts","strongholds",
+                    "desert_pyramids","jungle_temples","swamp_huts","igloos","trail_ruins","ancient_cities","woodland_mansions",
+                    "ocean_monuments","shipwrecks","ocean_ruins","buried_treasures")){
+                    result=survey.checkStock("minecraft:"+family,search,8,relation::apply);if(result!=Verdict.CLEAR)break;
+                }
+                if(result==Verdict.UNKNOWN)return new NativePlan(result,Optional.empty(),List.of(),q->Verdict.UNKNOWN);
+                if(result==Verdict.CONFLICT)continue;
+                var boxes=logicalBoxes(i);if(boxes.isEmpty())continue;
+                result=survey.checkDirected("riftstrata:wild_badlands_settlement","riftstrata:far_rift_gate",search,2,boxes,relation::apply,NativeStructureProtection::knownDirected);
+                if(result==Verdict.UNKNOWN)return new NativePlan(result,Optional.empty(),List.of(),q->Verdict.UNKNOWN);
+                if(result==Verdict.CLEAR)return new NativePlan(result,Optional.of(i),boxes,relation::apply);
+            }
         }
         return new NativePlan(Verdict.CONFLICT,Optional.empty(),List.of(),q->Verdict.CLEAR);
     }
@@ -354,6 +429,7 @@ public final class BadlandsProductionTown extends Structure {
                 int z0=Math.max(o.getZ(),box.minZ()),z1=Math.min(o.getZ()+223,box.maxZ());
                 for(int wx=x0;wx<=x1;wx++)for(int wz=z0;wz<=z1;wz++){
                     var l=i.local(new BlockPos(wx,o.getY(),wz));int x=l.getX(),z=l.getZ();
+                    if(i.reserved(x,z))continue;
                     int high=BadlandsProductionSource.metadata().upper(x,z),low=BadlandsProductionSource.metadata().lower(x,z);
                     if(high==255)continue;
                     if(low>high||high>=112)return Verdict.UNKNOWN;
@@ -379,9 +455,7 @@ public final class BadlandsProductionTown extends Structure {
     @Override protected Optional<GenerationStub> findGenerationPoint(GenerationContext c){
         var result=nativeAdmission(c);if(result.isEmpty())return Optional.empty();
         var i=result.get();var builder=new StructurePiecesBuilder();
-        for(var p:BadlandsProductionSource.metadata().parts)builder.addPiece(new BadlandsProductionPiece(i,p.order()));
-        builder.addPiece(new BadlandsProductionPiece(i,127));
-        if(i.adaptiveApproachMode()==3)builder.addPiece(new BadlandsProductionPiece(i,128));
+        for(var p:BadlandsProductionPiece.roster(i))builder.addPiece(new BadlandsProductionPiece(i,p.order(),p.fragment()));
         // Native Structure.generate performs the original biome host test on this actual root datum.
         int x=c.chunkPos().getMiddleBlockX(),z=c.chunkPos().getMiddleBlockZ();
         int y=c.chunkGenerator().getBaseHeight(x,z,Heightmap.Types.WORLD_SURFACE_WG,c.heightAccessor(),c.randomState());
@@ -394,9 +468,11 @@ public final class BadlandsProductionTown extends Structure {
         if(start==null||!start.isValid()||!(start.getStructure() instanceof BadlandsProductionTown))return Optional.empty();
         var children=start.getPieces();if(children.isEmpty()||!(children.get(0) instanceof BadlandsProductionPiece first))return Optional.empty();
         var i=first.instance();if(i==null||!i.valid()||!i.root().equals(start.getChunkPos()))return Optional.empty();
-        if(children.size()!=(i.adaptiveApproachMode()==3?129:128))return Optional.empty();
+        var roster=BadlandsProductionPiece.roster(i);
+        if(children.size()!=roster.size())return Optional.empty();
         for(int n=0;n<children.size();n++){
-            if(!(children.get(n) instanceof BadlandsProductionPiece p)||p.order()!=n||!i.equals(p.instance())||!p.canonicalBounds())return Optional.empty();
+            var ref=roster.get(n);
+            if(!(children.get(n) instanceof BadlandsProductionPiece p)||p.order()!=ref.order()||p.fragment()!=ref.fragment()||!i.equals(p.instance())||!p.canonicalBounds())return Optional.empty();
         }
         return Optional.of(i);
     }
@@ -404,12 +480,15 @@ public final class BadlandsProductionTown extends Structure {
         if(!tag.contains("Children",Tag.TAG_LIST))return Optional.empty();
         var rows=tag.getList("Children",Tag.TAG_COMPOUND);if(rows.isEmpty())return Optional.empty();
         var base=Instance.read(rows.getCompound(0));if(base.isEmpty())return base;var i=base.get();
-        if(!i.root().equals(root)||rows.size()!=(i.adaptiveApproachMode()==3?129:128))return Optional.empty();
+        var roster=BadlandsProductionPiece.roster(i);
+        if(!i.root().equals(root)||rows.size()!=roster.size())return Optional.empty();
         for(int n=0;n<rows.size();n++){
-            var row=rows.getCompound(n);
+            var row=rows.getCompound(n);var ref=roster.get(n);
             if(!row.getString("id").equals("riftstrata:badlands_production_piece")||!row.contains("TownPart",Tag.TAG_INT)
-                ||row.getInt("TownPart")!=n||!Instance.read(row).filter(i::equals).isPresent()
-                ||!Arrays.equals(row.getIntArray("BB"),BadlandsProductionPiece.boundsArray(i,n)))return Optional.empty();
+                ||row.getInt("TownPart")!=ref.order()||!Instance.read(row).filter(i::equals).isPresent()
+                ||i.version()==SCENERY_VERSION&&(!row.contains("TownFragment",Tag.TAG_INT)||row.getInt("TownFragment")!=ref.fragment())
+                ||i.version()!=SCENERY_VERSION&&row.contains("TownFragment")
+                ||!Arrays.equals(row.getIntArray("BB"),BadlandsProductionPiece.boundsArray(i,ref.order(),ref.fragment())))return Optional.empty();
         }
         return base;
     }

@@ -47,6 +47,7 @@ public final class BadlandsProductionEncounters {
     }
     private static final class Source { static final Map<String,List<Site>> SITES=load(); }
     private static boolean owns(ServerLevel l,BadlandsProductionTown.Instance i,BlockPos p){
+        if(!i.outsideReserve(p))return false;
         var c=l.getChunkSource().getChunkNow(p.getX()>>4,p.getZ()>>4);
         return c!=null&&BadlandsProductionTown.loadedInstance(l,c).filter(i::equals).isPresent();
     }

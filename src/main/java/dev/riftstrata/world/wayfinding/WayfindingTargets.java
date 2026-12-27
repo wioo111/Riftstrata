@@ -229,7 +229,7 @@ final class WayfindingTargets {
         if(structure instanceof BadlandsProductionTown && "badlands".equals(t.recipe())){
             // The gate can be seen from its own source chunk before the parent is resident.
             // Never request the root chunk just to read this clue.
-            var town=BadlandsProductionTown.loadedInstance(level,local).filter(i->rootMatches(expected,i.root())&&townInBounds(level,i)).orElse(null);
+            var town=BadlandsProductionTown.loadedInstance(level,local).filter(i->rootMatches(expected,i.root())&&townInBounds(level,i)&&i.outsideReserve(origin)).orElse(null);
             if(town!=null){
                 if((local.getPos().equals(new ChunkPos(origin))||local.getPos().equals(new ChunkPos(town.entryFeet())))
                         &&Wayfinding.horizontalDistance(origin,town.entryFeet())<=80L*80L

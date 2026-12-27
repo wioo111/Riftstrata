@@ -1,0 +1,113 @@
+{
+  "actualPackageSHA": "5b7637d7b98cf427639feb0f9b7782231d1ecbe8308970c8f540c0493b11a2eb",
+  "allYPureTerrainColumns": 37109,
+  "allowedColumns": 14879,
+  "bytes": 6272,
+  "controls": {
+    "center_ccw90_halo12": {
+      "allowed": true,
+      "ownedColumns": 2580,
+      "rect": [
+        -29,
+        42,
+        164,
+        235
+      ]
+    },
+    "center_cw180_halo12": {
+      "allowed": false,
+      "ownedColumns": 2580,
+      "rect": [
+        -12,
+        59,
+        -29,
+        42
+      ]
+    },
+    "center_cw90_halo12": {
+      "allowed": true,
+      "ownedColumns": 2580,
+      "rect": [
+        181,
+        252,
+        -12,
+        59
+      ]
+    },
+    "center_none_halo12": {
+      "allowed": true,
+      "ownedColumns": 2580,
+      "rect": [
+        164,
+        235,
+        181,
+        252
+      ]
+    },
+    "nw_ccw90_halo12": {
+      "allowed": true,
+      "ownedColumns": 1188,
+      "rect": [
+        -45,
+        26,
+        180,
+        251
+      ]
+    },
+    "nw_none_halo12": {
+      "allowed": true,
+      "ownedColumns": 1188,
+      "rect": [
+        180,
+        251,
+        197,
+        268
+      ]
+    },
+    "positive_xz_cw180_halo12": {
+      "allowed": false,
+      "ownedColumns": 4248,
+      "rect": [
+        4,
+        75,
+        -13,
+        58
+      ]
+    }
+  },
+  "coordinateOrder": "x*224+z, LSB first within byte; bits only in 224x224 core",
+  "cornerOnly": true,
+  "functionalAndRoadExclusionUnionColumns": 24202,
+  "gridSHA": "c1bee2d5db13065260b0b0f6a6f3aacf21b3e90dd290c179b7c83e7c5d7b607f",
+  "integrationSHA": "2159a78cb244ff6f635ff3f674738d9d2d2846f7c0c6eb2c40b6248307de257d",
+  "limits": "Source classification only. Native stock reservation and exact live support/terrain/persistence remain independently required.",
+  "maskSHA": "b9eeeee1e336603f4b6d482a1eb01421bbd17eee54238c1e21df2b9ec053a702",
+  "nonterrainWith4BlockChebyshevHaloExcludedColumns": 23357,
+  "originalRoadSourceSHA": "721f4998395661276f7c7cde515d5957405e2e2600499439dc27ce342a5fe19b",
+  "pad": 4,
+  "paletteSHA": "97015f11fdde405afea1f0669d7d68035173f70a0a617b25e45302c77946b665",
+  "partsIndexSHA": "1de0cc67503e3142e8026e900e0c56dd68502e0331e40199b8344ccd7b44a0a0",
+  "schema": 1,
+  "size": 224,
+  "sourceManifestSHA": "34c85c3dee52e5173aaf7b80191e7ef343042330e95e1c90834b6956e1d46fae",
+  "terrainPaletteExact": [
+    "air",
+    "andesite",
+    "brown_terracotta",
+    "cactus",
+    "dead_bush",
+    "gravel",
+    "light_gray_terracotta",
+    "orange_terracotta",
+    "red_sand",
+    "red_sandstone",
+    "red_terracotta",
+    "smooth_red_sandstone",
+    "stone",
+    "terracotta",
+    "tuff",
+    "white_terracotta",
+    "yellow_terracotta"
+  ],
+  "totalColumns": 50176
+}

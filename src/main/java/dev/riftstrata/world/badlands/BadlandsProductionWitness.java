@@ -28,9 +28,7 @@ public final class BadlandsProductionWitness {
     private static final Map<LevelChunkSection,Witness> local=Collections.synchronizedMap(new WeakHashMap<>());
     static LevelChunkSection key(ChunkAccess c){var s=c.getSections();return s.length==0?null:s[0];}
     private static boolean inFootprint(BadlandsProductionTown.Instance i,ChunkPos q){
-        var p=i.local(new BlockPos(q.getMiddleBlockX(),i.origin().getY(),q.getMiddleBlockZ()));
-        if(p.getX()>=0&&p.getX()<224&&p.getZ()>=0&&p.getZ()<224)return true;
-        return p.getX()>=64&&p.getX()<80&&p.getZ()>=224&&p.getZ()<(i.adaptiveApproachMode()==3?256:240);
+        return BadlandsProductionPiece.ownsChunk(i,q);
     }
     static void note(ServerLevel level,ChunkAccess supplied,BadlandsProductionTown.Instance i,Map<BlockPos,Integer> footings){
         var key=key(supplied);if(key!=null&&inFootprint(i,supplied.getPos()))

@@ -32,6 +32,8 @@ final class BadlandsProductionSource {
         final Map<BlockPos,Chest> chests;
         final Map<Integer,List<Part>> horizontal;
         final byte[] columnMask;
+        final byte[] sceneryMask;
+        boolean sceneryAllowed(int x,int z){int at=x*SIZE+z;return (sceneryMask[at>>>3]&(1<<(at&7)))!=0;}
         int lower(int x,int z){return columnMask[(x*224+z)*2]&255;}
         int upper(int x,int z){return columnMask[(x*224+z)*2+1]&255;}
         Metadata()throws IOException{
@@ -53,6 +55,14 @@ final class BadlandsProductionSource {
             palette=text("palette.txt").split("\\R");if(!palette[0].equals("air"))throw new IOException("source palette");
             try(var gz=new GZIPInputStream(open("column-mask.bin.gz"))){columnMask=gz.readNBytes(SIZE*SIZE*2+1);}
             if(columnMask.length!=SIZE*SIZE*2)throw new IOException("source column mask");
+            try(var in=BadlandsProductionSource.class.getResourceAsStream("/data/riftstrata/badlands_scenery/scenery-mask.bin")){
+                if(in==null)throw new IOException("scenery mask missing");sceneryMask=in.readNBytes(SIZE*SIZE/8+1);
+            }
+            if(sceneryMask.length!=SIZE*SIZE/8)throw new IOException("scenery mask size");
+            try{
+                var hash=java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(sceneryMask));
+                if(!hash.equals("b9eeeee1e336603f4b6d482a1eb01421bbd17eee54238c1e21df2b9ec053a702"))throw new IOException("scenery mask source identity");
+            }catch(java.security.NoSuchAlgorithmException missing){throw new IOException("SHA-256 unavailable",missing);}
             var containers=JsonParser.parseString(text("integration.json")).getAsJsonObject().getAsJsonArray("containers");
             var c=new HashMap<BlockPos,Chest>();int i=0;
             for(var e:containers){

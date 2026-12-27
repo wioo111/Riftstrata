@@ -128,7 +128,7 @@ public final class BadlandsProductionAtmosphere {
     private static boolean survival(ServerPlayer p){return p.isAlive()&&p.gameMode.getGameModeForPlayer()==GameType.SURVIVAL;}
     private static Optional<BadlandsProductionTown.Instance> localInstance(ServerLevel level,BlockPos pos){
         var chunk=level.getChunkSource().getChunkNow(pos.getX()>>4,pos.getZ()>>4);
-        return chunk==null?Optional.empty():BadlandsProductionTown.loadedInstance(level,chunk);
+        return chunk==null?Optional.empty():BadlandsProductionTown.loadedInstance(level,chunk).filter(i->i.outsideReserve(pos));
     }
     private static boolean owns(ServerLevel level,BadlandsProductionTown.Instance i,BlockPos p){return localInstance(level,p).filter(i::equals).isPresent();}
     private static TownState town(Data d,BadlandsProductionTown.Instance i,boolean create){

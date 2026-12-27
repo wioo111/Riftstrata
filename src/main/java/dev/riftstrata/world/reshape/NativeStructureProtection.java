@@ -20,10 +20,10 @@ import net.minecraft.world.level.levelgen.structure.placement.*;
 public final class NativeStructureProtection {
     private NativeStructureProtection(){}
     public enum Verdict { CLEAR, CONFLICT, UNKNOWN }
-    public record Start(Verdict verdict,List<BoundingBox> boxes,boolean relocatedOcean) {
+    public record Start(Verdict verdict,List<BoundingBox> boxes,boolean relocatedOcean,BoundingBox outpostEnvelope) {
         public Start { boxes=List.copyOf(boxes); }
-        public static Start empty(){return new Start(Verdict.CLEAR,List.of(),false);}
-        public static Start unknown(){return new Start(Verdict.UNKNOWN,List.of(),false);}
+        public static Start empty(){return new Start(Verdict.CLEAR,List.of(),false,null);}
+        public static Start unknown(){return new Start(Verdict.UNKNOWN,List.of(),false,null);}
     }
     public static List<StructureSet.StructureSelectionEntry> nativeMemberOrder(StructureSet set,long seed,ChunkPos root){
         var remaining=new ArrayList<>(set.structures());
@@ -241,7 +241,22 @@ public final class NativeStructureProtection {
                     String cls=ruin?"net.minecraft.world.level.levelgen.structure.structures.OceanRuinPieces$OceanRuinPiece":
                         ship?"net.minecraft.world.level.levelgen.structure.structures.ShipwreckPieces$ShipwreckPiece":"";
                     boolean relocated=(ruin||ship)&&start.getPieces().stream().allMatch(piece->piece.getClass().getName().equals(cls));
-                    return boxes.isEmpty()?Start.unknown():new Start(Verdict.CLEAR,boxes,relocated);
+                    // Use actual native START-adjusted bounding box, not visual template cells. Require exact known vanilla +12 envelope.
+                    BoundingBox outpost=null;
+                    if(id.equals("minecraft:pillager_outpost")&&other.getClass()==net.minecraft.world.level.levelgen.structure.structures.JigsawStructure.class
+                            &&!boxes.isEmpty()&&start.getPieces().stream().allMatch(piece->piece.getClass()==PoolElementStructurePiece.class)){
+                        try{
+                        var b=start.getBoundingBox();
+                        int x0=Integer.MAX_VALUE,y0=Integer.MAX_VALUE,z0=Integer.MAX_VALUE,x1=Integer.MIN_VALUE,y1=Integer.MIN_VALUE,z1=Integer.MIN_VALUE;
+                        for(var box:boxes){
+                            x0=Math.min(x0,box.minX());y0=Math.min(y0,box.minY());z0=Math.min(z0,box.minZ());
+                            x1=Math.max(x1,box.maxX());y1=Math.max(y1,box.maxY());z1=Math.max(z1,box.maxZ());
+                        }
+                        if(b.minX()==x0-12&&b.minY()==y0-12&&b.minZ()==z0-12&&b.maxX()==x1+12&&b.maxY()==y1+12&&b.maxZ()==z1+12)
+                            outpost=new BoundingBox(b.minX(),b.minY(),b.minZ(),b.maxX(),b.maxY(),b.maxZ());
+                        }catch(RuntimeException unavailable){/* Original stock boxes still remain exact; only scenery adaptation unavailable. */}
+                    }
+                    return boxes.isEmpty()?Start.unknown():new Start(Verdict.CLEAR,boxes,relocated,outpost);
                 }
                 return Start.empty();
             }catch(RuntimeException unavailable){return Start.unknown();}
@@ -267,6 +282,31 @@ public final class NativeStructureProtection {
                 for(var root:positions)if(root.x>=loX&&root.x<=hiX&&root.z>=loZ&&root.z<=hiZ&&placement.isStructureChunk(state,root.x,root.z))result.add(root);
             }else return null;
             return List.copyOf(result);
+        }
+        /** Only own scenic adaptation may ask for the full actual vanilla outpost adjusted envelope.
+         * Reuses the same native stock starts and attempt budget. This is not a stock exclusion or a write permission. */
+        public record OutpostEnvelopes(Verdict verdict,List<BoundingBox> boxes){
+            public OutpostEnvelopes{boxes=List.copyOf(boxes);}
+        }
+        public OutpostEnvelopes outpostEnvelopes(BoundingBox search,int reach){
+            var key=new ResourceLocation("minecraft:pillager_outposts");
+            try{
+                var set=c.registryAccess().registryOrThrow(Registries.STRUCTURE_SET).get(key);
+                if(set==null)return new OutpostEnvelopes(Verdict.UNKNOWN,List.of());
+                if(set.structures().stream().noneMatch(e->c.biomeSource().possibleBiomes().stream().anyMatch(e.structure().value().biomes()::contains)))
+                    return new OutpostEnvelopes(Verdict.CLEAR,List.of());
+                var roots=roots(set,search,reach);if(roots==null)return new OutpostEnvelopes(Verdict.UNKNOWN,List.of());
+                var boxes=new ArrayList<BoundingBox>();
+                for(var root:roots){
+                    var k=new Key(key,root.toLong());var start=memo.starts.get(k);
+                    if(start==null){start=stock(set,root);if(start.verdict()!=Verdict.UNKNOWN)memo.starts.put(k,start);}
+                    if(start.verdict()!=Verdict.CLEAR)return new OutpostEnvelopes(start.verdict(),List.of());
+                    if(start.boxes().isEmpty())continue;
+                    if(start.outpostEnvelope()==null)return new OutpostEnvelopes(Verdict.UNKNOWN,List.of());
+                    boxes.add(start.outpostEnvelope());
+                }
+                return new OutpostEnvelopes(Verdict.CLEAR,boxes);
+            }catch(RuntimeException unavailable){return new OutpostEnvelopes(Verdict.UNKNOWN,List.of());}
         }
         public Verdict checkStock(String id,BoundingBox search,int reach,Function<BoundingBox,Verdict> relation){
             return checkStock(id,search,reach,relation,false);

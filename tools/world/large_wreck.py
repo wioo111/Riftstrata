@@ -289,9 +289,53 @@ def loot(b):
       assert b.blocks.get((x,y-1,z),(('',),None))[0][0] not in ('minecraft:water','minecraft:air','minecraft:bubble_column',''),(x,y,z,'resident footing')
       b.crab(x,y,z)
 
+def captain_camber(b):
+    # The chart room is a watertight existing bell. Leave its entire sealed
+    # roof, cabin, hatch and four ascent/escape columns untouched. Shape the
+    # exterior weather cover into two low fore hoods, open central shaft collar,
+    # and raised stern ridge: a landmark from the real stair/hatch approach.
+    before=dict(b.blocks)
+    excluded={(x,y,z) for x in range(64,80) for y in range(27,34) for z in range(14,19)}
+    def add(x,y,z,kind,**props):
+      p=(x,y,z)
+      assert p not in excluded and p not in b.blocks,(p,b.blocks.get(p))
+      assert b.blocks[x,y-1,z][0][0] in ('minecraft:dark_oak_planks','minecraft:spruce_planks','minecraft:stripped_dark_oak_log'),p
+      b.put(*p,kind,**props)
+    for x in range(64,80):
+      r=width(x)-2
+      # Eaves follow the *actual* stern narrowing. Raised planked camber
+      # carries a lengthwise ridge; outer edge remains a lower water slope.
+      for offset in range(-r+2,r-1):
+        z=Z+offset
+        if (x,27,z) in excluded:continue
+        edge=abs(offset)==r-2
+        if edge:
+          add(x,27,z,'spruce_stairs',facing='south' if offset<0 else 'north',half='bottom',shape='straight',waterlogged='true')
+        else:
+          add(x,27,z,'stripped_dark_oak_log' if x in (64,67,73,79) else D,**({'axis':'z'} if x in (64,67,73,79) else {}))
+      # Fore hood low over the real entry; split around the two-column return
+      # tower without a bridge over its live water. The center roof strip
+      # remains clear to fore and aft, keeping the existing ascent exit
+      # sightline and departure freedom. Stern crown rises only
+      # aft of the tower, so its silhouette distinguishes the captain's end.
+      upper=min(r-3,max(4,(r-2)//2))
+      for offset in range(-upper,upper+1):
+        z=Z+offset
+        if (x,28,z) in excluded:continue
+        edge=abs(offset)==upper
+        if edge:
+          add(x,28,z,'spruce_stairs',facing='south' if offset<0 else 'north',half='bottom',shape='straight',waterlogged='true')
+        else:
+          add(x,28,z,'stripped_dark_oak_log' if abs(offset)==3 else D,**({'axis':'x'} if abs(offset)==3 else {}))
+      if 74<=x<=77 and upper>=4:
+        for z in (13,19):
+          add(x,29,z,'stripped_dark_oak_log',axis='x')
+    assert all(b.blocks[p]==v for p,v in before.items())
+    assert not (excluded & (b.blocks.keys()-before.keys()))
+
 def generate():
     abyss.SIZE=SIZE;b=abyss.Build(localized_signs=True)
-    hull(b);hold_and_crew(b);captain(b);masts(b);returns(b);exterior(b);loot(b);structural_ribs(b);return b
+    hull(b);hold_and_crew(b);captain(b);masts(b);returns(b);exterior(b);loot(b);structural_ribs(b);captain_camber(b);return b
 
 def item(name,lo=1,hi=None):
     hi=lo if hi is None else hi

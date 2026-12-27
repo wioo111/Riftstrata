@@ -65,6 +65,10 @@ public final class Wayfinding {
             return new Key(id, origin.getX() >> REGION_SHIFT, origin.getZ() >> REGION_SHIFT);
         }
     }
+    /** Merchant warm work and native survey answers must share the same spatial key. */
+    public static long merchantRegionKey(BlockPos origin) {
+        return ((long)(origin.getX() >> REGION_SHIFT) << 32) ^ ((origin.getZ() >> REGION_SHIFT) & 0xffffffffL);
+    }
     private record Cached(Result result, long until) {}
     private record Anchor(ResourceLocation target, BlockPos position) {}
     private record CrystalObservation(ServerPlayer player, ResourceLocation target, BlockPos at) {}

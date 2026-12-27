@@ -123,7 +123,7 @@ public final class VillageWaypointTrades {
     }
 
     private static long regionOf(BlockPos origin) {
-        return ((long)(origin.getX() >> 8) << 32) ^ ((origin.getZ() >> 8) & 0xffffffffL);
+        return Wayfinding.merchantRegionKey(origin);
     }
 
     private static void noteActiveVisit(ServerLevel level, BlockPos origin, net.minecraft.server.level.ServerPlayer visitor) {

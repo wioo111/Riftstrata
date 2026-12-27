@@ -5,7 +5,7 @@ from pathlib import Path
 import copy,gzip,hashlib,json,struct
 from crafts_stonework_veins import read_nbt,write_nbt,int_value
 BASE=('8bc517c6a1e96555d870ded545f36d286ef41e7c410e68100264648d2910b476','6e6171da2629e7b4067cdb3299cbc66218950bf6ecab091478b97af206819fc6')
-FINAL=('15991072ebf326a5b468163ca87806c115381cf26519e4705236c8133594e738','1cc4e098ee141b5a49633f31d44077c3f4d8ad475698892e48e35cc373655c23')
+FINAL=('15991072ebf326a5b468163ca87806c115381cf26519e4705236c8133594e738','98bdec2ce00c899b4204ed6055a0e206f70eb36d4b343bebc5d9f24bd3ac5972')
 AIR='air';BRICK='deepslate_bricks';POLISHED='polished_deepslate'
 def h(b):return hashlib.sha256(b).hexdigest()
 def state(n,**props):return n,tuple(sorted(props.items()))
@@ -29,7 +29,7 @@ def geometry(arm,c):
  # The old inspection deck at y5 has two real timber load bents over the
  # old bearing slab, leaving lower rail x8 and other entire field routes open.
  for z in (4,18):
-  for x in (10,12):
+  for x in (10,13 if arm==1 and z==4 else 12):
    assert c[x,0,z][0] in (BRICK,POLISHED)
    for y in (1,2,3):add((x,y,z),'stripped_spruce_log','grounded deck upright',axis='y')
   for x in range(9,14):
@@ -91,7 +91,7 @@ def checks(arm,old,new,change,why,doc,bef):
  for x,y,z in (actor,(12,1,8),(3,1,17),(17,1,9),(17,1,11)):
   assert all(old[a,h,b]==new[a,h,b]for a in range(x-1,x+2)for b in range(z-1,z+2)if 0<=a<19 and 0<=b<23 for h in range(y-1,y+3))
  for z in (4,18):
-  for x in (10,12):assert all(new[x,y,z][0]=='stripped_spruce_log' for y in (1,2,3)) and new[x,0,z][0]in(BRICK,POLISHED)
+  for x in (10,13 if arm==1 and z==4 else 12):assert all(new[x,y,z][0]=='stripped_spruce_log' for y in (1,2,3)) and new[x,0,z][0]in(BRICK,POLISHED)
   for x in range(9,14):assert new[x,4,z][0]=='spruce_log' and new[x,5,z]==old[x,5,z]
  for z in (5,11,17):
   assert all(new[x,10,z][0] in('spruce_log','stripped_spruce_log',BRICK)for x in range(19))
@@ -102,8 +102,11 @@ def checks(arm,old,new,change,why,doc,bef):
  assert all(new[x,6,z]==old[x,6,z]and new[x,7,z]==old[x,7,z] for x in (10,11,12)for z in range(5,18))
  low0=graph(old,1,(8 if arm==0 else 12,1));low1=graph(new,1,(8 if arm==0 else 12,1))
  high0=graph(old,6,(10,5));high1=graph(new,6,(10,5))
- assert low0-low1<={(10,4),(12,4),(10,18),(12,18)} and not low1-low0
+ assert low0-low1<={(10,4),(13 if arm==1 else 12,4),(10,18),(12,18)} and not low1-low0
  assert high0-high1<={(9,z)for z in range(6,17)} and not high1-high0
+ if arm==1:
+  assert all(new[12,y,z][0]==AIR for z in (1,2,3,4,5)for y in (1,2,3))
+  assert all((12,z) in low1 for z in (1,2,3,4,5))
  assert {(8,21),(13,5),(13,17),(16,8),(16,12),actor[::2],(2,17),(3,16),(4,17),(3,18)} <= low1
  assert {(x,z)for x in (10,11,12)for z in range(5,18)}|{(13,5),(13,17)}<=high1
  return dict(arm=arm,positions=len(old),changed=len(change),reasonCounts=dict(Counter(why.values())),lowerBefore=len(low0),lowerAfter=len(low1),lowerDeliberateLost=sorted(low0-low1),upperBefore=len(high0),upperAfter=len(high1),upperDeliberateLost=sorted(high0-high1),exactNativeMechanisms=True,exactRoofAndOuterPorts=True,exactActorAndLootAndArchaeologyRadius=True,allRemainingOldStandsReachable=True)

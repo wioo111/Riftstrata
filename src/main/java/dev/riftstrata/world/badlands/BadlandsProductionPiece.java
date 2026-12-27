@@ -198,6 +198,60 @@ public final class BadlandsProductionPiece extends StructurePiece {
         return BadlandsProductionSource.metadata().palette[tile.state(x,y,z)].equals("stone")
             &&scenicNativeStone(i,local,actual,Blocks.STONE.defaultBlockState());
     }
+    static final int MAX_NATIVE_SCENERY_COLUMNS=64;
+    static final BlockState SOURCE_WATER=Blocks.WATER.defaultBlockState();
+    record NativeSceneryColumn(BlockPos water,BlockPos shell,BlockState shellState){}
+    static long nativeSceneryKey(BlockPos pos){return BlockPos.asLong(pos.getX(),0,pos.getZ());}
+    static boolean geodeShell(BlockState s,BlockPos p){
+        return (s.equals(Blocks.SMOOTH_BASALT.defaultBlockState())||s.equals(Blocks.CALCITE.defaultBlockState()))&&nativeBearing(s,p);
+    }
+    static boolean canonicalNativeSceneryColumn(BadlandsProductionTown.Instance i,NativeSceneryColumn row,
+            BadlandsProductionSource.Tile tile,int lx,int lz){
+        var p=row.water();var q=row.shell();var local=i.local(p);int x=local.getX(),y=local.getY(),z=local.getZ();
+        if(i.version()!=4||x<0||x>=224||z<0||z>=224||y<0||y>=112||(x&~15)!=lx||(z&~15)!=lz
+                ||i.reserved(x,z)||!BadlandsProductionSource.metadata().sceneryAllowed(x,z)
+                ||y>=BadlandsProductionSource.metadata().lower(x,z)||BadlandsProductionSource.metadata().upper(x,z)==255
+                ||p.getY()!=q.getY()||Math.abs((long)p.getX()-q.getX())+Math.abs((long)p.getZ()-q.getZ())!=1
+                ||!geodeShell(row.shellState(),q))return false;
+        return BadlandsProductionSource.metadata().palette[tile.state(x,y,z)].equals("stone");
+    }
+    // Read only the current WorldGenRegion's already supplied CARVERS chunks.
+    // A missing horizontal neighbour cannot silently authorize a water fill.
+    private NativeSceneryColumn nativeSceneryColumn(WorldGenRegion region,ChunkAccess supplied,BlockPos water,
+            List<BoundingBox> foreign,BadlandsProductionSource.Tile tile,int lx,int lz){
+        var local=instance.local(water);int x=local.getX(),y=local.getY(),z=local.getZ();
+        if(instance.version()!=4||y<0||y>=BadlandsProductionSource.metadata().lower(x,z)
+                ||!BadlandsProductionSource.metadata().sceneryAllowed(x,z)
+                ||!supplied.getBlockState(water).equals(SOURCE_WATER)
+                ||!BadlandsProductionSource.metadata().palette[tile.state(x,y,z)].equals("stone"))return null;
+        boolean unknown=false;
+        for(var direction:net.minecraft.core.Direction.Plane.HORIZONTAL){
+            var q=water.relative(direction);var c=new ChunkPos(q);ChunkAccess adjacent=supplied;
+            if(!c.equals(supplied.getPos())){
+                if(!region.hasChunk(c.x,c.z)){unknown=true;continue;}
+                adjacent=region.getChunk(c.x,c.z,ChunkStatus.CARVERS,false);
+                if(adjacent==null){unknown=true;continue;}
+            }
+            var state=adjacent.getBlockState(q);
+            if(!geodeShell(state,q))continue;
+            if(protectedCell(adjacent,q,foreign))throw new IllegalStateException("protected scenic geode neighbour "+q);
+            var row=new NativeSceneryColumn(water,q,state);
+            if(!canonicalNativeSceneryColumn(instance,row,tile,lx,lz))throw new IllegalStateException("noncanonical scenic native column "+water);
+            return row;
+        }
+        if(unknown)throw new IllegalStateException("unavailable supplied scenic water neighbour "+water);
+        return null;
+    }
+    private static boolean unchangedNativeScenery(WorldGenRegion region,ChunkAccess supplied,NativeSceneryColumn row,List<BoundingBox> foreign){
+        if(!supplied.getBlockState(row.water()).equals(SOURCE_WATER)||protectedCell(supplied,row.water(),foreign))return false;
+        var c=new ChunkPos(row.shell());ChunkAccess adjacent=supplied;
+        if(!c.equals(supplied.getPos())){
+            if(!region.hasChunk(c.x,c.z))return false;
+            adjacent=region.getChunk(c.x,c.z,ChunkStatus.CARVERS,false);
+            if(adjacent==null)return false;
+        }
+        return adjacent.getBlockState(row.shell()).equals(row.shellState())&&!protectedCell(adjacent,row.shell(),foreign);
+    }
     private static void hold(ChunkPos chunk,BadlandsProductionTown.Instance i,String reason){
         com.mojang.logging.LogUtils.getLogger().warn("RIFTSTRATA_BADLANDS_PRODUCTION_HOLD root={} chunk={} reason={}",i.root(),chunk,reason);
     }
@@ -260,20 +314,24 @@ public final class BadlandsProductionPiece extends StructurePiece {
         try{
             var footings=new HashMap<BlockPos,Integer>();
             var nativeContacts=new HashMap<BlockPos,BlockState>();
-            boolean success=order<127?source(region,supplied,writable,foreign,footings,nativeContacts):approach(region,supplied,writable,foreign,footings);
+            var nativeScenery=new HashMap<Long,NativeSceneryColumn>();
+            boolean success=order<127?source(region,supplied,writable,foreign,footings,nativeContacts,nativeScenery):approach(region,supplied,writable,foreign,footings);
             if(success){
-                BadlandsProductionWitness.note(region.getLevel(),supplied,instance,footings,nativeContacts);
+                BadlandsProductionWitness.note(region.getLevel(),supplied,instance,footings,nativeContacts,nativeScenery);
+                nativeScenery.entrySet().stream().sorted(Map.Entry.comparingByKey()).forEach(e->{var row=e.getValue();
+                    com.mojang.logging.LogUtils.getLogger().info("RIFTSTRATA_BADLANDS_NATIVE_SCENERY_COLUMN root={} chunk={} water={} shell={} shellState={} waterState=minecraft:water[level=0]",instance.root(),chunk,row.water(),row.shell(),row.shellState());});
                 if(!nativeContacts.isEmpty())nativeContacts.entrySet().stream().sorted(Map.Entry.comparingByKey()).forEach(e->
                     com.mojang.logging.LogUtils.getLogger().info("RIFTSTRATA_BADLANDS_SCENIC_NATIVE_CONTACT root={} chunk={} pos={} state={} expected=minecraft:stone",instance.root(),chunk,e.getKey(),e.getValue()));
                 com.mojang.logging.LogUtils.getLogger().info("RIFTSTRATA_BADLANDS_PRODUCTION_WRITE root={} chunk={} order={}",instance.root(),chunk,order);
             }
         }catch(Exception e){hold(chunk,instance,e.toString());}
     }
-    private boolean source(WorldGenRegion region,ChunkAccess supplied,BoundingBox writable,List<BoundingBox> foreign,Map<BlockPos,Integer> footings,Map<BlockPos,BlockState> nativeContacts)throws Exception{
+    private boolean source(WorldGenRegion region,ChunkAccess supplied,BoundingBox writable,List<BoundingBox> foreign,Map<BlockPos,Integer> footings,Map<BlockPos,BlockState> nativeContacts,Map<Long,NativeSceneryColumn> nativeScenery)throws Exception{
         var c=supplied.getPos();BlockPos a=instance.local(new BlockPos(c.getMinBlockX(),instance.origin().getY(),c.getMinBlockZ()));
         int lx=a.getX()&~15,lz=a.getZ()&~15;
         var tile=BadlandsProductionSource.tile(lx,lz);var states=BadlandsProductionSource.states(instance.rotation());
-        var columns=new ArrayList<Column>(256);int min=region.getMinBuildHeight(),max=region.getMaxBuildHeight();
+        var columns=new ArrayList<Column>(256);var nativeSceneryPrewrite=new HashMap<Long,String>();
+        int min=region.getMinBuildHeight(),max=region.getMaxBuildHeight();
         for(int x=lx;x<lx+16;x++)for(int z=lz;z<lz+16;z++){
             if(instance.reserved(x,z))continue;
             int high=BadlandsProductionSource.metadata().upper(x,z),lower=BadlandsProductionSource.metadata().lower(x,z);
@@ -286,14 +344,38 @@ public final class BadlandsProductionPiece extends StructurePiece {
             int naturalTop=region.getHeight(Heightmap.Types.WORLD_SURFACE_WG,bottom.getX(),bottom.getZ())-instance.origin().getY();
             int upper=Math.min(max-1-instance.origin().getY(),Math.max(high+3,naturalTop));
             int footing=bottom.getY()-1;
+            NativeSceneryColumn preserved=null;
             while(footing>=min){
                 var q=bottom.atY(footing);var old=supplied.getBlockState(q);
                 if(protectedCell(supplied,q,foreign)){hold(c,instance,"protected footing "+q);return false;}
                 if(nativeBearing(old,q))break;
+                if(preserved==null&&instance.version()==4&&old.equals(SOURCE_WATER))
+                    preserved=nativeSceneryColumn(region,supplied,q,foreign,tile,lx,lz);
                 if(!nativeTerrainReplaceable(old)){hold(c,instance,"protected natural support "+q+" "+old);return false;}
                 footing--;
             }
             if(footing<min){hold(c,instance,"no actual rooted contact "+bottom);return false;}
+            if(preserved!=null){
+                // Relinquish this whole decorative column, never create a floating
+                // partial footing above a native water buffer. Keep preflight guards.
+                if(nativeScenery.size()>=MAX_NATIVE_SCENERY_COLUMNS){hold(c,instance,"native scenery column capacity");return false;}
+                for(int wy=footing+1;wy<=instance.origin().getY()+upper;wy++){
+                    var q=bottom.atY(wy);
+                    if(!writable.isInside(q)||protectedCell(supplied,q,foreign)){hold(c,instance,"protected native scenery column "+q);return false;}
+                }
+                long key=nativeSceneryKey(preserved.water());
+                if(nativeScenery.putIfAbsent(key,preserved)!=null){hold(c,instance,"duplicate native scenery column");return false;}
+                // Bounded exact original source contract rows; no later feature
+                // state is silently treated as the pre-write native terrain.
+                var before=new StringBuilder();
+                for(int y=lower;y<=Math.min(upper,high+3);y++){
+                    var p0=instance.world(new BlockPos(x,y,z));
+                    if(before.length()>0)before.append('|');
+                    before.append(p0.getY()).append(':').append(supplied.getBlockState(p0));
+                }
+                nativeSceneryPrewrite.put(key,before.toString());
+                continue;
+            }
             for(int wy=footing+1;wy<bottom.getY();wy++)if(!writable.isInside(bottom.atY(wy))||!preflight(supplied,bottom.atY(wy),STRATUM,foreign)){hold(c,instance,"foundation conflict "+bottom.atY(wy));return false;}
             boolean keptNative=false;
             boolean scenic=instance.version()==4&&BadlandsProductionSource.metadata().sceneryAllowed(x,z);
@@ -312,8 +394,13 @@ public final class BadlandsProductionPiece extends StructurePiece {
             }
             columns.add(new Column(x,z,lower,upper,footing,keptNative));footings.put(bottom,footing);
         }
+        for(var row:nativeScenery.values())if(!unchangedNativeScenery(region,supplied,row,foreign)){
+            hold(c,instance,"changed native scenery water/shell "+row.water());return false;
+        }
         for(var e:nativeContacts.entrySet())if(!supplied.getBlockState(e.getKey()).equals(e.getValue())
                 ||protectedCell(supplied,e.getKey(),foreign)){hold(c,instance,"changed scenic native contact "+e.getKey());return false;}
+        nativeScenery.entrySet().stream().sorted(Map.Entry.comparingByKey()).forEach(e->{var row=e.getValue();
+            com.mojang.logging.LogUtils.getLogger().info("RIFTSTRATA_BADLANDS_NATIVE_SCENERY_PREWRITE root={} chunk={} water={} shell={} rows={}",instance.root(),c,row.water(),row.shell(),nativeSceneryPrewrite.get(e.getKey()));});
         // All actual local operations were preflighted before mutation. First foundation/full solid and clear air,
         // then supported attachments, then containers (native postprocess handles neighbor shape connections).
         for(var col:columns){

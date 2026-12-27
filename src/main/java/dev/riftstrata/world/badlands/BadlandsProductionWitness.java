@@ -25,18 +25,19 @@ import net.minecraftforge.fml.common.Mod;
 public final class BadlandsProductionWitness {
     private static final String KEY="RiftstrataBadlandsProduction";
     private static final String NATIVE_CONTACTS="TownNativeScenicContacts";
+    private static final String NATIVE_SCENERY="TownNativeSceneryColumns";
     private static final ResourceLocation STRUCTURE=new ResourceLocation("riftstrata","wild_badlands_settlement");
-    record Witness(BadlandsProductionTown.Instance instance,ChunkPos chunk,String dimension,Map<BlockPos,Integer> footings,Map<BlockPos,BlockState> nativeContacts,boolean fresh,boolean lateVerified){
-        Witness {footings=Map.copyOf(footings);nativeContacts=Map.copyOf(nativeContacts);}
+    record Witness(BadlandsProductionTown.Instance instance,ChunkPos chunk,String dimension,Map<BlockPos,Integer> footings,Map<BlockPos,BlockState> nativeContacts,Map<Long,BadlandsProductionPiece.NativeSceneryColumn> nativeScenery,boolean fresh,boolean lateVerified){
+        Witness {footings=Map.copyOf(footings);nativeContacts=Map.copyOf(nativeContacts);nativeScenery=Map.copyOf(nativeScenery);}
     }
     private static final Map<LevelChunkSection,Witness> local=Collections.synchronizedMap(new WeakHashMap<>());
     static LevelChunkSection key(ChunkAccess c){var s=c.getSections();return s.length==0?null:s[0];}
     private static boolean inFootprint(BadlandsProductionTown.Instance i,ChunkPos q){
         return BadlandsProductionPiece.ownsChunk(i,q);
     }
-    static void note(ServerLevel level,ChunkAccess supplied,BadlandsProductionTown.Instance i,Map<BlockPos,Integer> footings,Map<BlockPos,BlockState> nativeContacts){
+    static void note(ServerLevel level,ChunkAccess supplied,BadlandsProductionTown.Instance i,Map<BlockPos,Integer> footings,Map<BlockPos,BlockState> nativeContacts,Map<Long,BadlandsProductionPiece.NativeSceneryColumn> nativeScenery){
         var key=key(supplied);if(key!=null&&inFootprint(i,supplied.getPos()))
-            local.put(key,new Witness(i,supplied.getPos(),level.dimension().location().toString(),footings,nativeContacts,true,false));
+            local.put(key,new Witness(i,supplied.getPos(),level.dimension().location().toString(),footings,nativeContacts,nativeScenery,true,false));
     }
     @SubscribeEvent public static void save(ChunkDataEvent.Save e){
         var c=e.getChunk();var k=key(c);var row=k==null?null:local.get(k);
@@ -50,6 +51,15 @@ public final class BadlandsProductionWitness {
                 entry.putByte("State",(byte)(e0.getValue().is(Blocks.SMOOTH_BASALT)?1:2));list.add(entry);
             });
             tag.put(NATIVE_CONTACTS,list);
+        }
+        if(!row.nativeScenery().isEmpty()){
+            var list=new ListTag();
+            row.nativeScenery().entrySet().stream().sorted(Map.Entry.comparingByKey()).forEach(e0->{
+                var value=e0.getValue();var entry=new CompoundTag();
+                entry.putLong("Water",value.water().asLong());entry.putLong("Shell",value.shell().asLong());
+                entry.putByte("ShellState",(byte)(value.shellState().is(Blocks.SMOOTH_BASALT)?1:2));list.add(entry);
+            });
+            tag.put(NATIVE_SCENERY,list);
         }
         e.getData().put(KEY,tag);
     }
@@ -81,7 +91,31 @@ public final class BadlandsProductionWitness {
                 }
             }catch(java.io.IOException invalid){return;}
         }
-        local.put(k,new Witness(i.get(),q,tag.getString("Dimension"),Map.of(),contacts,false,tag.getBoolean("LateVerified")));
+        var nativeScenery=new HashMap<Long,BadlandsProductionPiece.NativeSceneryColumn>();
+        if(tag.contains(NATIVE_SCENERY)){
+            if(i.get().version()!=4||!tag.contains(NATIVE_SCENERY,Tag.TAG_LIST))return;
+            var list=tag.getList(NATIVE_SCENERY,Tag.TAG_COMPOUND);
+            if(list.isEmpty()||list.size()>BadlandsProductionPiece.MAX_NATIVE_SCENERY_COLUMNS)return;
+            try{
+                var localCenter=i.get().local(new BlockPos(q.getMiddleBlockX(),i.get().origin().getY(),q.getMiddleBlockZ()));
+                int lx=localCenter.getX()&~15,lz=localCenter.getZ()&~15;
+                if(lx<0||lx>=224||lz<0||lz>=224)return;
+                var tile=BadlandsProductionSource.tile(lx,lz);
+                for(int n=0;n<list.size();n++){
+                    var entry=list.getCompound(n);
+                    if(entry.size()!=3||!entry.contains("Water",Tag.TAG_LONG)||!entry.contains("Shell",Tag.TAG_LONG)||!entry.contains("ShellState",Tag.TAG_BYTE))return;
+                    var p=BlockPos.of(entry.getLong("Water"));var shell=BlockPos.of(entry.getLong("Shell"));int id=entry.getByte("ShellState");
+                    var state=id==1?Blocks.SMOOTH_BASALT.defaultBlockState():id==2?Blocks.CALCITE.defaultBlockState():null;
+                    if(state==null||!new ChunkPos(p).equals(q))return;
+                    var row=new BadlandsProductionPiece.NativeSceneryColumn(p,shell,state);
+                    if(!BadlandsProductionPiece.canonicalNativeSceneryColumn(i.get(),row,tile,lx,lz)
+                            ||nativeScenery.putIfAbsent(BadlandsProductionPiece.nativeSceneryKey(p),row)!=null)return;
+                }
+                // Same source column cannot be both native no-write and authored contact.
+                for(var p:contacts.keySet())if(nativeScenery.containsKey(BadlandsProductionPiece.nativeSceneryKey(p)))return;
+            }catch(java.io.IOException invalid){return;}
+        }
+        local.put(k,new Witness(i.get(),q,tag.getString("Dimension"),Map.of(),contacts,nativeScenery,false,tag.getBoolean("LateVerified")));
     }
     static Optional<Witness> localWitness(ServerLevel level,ChunkAccess chunk){
         var k=key(chunk);var row=k==null?null:local.get(k);
@@ -93,7 +127,7 @@ public final class BadlandsProductionWitness {
     }
     static void noteLate(ChunkAccess chunk,Witness before){
         var k=key(chunk);if(k!=null)local.computeIfPresent(k,(ignored,current)->current.equals(before)?
-            new Witness(current.instance(),current.chunk(),current.dimension(),Map.of(),current.nativeContacts(),current.fresh(),true):current);
+            new Witness(current.instance(),current.chunk(),current.dimension(),Map.of(),current.nativeContacts(),current.nativeScenery(),current.fresh(),true):current);
     }
     /** Read-only actual retained native scenic state. No generation, acquisition
      * or authority to reconstruct missing state; player changes stay untouched. */
@@ -104,6 +138,25 @@ public final class BadlandsProductionWitness {
         var state=row.nativeContacts().get(pos);
         return state!=null&&state.equals(chunk.getBlockState(pos))&&chunk.getBlockEntity(pos)==null
             ?Optional.of(state):Optional.empty();
+    }
+    /** A whole native scenery column has no authored block contract. Verify the
+     * persisted pre-write reason and actual local source water without loading
+     * the neighbouring chunk; offline proof checks the full native shell too. */
+    public static boolean retainedNativeSceneryColumn(ServerLevel level,LevelChunk chunk,BlockPos pos){
+        if(!chunk.getPos().equals(new ChunkPos(pos)))return false;
+        var row=localWitness(level,chunk).filter(Witness::lateVerified).orElse(null);
+        if(row==null||loadedInstance(level,chunk).filter(row.instance()::equals).isEmpty())return false;
+        var kept=row.nativeScenery().get(BadlandsProductionPiece.nativeSceneryKey(pos));
+        if(kept==null)return false;
+        var local=row.instance().local(pos);int x=local.getX(),y=local.getY(),z=local.getZ();
+        // The public evidence API is restricted to original authored scenic
+        // source bounds; it grants no arbitrary functional or AIR witness waiver.
+        if(y<BadlandsProductionSource.metadata().lower(x,z)||y>BadlandsProductionSource.metadata().upper(x,z)
+                ||chunk.getBlockEntity(pos)!=null)return false;
+        if(!chunk.getBlockState(kept.water()).equals(BadlandsProductionPiece.SOURCE_WATER)
+                ||chunk.getBlockEntity(kept.water())!=null)return false;
+        return !chunk.getPos().equals(new ChunkPos(kept.shell()))||chunk.getBlockState(kept.shell()).equals(kept.shellState())
+                &&chunk.getBlockEntity(kept.shell())==null;
     }
     public static Optional<BadlandsProductionTown.Instance> loadedInstance(ServerLevel level,LevelChunk chunk){
         var w=localWitness(level,chunk);if(w.isEmpty())return Optional.empty();var row=w.get();

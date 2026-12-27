@@ -163,6 +163,8 @@ public final class BadlandsProductionLateFeature extends Feature<NoneFeatureConf
             int lx=local.getX()&~15,lz=local.getZ()&~15;tile=BadlandsProductionSource.tile(lx,lz);
             for(int x=lx;x<lx+16;x++)for(int z=lz;z<lz+16;z++){
                 if(i.reserved(x,z))continue;
+                var nativeColumn=i.world(new BlockPos(x,0,z));
+                if(receipt.initial().nativeScenery().containsKey(BadlandsProductionPiece.nativeSceneryKey(nativeColumn)))continue;
                 int lo=BadlandsProductionSource.metadata().lower(x,z),hi=BadlandsProductionSource.metadata().upper(x,z);
                 if(hi==255)continue;
                 for(int y=lo;y<=hi+3;y++){
@@ -176,6 +178,7 @@ public final class BadlandsProductionLateFeature extends Feature<NoneFeatureConf
         for(var e:receipt.initial().footings().entrySet()){
             var localFoot=i.local(e.getKey());
             need(!i.reserved(localFoot.getX(),localFoot.getZ()),"reserved scenic footing "+e.getKey());
+            need(!receipt.initial().nativeScenery().containsKey(BadlandsProductionPiece.nativeSceneryKey(e.getKey())),"native scenery column footing "+e.getKey());
             var previous=receipt.bearings().get(column(e.getKey()));
             b.footing(e.getKey(),previous==null?e.getValue():Math.min(e.getValue(),previous.low()),tile,palette);
         }
@@ -242,7 +245,7 @@ public final class BadlandsProductionLateFeature extends Feature<NoneFeatureConf
         var i=r.initial().instance();var local=i.local(pos);boolean owned=false;
         // An exempt scenic column remains native terrain, including external
         // vanilla decorators in its protected halo outside the stock piece BB.
-        if(i.reserved(local.getX(),local.getZ()))return false;
+        if(i.reserved(local.getX(),local.getZ())||r.initial().nativeScenery().containsKey(BadlandsProductionPiece.nativeSceneryKey(pos)))return false;
         if(local.getX()>=0&&local.getX()<224&&local.getZ()>=0&&local.getZ()<224){
             int low=BadlandsProductionSource.metadata().lower(local.getX(),local.getZ());
             int high=BadlandsProductionSource.metadata().upper(local.getX(),local.getZ());

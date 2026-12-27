@@ -1,5 +1,6 @@
 package dev.riftstrata.world.wayfinding;
 
+import dev.riftstrata.world.longnight.VillageWaypointTrades;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerLevel;
@@ -36,15 +37,21 @@ public final class WayfindingMerchantCheckout {
                 var target=VillageWayfinding.mapTarget(out);
                 var route=VillageWayfinding.routeFor(target);
                 if(route!=null){
-                    var origin=buyer.blockPosition();
-                    var search=Wayfinding.requestMerchant(level,origin,target);
-                    // Shared rows are only repaired with empty payment slots. Explain that concrete next action
-                    // only when the same service genuinely has a current destination; otherwise offer the local trail.
-                    var available=VillageWayfinding.merchantChart(level,origin,target);
-                    var message=available.isPresent()?net.minecraft.network.chat.Component.translatable("riftstrata.wayfinding.field.trade_refresh"):
-                            net.minecraft.network.chat.Component.translatable("riftstrata.wayfinding.field.no_charge",
-                                VillageWayfinding.fieldStatus(route,search,net.minecraft.network.chat.Component.translatable("riftstrata.wayfinding.sign."+route.clue())));
-                    buyer.displayClientMessage(message,true);
+                    var origin=sameOffer(out,buyer)?VillageWaypointTrades.currentCheckoutOrigin(level,buyer,menu):null;
+                    var clue=net.minecraft.network.chat.Component.translatable("riftstrata.wayfinding.sign."+route.clue());
+                    // A missing/stale watch or mismatched native row permits no survey or reopen claim.
+                    if(origin==null){
+                        buyer.displayClientMessage(net.minecraft.network.chat.Component.translatable("riftstrata.wayfinding.field.no_charge",
+                                net.minecraft.network.chat.Component.translatable(route.shortKey()).append(" · ").append(clue)),true);
+                    }else{
+                        var search=Wayfinding.requestMerchant(level,origin,target);
+                        // Shared rows are repaired only in a new native menu. Both reads use the same watched origin.
+                        var available=VillageWayfinding.merchantChart(level,origin,target);
+                        var message=available.isPresent()?net.minecraft.network.chat.Component.translatable("riftstrata.wayfinding.field.trade_refresh"):
+                                net.minecraft.network.chat.Component.translatable("riftstrata.wayfinding.field.no_charge",
+                                    VillageWayfinding.fieldStatus(route,search,clue));
+                        buyer.displayClientMessage(message,true);
+                    }
                 }
             }
         }

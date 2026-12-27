@@ -467,6 +467,24 @@ public final class VillageWaypointTrades {
         }
     }
 
+    /** Read-only exact live session origin for an explicitly denied native checkout.
+     * Never create a watch or substitute a buyer position for the watched merchant. */
+    public static @javax.annotation.Nullable BlockPos currentCheckoutOrigin(ServerLevel level,ServerPlayer player,MerchantMenu menu){
+        if(player.serverLevel()!=level||player.containerMenu!=menu||!player.isAlive()||player.isSpectator()
+                ||player instanceof net.minecraftforge.common.util.FakePlayer
+                ||player.connection==null||!player.connection.isAcceptingMessages())return null;
+        var queue=WARM.get(level);if(queue==null)return null;
+        var watch=queue.openOffers.get(player.getUUID());
+        if(watch==null||watch.menuId<0||menu.containerId!=watch.menuId||level.getGameTime()>=watch.expires
+                ||!(level.getEntity(watch.merchant) instanceof AbstractVillager merchant)||!merchant.isAlive()||merchant.isBaby()
+                ||merchant.getTradingPlayer()!=player||!menu.stillValid(player)||merchantTier(merchant)!=watch.tier
+                ||!merchant.blockPosition().equals(watch.origin)||!level.hasChunkAt(watch.origin)
+                ||player.distanceToSqr(merchant)>64||menu.getOffers()!=merchant.getOffers())return null;
+        var offers=merchant.getOffers();
+        if(!plainRows(offers)||!unchangedPrefix(offers,watch.prefix))return null;
+        return watch.origin;
+    }
+
     private static boolean idlePayments(MerchantMenu menu){
         return menu.getCarried().isEmpty() && menu.getFutureTraderXp()==0
             &&menu.getSlot(0).getItem().isEmpty()&&menu.getSlot(1).getItem().isEmpty()&&menu.getSlot(2).getItem().isEmpty();

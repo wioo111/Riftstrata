@@ -46,8 +46,11 @@ final class FieldRouteReading {
     static boolean readMarked(ServerPlayer player,ItemStack held,ResourceLocation route){
         if(!held.is(Items.FILLED_MAP)||!route.equals(target(held)))return false;
         var tag=held.getTagElement(VillageWayfinding.MAP_TAG);
-        if(VillageWayfinding.isSurvey(held)&&tag.getBoolean("sourceAnchor")&&tag.contains("root",Tag.TAG_LONG)
-                &&Wayfinding.readSurveyDoor(player,route,BlockPos.of(tag.getLong("anchor")),tag.getLong("root")))return true;
+        boolean survey=VillageWayfinding.isSurvey(held)&&tag.getBoolean("sourceAnchor")&&tag.contains("root",Tag.TAG_LONG);
+        var anchor=BlockPos.of(tag.getLong("anchor"));
+        if("wild_badlands_settlement".equals(route.getPath())&&(survey||!tag.contains("kind"))
+                &&Wayfinding.readTownGate(player,route,anchor,survey?tag.getLong("root"):null))return true;
+        if(survey&&Wayfinding.readSurveyDoor(player,route,anchor,tag.getLong("root")))return true;
         var mark=marked(player.serverLevel(),held,route);
         if(mark==null)return false;
         feedback(player,held,route,mark,true);

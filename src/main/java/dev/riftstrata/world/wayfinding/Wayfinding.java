@@ -577,6 +577,31 @@ public final class Wayfinding {
         state.following.put(player.getUUID(), new Follow(target, l.getGameTime() + FOLLOW_TICKS,null,null,door==null?null:door.immutable(),Long.MIN_VALUE,root));
     }
 
+    /** The extended exterior gate can be beyond the ordinary 48-block threshold sample.
+     * A fresh in-air reading checks only the exact chart, player footing and actual same-root route. */
+    static boolean readTownGate(ServerPlayer player,ResourceLocation target,BlockPos at,@Nullable Long root){
+        var level=player.serverLevel();
+        if(player.isCreative()||!Level.OVERWORLD.equals(level.dimension())||!level.getServer().isSameThread())return false;
+        var crossing=BadlandsMapRoute.nearbyCrossing(level,at,root,player.blockPosition());
+        if(crossing==null)return false;
+        boolean trusted=player.onGround()&&crossing.standing()&&(root==null
+                ?saleEntrance(level,target,at):knownSurvey(level,target,root));
+        var seen=trusted?observedOverworldSite(level,target,at,crossing.root()):null;
+        if(seen==null||seen.status()!=Status.ENTRANCE){
+            player.displayClientMessage(net.minecraft.network.chat.Component.translatableWithFallback(
+                    "riftstrata.wayfinding.field.gate_uncertain","Crossing unverified. Stay on dry ground and recheck."),true);
+            return true;
+        }
+        LEVELS.get(level).directory.note(target,at,seen.evidence(),false);
+        followSite(player,target,at,crossing.root());
+        var action=crossing.open()?net.minecraft.network.chat.Component.translatableWithFallback(
+                "riftstrata.wayfinding.field.gate_open","Pass the open gate. Follow the red sandstone.")
+                :net.minecraft.network.chat.Component.translatableWithFallback(
+                "riftstrata.wayfinding.field.gate_closed","Open the gate by hand. Follow the red sandstone.");
+        DirectionCue.visibleTrace(player,crossing.gate(),action,net.minecraft.core.particles.ParticleTypes.END_ROD);
+        return true;
+    }
+
     /** A paid survey may meet its actual gate before the next 40-tick sample, or after a restart.
      * Recheck that exact resident anchor AND its original root. Never promote a chart or a nearby twin. */
     static boolean readSurveyDoor(ServerPlayer player,ResourceLocation target,BlockPos at,long root){

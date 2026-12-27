@@ -1499,6 +1499,18 @@
     "循木阶上车，打开箱子。",
     "Climb the cart steps and open the chest."
   ],
+  "riftstrata.wayfinding.field.gate_closed": [
+    "空手打开栅栏门，沿红砂岩路进镇。",
+    "Open the gate by hand. Follow the red sandstone."
+  ],
+  "riftstrata.wayfinding.field.gate_open": [
+    "穿过敞开的栅栏门，沿红砂岩路进镇。",
+    "Pass the open gate. Follow the red sandstone."
+  ],
+  "riftstrata.wayfinding.field.gate_uncertain": [
+    "通路未核实。留在干地，稍后再查。",
+    "Crossing unverified. Stay on dry ground and recheck."
+  ],
   "riftstrata.wayfinding.field.at_water_threshold": [
     "已到%s的浮标。走静水道下潜，从钟底入内换气。",
     "You’ve reached the buoy above %s. Dive in the still lane and enter the air bell from below."

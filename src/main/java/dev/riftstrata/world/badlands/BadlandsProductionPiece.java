@@ -164,6 +164,19 @@ public final class BadlandsProductionPiece extends StructurePiece {
             ||s.is(Blocks.BIG_DRIPLEAF)||s.is(Blocks.BIG_DRIPLEAF_STEM)||s.is(Blocks.POWDER_SNOW)||s.is(Blocks.BLUE_ICE)
             ||s.is(Blocks.INFESTED_STONE)||s.is(Blocks.INFESTED_DEEPSLATE);
     }
+    // Local fresh Badlands foundation contact only. Vanilla amethyst_geode
+    // outer shell is full dry smooth basalt; keep it as the existing contact.
+    // Never grant authority to replace that shell or inner crystal blocks.
+    static boolean nativeBearing(BlockState s,BlockPos pos){
+        return stable(s,pos)||s.is(Blocks.SMOOTH_BASALT)&&s.getFluidState().isEmpty()
+            &&!s.hasBlockEntity()&&!(s.getBlock() instanceof FallingBlock)
+            &&s.isCollisionShapeFullBlock(EmptyBlockGetter.INSTANCE,pos);
+    }
+    // Exact vanilla random-patch plants. Caller still requires fresh owned
+    // ProtoChunk, exact authored target and prior foreign/BE veto.
+    static boolean nativeTerrainReplaceable(BlockState s){
+        return adaptiveReplaceable(s)||s.is(Blocks.MELON)||s.is(Blocks.PUMPKIN);
+    }
     private static void hold(ChunkPos chunk,BadlandsProductionTown.Instance i,String reason){
         com.mojang.logging.LogUtils.getLogger().warn("RIFTSTRATA_BADLANDS_PRODUCTION_HOLD root={} chunk={} reason={}",i.root(),chunk,reason);
     }
@@ -203,7 +216,7 @@ public final class BadlandsProductionPiece extends StructurePiece {
     }
     private static boolean preflight(ChunkAccess supplied,BlockPos w,BlockState target,List<BoundingBox> foreign){
         var old=supplied.getBlockState(w);
-        return !protectedCell(supplied,w,foreign)&&(old.equals(target)||adaptiveReplaceable(old));
+        return !protectedCell(supplied,w,foreign)&&(old.equals(target)||nativeTerrainReplaceable(old));
     }
     @Override public void postProcess(WorldGenLevel level,StructureManager structures,ChunkGenerator generator,RandomSource random,BoundingBox writable,ChunkPos chunk,BlockPos start){
         if(!(level instanceof WorldGenRegion region)||!canonicalBounds()||!region.getCenter().equals(chunk))return;
@@ -252,8 +265,8 @@ public final class BadlandsProductionPiece extends StructurePiece {
             while(footing>=min){
                 var q=bottom.atY(footing);var old=supplied.getBlockState(q);
                 if(protectedCell(supplied,q,foreign)){hold(c,instance,"protected footing "+q);return false;}
-                if(stable(old,q))break;
-                if(!adaptiveReplaceable(old)){hold(c,instance,"protected natural support "+q+" "+old);return false;}
+                if(nativeBearing(old,q))break;
+                if(!nativeTerrainReplaceable(old)){hold(c,instance,"protected natural support "+q+" "+old);return false;}
                 footing--;
             }
             if(footing<min){hold(c,instance,"no actual rooted contact "+bottom);return false;}
@@ -303,8 +316,8 @@ public final class BadlandsProductionPiece extends StructurePiece {
             while(y>=region.getMinBuildHeight()){
                 var p=bottom.atY(y);var before=supplied.getBlockState(p);
                 if(protectedCell(supplied,p,foreign)){hold(supplied.getPos(),instance,"approach protected bearing "+p);return false;}
-                if(stable(before,p))break;
-                if(changes.containsKey(p)||!adaptiveReplaceable(before)){hold(supplied.getPos(),instance,"approach unsupported "+p);return false;}
+                if(nativeBearing(before,p))break;
+                if(changes.containsKey(p)||!nativeTerrainReplaceable(before)){hold(supplied.getPos(),instance,"approach unsupported "+p);return false;}
                 changes.put(p,STRATUM);y--;
             }
             if(y<region.getMinBuildHeight()){hold(supplied.getPos(),instance,"approach no rooted bearing "+bottom);return false;}

@@ -65,7 +65,7 @@ public final class BadlandsProductionLateFeature extends Feature<NoneFeatureConf
     }
     private static boolean boundary(BlockPos p){int x=p.getX()&15,z=p.getZ()&15;return x<2||x>13||z<2||z>13;}
     private static boolean natural(BlockState s){
-        if(!BuiltInRegistries.BLOCK.getKey(s.getBlock()).getNamespace().equals("minecraft")||!BadlandsProductionPiece.adaptiveReplaceable(s))return false;
+        if(!BuiltInRegistries.BLOCK.getKey(s.getBlock()).getNamespace().equals("minecraft")||!BadlandsProductionPiece.nativeTerrainReplaceable(s))return false;
         return !s.is(BlockTags.LEAVES)||!s.hasProperty(BlockStateProperties.PERSISTENT)||!s.getValue(BlockStateProperties.PERSISTENT);
     }
     private static boolean connectedEquivalent(BlockState now,BlockState expected){
@@ -124,7 +124,7 @@ public final class BadlandsProductionLateFeature extends Feature<NoneFeatureConf
                 guards.add(q);
                 // A full authored fill above the pre-write natural contact is
                 // part of the support column, not a new native foundation.
-                if(BadlandsProductionPiece.stable(old,q)){if(stableY<=oldFoot)break;else continue;}
+                if(BadlandsProductionPiece.nativeBearing(old,q)){if(stableY<=oldFoot)break;else continue;}
                 need(natural(old),"non-native footing change "+q+" "+old);
                 chain.add(q);
             }
@@ -246,7 +246,7 @@ public final class BadlandsProductionLateFeature extends Feature<NoneFeatureConf
         }else owned=r.approachCells().contains(pos);
         var bearing=r.bearings().get(column(pos));
         if(!owned&&bearing!=null&&pos.getY()<=bearing.high())
-            owned=pos.getY()>bearing.low()||pos.getY()==bearing.low()&&!BadlandsProductionPiece.stable(proposed,pos);
+            owned=pos.getY()>bearing.low()||pos.getY()==bearing.low()&&!BadlandsProductionPiece.nativeBearing(proposed,pos);
         if(!owned)return false;
         // Same ordinary state is harmless; never allow a repeated block-entity
         // placement to reset an existing source container's NBT.

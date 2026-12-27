@@ -65,8 +65,7 @@ public final class PlayerProgression implements ICapabilitySerializable<Compound
         boolean creative = player.isCreative();
         float available = creative ? 0 : getMana(player);
         if (!creative && available < amount) {
-            int shortage = Mth.ceil(amount - available);
-            player.displayClientMessage(Component.translatable("riftstrata.progression.insufficient", shortage), true);
+            showManaShortage(player, amount, available);
             return false;
         }
         var data = data(player);
@@ -74,6 +73,23 @@ public final class PlayerProgression implements ICapabilitySerializable<Compound
         data.delay = Math.max(data.delay, 40);
         data.sync(player);
         return true;
+    }
+
+    // Projectile creation can synchronously enter Forge events. Check funds and
+    // retain the existing shortage feedback without changing mana, delay or cooldown.
+    static boolean checkCastMana(ServerPlayer player, ItemStack item, int baseCost) {
+        if (player.isSpectator()) return false;
+        if (player.isCreative()) return true;
+        int amount = castCost(item, baseCost);
+        float available = getMana(player);
+        if (available >= amount) return true;
+        showManaShortage(player, amount, available);
+        return false;
+    }
+
+    private static void showManaShortage(ServerPlayer player, int amount, float available) {
+        int shortage = Mth.ceil(amount - available);
+        player.displayClientMessage(Component.translatable("riftstrata.progression.insufficient", shortage), true);
     }
 
     public static void restoreMana(ServerPlayer player, float amount) {

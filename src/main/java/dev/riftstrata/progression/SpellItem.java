@@ -1,6 +1,9 @@
 package dev.riftstrata.progression;
 
 import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BooleanSupplier;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.particles.ParticleTypes;
@@ -35,6 +38,9 @@ final class SpellItem extends Item {
         }
     }
 
+    // Both projectile staffs share the same short-lived per-caster guard. A
+    // synchronous Forge entity/sound callback must not start another bolt cast.
+    private static final Set<UUID> ACTIVE_BOLT_CASTS = ConcurrentHashMap.newKeySet();
     private static final int NIGHT_VISION_TICKS = 1200, NIGHT_VISION_COOLDOWN = 1800;
     private final Spell spell;
 
@@ -63,6 +69,8 @@ final class SpellItem extends Item {
     @Override
     public InteractionResultHolder<ItemStack> use(Level world, Player player, InteractionHand hand) {
         var stack = player.getItemInHand(hand);
+        if (damages() && player instanceof ServerPlayer caster)
+            return useBolt(world, caster, hand, stack);
         if (player.getCooldowns().isOnCooldown(this)) return InteractionResultHolder.fail(stack);
         if (player instanceof ServerPlayer caster) {
             if (spell == Spell.WING) {
@@ -88,17 +96,10 @@ final class SpellItem extends Item {
                 // Both modes lock the same ItemCooldowns entry, including switching copies or hands.
                 caster.getCooldowns().addCooldown(this, NIGHT_VISION_COOLDOWN);
             } else {
-                if (!PlayerProgression.cast(caster, stack, spell.cost, spell.cooldown)) {
-                    if (damages() && !caster.isSpectator() && !caster.getCooldowns().isOnCooldown(this)
-                            && !PlayerProgression.canConsumeMana(caster, PlayerProgression.castCost(stack, spell.cost)))
-                        SpellPresentation.manaDenied(caster);
+                if (!PlayerProgression.cast(caster, stack, spell.cost, spell.cooldown))
                     return InteractionResultHolder.fail(stack);
-                }
                 switch (spell) {
-                    case AMETHYST, STARLIGHT -> {
-                        launch(level, caster, stack);
-                        SpellPresentation.release(level, caster, hand, spell == Spell.STARLIGHT);
-                    }
+                    case AMETHYST, STARLIGHT -> throw new IllegalStateException("Projectile staff bypassed settlement");
                     case WING -> {
                         var look = caster.getLookAngle();
                         var horizontal = new Vec3(look.x, 0, look.z).normalize();
@@ -133,11 +134,78 @@ final class SpellItem extends Item {
         return null;
     }
 
-    private void launch(ServerLevel level, ServerPlayer caster, ItemStack stack) {
+    private InteractionResultHolder<ItemStack> useBolt(Level world, ServerPlayer caster, InteractionHand hand, ItemStack stack) {
+        UUID id = caster.getUUID();
+        if (!ACTIVE_BOLT_CASTS.add(id)) return InteractionResultHolder.fail(caster.getItemInHand(hand));
+        try {
+            boolean accepted = settleBolt(world, caster, hand, stack);
+            // ServerPlayerGameMode may write the returned stack back into the
+            // hand. Preserve any actual replacement made by a Forge callback,
+            // including a replacement made while discarding the failed bolt.
+            ItemStack current = caster.getItemInHand(hand);
+            return accepted ? InteractionResultHolder.sidedSuccess(current, false) : InteractionResultHolder.fail(current);
+        } finally {
+            ACTIVE_BOLT_CASTS.remove(id);
+        }
+    }
+
+    private boolean validBoltContext(Level world, ServerLevel level, ServerPlayer caster, InteractionHand hand,
+                                     ItemStack stack, ItemStack snapshot) {
+        return !stack.isEmpty() && stack.is(this) && ItemStack.matches(stack, snapshot)
+            && world == level && caster.level() == level && caster.isAlive() && !caster.isRemoved() && !caster.isSpectator()
+            && level.getEntity(caster.getUUID()) == caster && caster.getItemInHand(hand) == stack
+            && !caster.getCooldowns().isOnCooldown(this);
+    }
+
+    private static boolean registeredBolt(ServerLevel level, ServerPlayer caster, MagicBolt bolt) {
+        return !bolt.isRemoved() && bolt.level() == level && bolt.getOwner() == caster
+            && level.getEntity(bolt.getUUID()) == bolt;
+    }
+
+    private boolean checkBoltMana(ServerPlayer caster, ItemStack stack) {
+        if (PlayerProgression.checkCastMana(caster, stack, spell.cost)) return true;
+        SpellPresentation.manaDenied(caster);
+        return false;
+    }
+
+    private boolean settleBolt(Level world, ServerPlayer caster, InteractionHand hand, ItemStack stack) {
+        var level = caster.serverLevel();
+        ItemStack snapshot = stack.copy();
+        if (!validBoltContext(world, level, caster, hand, stack, snapshot) || !checkBoltMana(caster, stack))
+            return false;
+
         boolean star = spell == Spell.STARLIGHT;
         var bolt = new MagicBolt(level, caster, star, ProgressionContent.spellDamage(caster, stack, star ? 11 : 6),
             EnchantmentHelper.getItemEnchantmentLevel(ProgressionContent.LEECH.get(), stack));
-        bolt.shootFromRotation(caster, caster.getXRot(), caster.getYRot(), 0, star ? 1.6f : 1.15f, 0);
-        level.addFreshEntity(bolt);
+        boolean settled = false;
+        try {
+            bolt.shootFromRotation(caster, caster.getXRot(), caster.getYRot(), 0, star ? 1.6f : 1.15f, 0);
+            if (!validBoltContext(world, level, caster, hand, stack, snapshot) || !checkBoltMana(caster, stack))
+                return false;
+            if (!level.addFreshEntity(bolt) || !registeredBolt(level, caster, bolt))
+                return false;
+            // EntityJoinLevelEvent and onAddedToWorld are synchronous. Recheck
+            // the actual same hand/caster and funds after they return; never
+            // restore inventory, cooldowns or mana modified by another action.
+            if (!validBoltContext(world, level, caster, hand, stack, snapshot) || !checkBoltMana(caster, stack)
+                    || !registeredBolt(level, caster, bolt))
+                return false;
+            if (!PlayerProgression.cast(caster, stack, spell.cost, spell.cooldown)) {
+                if (!caster.isSpectator() && !caster.getCooldowns().isOnCooldown(this)
+                        && !PlayerProgression.canConsumeMana(caster, PlayerProgression.castCost(stack, spell.cost)))
+                    SpellPresentation.manaDenied(caster);
+                return false;
+            }
+            settled = true;
+            SpellPresentation.release(level, caster, hand, star);
+            level.playSound(null, caster.blockPosition(), SoundEvents.AMETHYST_BLOCK_CHIME,
+                caster.getSoundSource(), 1, star ? .85f : 1.45f);
+            stack.hurtAndBreak(1, caster, entity -> entity.broadcastBreakEvent(hand));
+            return true;
+        } finally {
+            // Do not search/delete by UUID: callbacks may own another entity.
+            // No general rollback after actual mana/cooldown settlement.
+            if (!settled && !bolt.isRemoved()) bolt.discard();
+        }
     }
 }

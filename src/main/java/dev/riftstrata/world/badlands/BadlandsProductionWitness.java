@@ -93,7 +93,8 @@ public final class BadlandsProductionWitness {
         }
         var nativeScenery=new HashMap<Long,BadlandsProductionPiece.NativeSceneryColumn>();
         if(tag.contains(NATIVE_SCENERY)){
-            if(i.get().version()!=4||!tag.contains(NATIVE_SCENERY,Tag.TAG_LIST))return;
+            if(i.get().version()!=4||!tag.contains(NATIVE_SCENERY,Tag.TAG_LIST)
+                    ||!tag.contains("LateVerified",Tag.TAG_BYTE)||!tag.getBoolean("LateVerified"))return;
             var list=tag.getList(NATIVE_SCENERY,Tag.TAG_COMPOUND);
             if(list.isEmpty()||list.size()>BadlandsProductionPiece.MAX_NATIVE_SCENERY_COLUMNS)return;
             try{
@@ -140,8 +141,8 @@ public final class BadlandsProductionWitness {
             ?Optional.of(state):Optional.empty();
     }
     /** A whole native scenery column has no authored block contract. Verify the
-     * persisted pre-write reason and actual local source water without loading
-     * the neighbouring chunk; offline proof checks the full native shell too. */
+     * persisted pre-write reason and exact actual water and shell using only
+     * already resident chunks. A missing neighbour is not evidence. */
     public static boolean retainedNativeSceneryColumn(ServerLevel level,LevelChunk chunk,BlockPos pos){
         if(!chunk.getPos().equals(new ChunkPos(pos)))return false;
         var row=localWitness(level,chunk).filter(Witness::lateVerified).orElse(null);
@@ -155,8 +156,10 @@ public final class BadlandsProductionWitness {
                 ||chunk.getBlockEntity(pos)!=null)return false;
         if(!chunk.getBlockState(kept.water()).equals(BadlandsProductionPiece.SOURCE_WATER)
                 ||chunk.getBlockEntity(kept.water())!=null)return false;
-        return !chunk.getPos().equals(new ChunkPos(kept.shell()))||chunk.getBlockState(kept.shell()).equals(kept.shellState())
-                &&chunk.getBlockEntity(kept.shell())==null;
+        var shellChunk=new ChunkPos(kept.shell());var resident=chunk;
+        if(!chunk.getPos().equals(shellChunk))resident=level.getChunkSource().getChunkNow(shellChunk.x,shellChunk.z);
+        return resident!=null&&resident.getPos().equals(shellChunk)&&resident.getBlockState(kept.shell()).equals(kept.shellState())
+                &&resident.getBlockEntity(kept.shell())==null;
     }
     public static Optional<BadlandsProductionTown.Instance> loadedInstance(ServerLevel level,LevelChunk chunk){
         var w=localWitness(level,chunk);if(w.isEmpty())return Optional.empty();var row=w.get();

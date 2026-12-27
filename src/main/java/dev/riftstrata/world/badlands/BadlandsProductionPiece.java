@@ -215,10 +215,24 @@ public final class BadlandsProductionPiece extends StructurePiece {
                 ||!geodeShell(row.shellState(),q))return false;
         return BadlandsProductionSource.metadata().palette[tile.state(x,y,z)].equals("stone");
     }
+    private record SceneryNeighbour(ChunkAccess chunk,List<BoundingBox> foreign){}
+    private static Optional<SceneryNeighbour> sceneryNeighbour(WorldGenRegion region,ChunkPos c,
+            BadlandsProductionTown.Instance instance,Map<ChunkPos,Optional<SceneryNeighbour>> suppliedNeighbours){
+        return suppliedNeighbours.computeIfAbsent(c,key->{
+            if(!region.hasChunk(key.x,key.z))return Optional.empty();
+            var adjacent=region.getChunk(key.x,key.z,ChunkStatus.CARVERS,false);
+            if(adjacent==null||adjacent.getClass()!=ProtoChunk.class||adjacent.isUpgrading()||adjacent.isOldNoiseGeneration()
+                    ||adjacent.getStatus().isOrAfter(ChunkStatus.FULL))return Optional.empty();
+            var protections=new ArrayList<BoundingBox>();
+            if(!clearForeign(region,adjacent,instance,protections))return Optional.empty();
+            return Optional.of(new SceneryNeighbour(adjacent,List.copyOf(protections)));
+        });
+    }
     // Read only the current WorldGenRegion's already supplied CARVERS chunks.
     // A missing horizontal neighbour cannot silently authorize a water fill.
     private NativeSceneryColumn nativeSceneryColumn(WorldGenRegion region,ChunkAccess supplied,BlockPos water,
-            List<BoundingBox> foreign,BadlandsProductionSource.Tile tile,int lx,int lz){
+            List<BoundingBox> foreign,BadlandsProductionSource.Tile tile,int lx,int lz,
+            Map<ChunkPos,Optional<SceneryNeighbour>> suppliedNeighbours){
         var local=instance.local(water);int x=local.getX(),y=local.getY(),z=local.getZ();
         if(instance.version()!=4||y<0||y>=BadlandsProductionSource.metadata().lower(x,z)
                 ||!BadlandsProductionSource.metadata().sceneryAllowed(x,z)
@@ -226,15 +240,15 @@ public final class BadlandsProductionPiece extends StructurePiece {
                 ||!BadlandsProductionSource.metadata().palette[tile.state(x,y,z)].equals("stone"))return null;
         boolean unknown=false;
         for(var direction:net.minecraft.core.Direction.Plane.HORIZONTAL){
-            var q=water.relative(direction);var c=new ChunkPos(q);ChunkAccess adjacent=supplied;
+            var q=water.relative(direction);var c=new ChunkPos(q);ChunkAccess adjacent=supplied;var protections=foreign;
             if(!c.equals(supplied.getPos())){
-                if(!region.hasChunk(c.x,c.z)){unknown=true;continue;}
-                adjacent=region.getChunk(c.x,c.z,ChunkStatus.CARVERS,false);
-                if(adjacent==null){unknown=true;continue;}
+                var neighbour=sceneryNeighbour(region,c,instance,suppliedNeighbours).orElse(null);
+                if(neighbour==null){unknown=true;continue;}
+                adjacent=neighbour.chunk();protections=neighbour.foreign();
             }
             var state=adjacent.getBlockState(q);
             if(!geodeShell(state,q))continue;
-            if(protectedCell(adjacent,q,foreign))throw new IllegalStateException("protected scenic geode neighbour "+q);
+            if(protectedCell(adjacent,q,protections))throw new IllegalStateException("protected scenic geode neighbour "+q);
             var row=new NativeSceneryColumn(water,q,state);
             if(!canonicalNativeSceneryColumn(instance,row,tile,lx,lz))throw new IllegalStateException("noncanonical scenic native column "+water);
             return row;
@@ -242,15 +256,18 @@ public final class BadlandsProductionPiece extends StructurePiece {
         if(unknown)throw new IllegalStateException("unavailable supplied scenic water neighbour "+water);
         return null;
     }
-    private static boolean unchangedNativeScenery(WorldGenRegion region,ChunkAccess supplied,NativeSceneryColumn row,List<BoundingBox> foreign){
+    private static boolean unchangedNativeScenery(WorldGenRegion region,ChunkAccess supplied,NativeSceneryColumn row,
+            List<BoundingBox> foreign,BadlandsProductionTown.Instance instance,Map<ChunkPos,Optional<SceneryNeighbour>> suppliedNeighbours){
         if(!supplied.getBlockState(row.water()).equals(SOURCE_WATER)||protectedCell(supplied,row.water(),foreign))return false;
-        var c=new ChunkPos(row.shell());ChunkAccess adjacent=supplied;
+        var c=new ChunkPos(row.shell());ChunkAccess adjacent=supplied;var protections=foreign;
         if(!c.equals(supplied.getPos())){
-            if(!region.hasChunk(c.x,c.z))return false;
-            adjacent=region.getChunk(c.x,c.z,ChunkStatus.CARVERS,false);
-            if(adjacent==null)return false;
+            var neighbour=sceneryNeighbour(region,c,instance,suppliedNeighbours).orElse(null);
+            if(neighbour==null)return false;
+            adjacent=neighbour.chunk();protections=neighbour.foreign();
+            if(adjacent.getClass()!=ProtoChunk.class||adjacent.isUpgrading()||adjacent.isOldNoiseGeneration()
+                    ||adjacent.getStatus().isOrAfter(ChunkStatus.FULL))return false;
         }
-        return adjacent.getBlockState(row.shell()).equals(row.shellState())&&!protectedCell(adjacent,row.shell(),foreign);
+        return adjacent.getBlockState(row.shell()).equals(row.shellState())&&!protectedCell(adjacent,row.shell(),protections);
     }
     private static void hold(ChunkPos chunk,BadlandsProductionTown.Instance i,String reason){
         com.mojang.logging.LogUtils.getLogger().warn("RIFTSTRATA_BADLANDS_PRODUCTION_HOLD root={} chunk={} reason={}",i.root(),chunk,reason);
@@ -331,6 +348,7 @@ public final class BadlandsProductionPiece extends StructurePiece {
         int lx=a.getX()&~15,lz=a.getZ()&~15;
         var tile=BadlandsProductionSource.tile(lx,lz);var states=BadlandsProductionSource.states(instance.rotation());
         var columns=new ArrayList<Column>(256);var nativeSceneryPrewrite=new HashMap<Long,String>();
+        var suppliedNeighbours=new HashMap<ChunkPos,Optional<SceneryNeighbour>>();
         int min=region.getMinBuildHeight(),max=region.getMaxBuildHeight();
         for(int x=lx;x<lx+16;x++)for(int z=lz;z<lz+16;z++){
             if(instance.reserved(x,z))continue;
@@ -350,7 +368,7 @@ public final class BadlandsProductionPiece extends StructurePiece {
                 if(protectedCell(supplied,q,foreign)){hold(c,instance,"protected footing "+q);return false;}
                 if(nativeBearing(old,q))break;
                 if(preserved==null&&instance.version()==4&&old.equals(SOURCE_WATER))
-                    preserved=nativeSceneryColumn(region,supplied,q,foreign,tile,lx,lz);
+                    preserved=nativeSceneryColumn(region,supplied,q,foreign,tile,lx,lz,suppliedNeighbours);
                 if(!nativeTerrainReplaceable(old)){hold(c,instance,"protected natural support "+q+" "+old);return false;}
                 footing--;
             }
@@ -394,7 +412,7 @@ public final class BadlandsProductionPiece extends StructurePiece {
             }
             columns.add(new Column(x,z,lower,upper,footing,keptNative));footings.put(bottom,footing);
         }
-        for(var row:nativeScenery.values())if(!unchangedNativeScenery(region,supplied,row,foreign)){
+        for(var row:nativeScenery.values())if(!unchangedNativeScenery(region,supplied,row,foreign,instance,suppliedNeighbours)){
             hold(c,instance,"changed native scenery water/shell "+row.water());return false;
         }
         for(var e:nativeContacts.entrySet())if(!supplied.getBlockState(e.getKey()).equals(e.getValue())

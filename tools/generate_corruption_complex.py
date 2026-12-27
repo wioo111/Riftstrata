@@ -250,6 +250,66 @@ def template(raw,variant):
         furnishing(x,18,z,'oxidized_cut_copper',height=2)
     for x,z in ((27,80),(40,84),(32,78),(39,88)):
         furnishing(x,18,z,'raw_iron_block')
+    # The west cut is a worked face, with an excavated channel and two step
+    # exits. Timber spans its narrow width; the fractured southern support
+    # is overtaken by the same tissue seen advancing into the lower gallery.
+    def art(p,before,after,props=None):
+        assert p not in old and p in new and new[p][1] is None,(variant,p)
+        actual=new[p][0][b'Name'][1].decode().split(':',1)[1]
+        assert actual==before,(variant,p,actual,before)
+        assert not any(all(abs(a-b)<=2 for a,b in zip(p,q)) for q in reserved),(variant,p)
+        put(p,after,props)
+    def expect(p,name):
+        assert p not in old and p in new and new[p][0][b'Name'][1].decode().split(':',1)[1]==name,(variant,p,name)
+    for x,z in product(range(10,14),range(54,59)):
+        expect((x,24,z),'tuff')
+        for y in (26,27,28):expect((x,y,z),'air')
+        if (x,z) in ((11,54),(12,58)):
+            art((x,25,z),'cobbled_deepslate','deepslate_brick_stairs',
+                {'facing':'north' if z==54 else 'south','half':'bottom','shape':'straight','waterlogged':'false'})
+        else:
+            art((x,25,z),'cobbled_deepslate','air')
+    for x,z in ((9,54),(14,54),(9,58),(14,58)):
+        expect((x,25,z),'cobbled_deepslate')
+        for y in range(26,30):
+            art((x,y,z),'air','stripped_spruce_log',{'axis':'y'})
+    for x in range(10,14):
+        art((x,29,54),'air','stripped_spruce_log',{'axis':'x'})
+    for x in (10,11):
+        art((x,29,58),'air','stripped_spruce_log',{'axis':'x'})
+    for x in (12,13):
+        art((x,29,58),'air','riftstrata:corruption_rock')
+    art((13,28,58),'air','crying_obsidian')
+    # The retained transverse low lintel introduces the old timber work.
+    # The fracture then widens sideways while the typed organic roof remains.
+    for z in range(82,85):
+        art((28,21,z),'deepslate','stripped_spruce_log',{'axis':'z'})
+    for x,z in ((29,83),(30,82),(30,83),(31,82),(31,83),(31,84),(32,82),(32,83),(32,84)):
+        art((x,21,z),'deepslate','air')
+        for y in range(22, {29:25,30:26,31:26,32:27}[x]):expect((x,y,z),'air')
+        expect((x,{29:25,30:26,31:26,32:27}[x],z),'polished_blackstone')
+    for p in ((31,25,82),(31,24,82),(31,23,82),(32,24,82),(32,23,82),(32,22,82),(32,23,83)):
+        art(p,'air','riftstrata:corruption_rock')
+    art((32,22,83),'air','crying_obsidian')
+    # Approach the nursery along the old three-wide ledge: retain the first
+    # lintels, then widen the ceiling split before the chamber is visible.
+    for z,xs in ((94,(60,)),(95,(60,61)),(96,(59,60,61)),(97,(59,60)),(98,(59,60,61)),(99,(59,60,61)),(100,(59,60,61))):
+        for x in xs:art((x,21,z),'deepslate','air')
+    # The nursery's suspended sac grows from two actual existing roof cells;
+    # its angular mass leaves the floor, side rings and both actors free.
+    expect((60,29,105),'blackstone')
+    expect((58,28,106),'blackstone')
+    for y in range(26,29):art((60,y,105),'air','riftstrata:corruption_rock')
+    for y in (26,27):art((58,y,106),'air','riftstrata:corruption_rock')
+    for p in ((59,26,105),(59,26,106),(61,26,105),(62,26,105),(58,25,106),(59,25,106),
+              (58,25,105),(59,25,105),(60,25,105),(61,25,105),(62,25,105),(63,25,105),
+              (60,25,104),(61,25,104),(60,25,106),(61,25,106),
+              (59,24,105),(60,24,105),(61,24,105),(62,24,105),(60,24,104),(60,24,106),
+              (60,23,105),(61,23,105),(61,22,105)):
+        art(p,'air','riftstrata:corruption_rock')
+    for p in ((58,24,105),(62,23,105),(60,23,104),(61,21,105)):
+        art(p,'air','crying_obsidian')
+
     # Preserve functional loot and rewards, off the main route where the
     # player can stand and open. Native vanilla barrel NBT with real table.
     for name,p in LOOT.items():

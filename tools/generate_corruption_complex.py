@@ -310,6 +310,66 @@ def template(raw,variant):
     for p in ((58,24,105),(62,23,105),(60,23,104),(61,21,105)):
         art(p,'air','crying_obsidian')
 
+    # Close only the untyped flanks of the low western adit, preserving the
+    # perpendicular descent and the existing niche lantern.
+    boundary=((20,81),(21,81),(22,81),(20,85),(22,85),
+              *(((23,85),(24,85)) if variant==0 else ((23,81),(24,81))))
+    for x,z in boundary:
+        for y in range(17,22):
+            p=(x,y,z);assert p not in old and p not in new,(variant,p)
+            put(p,'deepslate_bricks' if y in (17,21) else 'cracked_deepslate_bricks')
+    expect((21,17,85),'polished_deepslate')
+    expect((21,18,85),'soul_lantern')
+    for y in (19,20,21):
+        p=(21,y,85);assert p not in old and p not in new,(variant,p)
+        put(p,'deepslate_bricks')
+    for y in (17,18,19):
+        p=(21,y,86);assert p not in old and p not in new,(variant,p)
+        put(p,'deepslate_bricks')
+    # Remove the remaining artificial inner ceiling across the whole reveal,
+    # retaining the x28 original timber lintel and the exact exterior dome.
+    for x,z in ((29,82),(29,84),(30,84),(33,82),(33,83),(33,84),(34,82),(34,83),(34,84),
+                (33,85),(34,85),(35,85),(33,86),(34,86),(35,86),(33,87),(34,87),(35,87)):
+        outer=next((y for y in range(22,30) if (x,y,z) in new and
+                    new[(x,y,z)][0][b'Name'][1]!=b'minecraft:air'),None)
+        assert outer and outer>=24,(variant,x,z,outer)
+        expect((x,outer,z),'polished_blackstone')
+        art((x,21,z),'deepslate','air')
+    # The old side-bearing shafts are split by tissue, still rooted in the
+    # original rock. The gallery opens between them to the lower cache turn.
+    for x,z in ((29,80),(29,86)):
+        expect((x,17,z),'corruption_rock');expect((x,24,z),'polished_blackstone')
+        for y in range(18,22):art((x,y,z),'air','stripped_spruce_log',{'axis':'y'})
+        art((x,22,z),'air','crying_obsidian')
+        art((x,23,z),'air','riftstrata:corruption_rock')
+    for x,z in ((29,81),(29,85)):
+        expect((x,25,z),'polished_blackstone')
+        art((x,23,z),'air','riftstrata:corruption_rock')
+        art((x,24,z),'air','riftstrata:corruption_rock')
+    # Clear an aperture through the right-angle ring roof, not its floor or
+    # side routes. The nursery's suspended sac is now visible while crossing.
+    for x,z in product(range(59,62),range(101,104)):
+        expect((x,29,z),'blackstone')
+        for y in range(22,29):expect((x,y,z),'air')
+        art((x,21,z),'deepslate','air')
+    # The sac's lower chamber has an asymmetric pair of playable forms:
+    # a sunken side channel left, a raised rocky inspection shelf right.
+    for x,z in product(range(54,57),range(106,111)):
+        expect((x,16,z),'tuff')
+        for y in (18,19,20):expect((x,y,z),'air')
+        if (x,z) in ((55,106),(55,110)):
+            art((x,17,z),'corruption_rock','deepslate_brick_stairs',
+                {'facing':'north' if z==106 else 'south','half':'bottom','shape':'straight','waterlogged':'false'})
+        else:art((x,17,z),'corruption_rock','air')
+    for x,z in ((64,106),(65,106),(64,107),(65,107),(66,107),(64,108),(65,108),(66,108),
+                (65,109),(66,109),(65,110),(66,110)):
+        expect((x,17,z),'corruption_rock')
+        for y in (19,20,21):expect((x,y,z),'air')
+        if (x,z) in ((65,106),(65,110)):
+            art((x,18,z),'air','deepslate_brick_stairs',
+                {'facing':'south' if z==106 else 'north','half':'bottom','shape':'straight','waterlogged':'false'})
+        else:art((x,18,z),'air','riftstrata:corruption_rock')
+
     # Preserve functional loot and rewards, off the main route where the
     # player can stand and open. Native vanilla barrel NBT with real table.
     for name,p in LOOT.items():

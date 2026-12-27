@@ -77,9 +77,104 @@ with TemporaryDirectory() as t:
     loc=pool["elements"][0]["element"]["location"].split(":",1)[1]
     assert (n.ROOT/"structures"/(loc+".nbt")).is_file()
     n.ROOT=root
-src=(root.parents[2]/"java/dev/riftstrata/world/facilities/WaterLiftStationStructure.java").read_text()
-assert "stableFloor" in src and "x <= 12" in src and "z <= 19" in src and "instanceof FallingBlock" in src
-assert "getBaseColumn" in src and "getChunk(" not in src and "!approachable(c,root,false" in src
+# dc31903ec254f41534e7b494328be4348b2fb746ef7a6f2b4a214650c0ee82c8
+# replaced the historical flat-footprint/approachable terrain veto with a
+# shared native admission and a bounded owned adaptive approach. Test the
+# active path, not the now-inactive historical rectangle predicates.
+java_world=root.parents[2]/"java/dev/riftstrata/world"
+source_paths={
+    "lift":java_world/"facilities/WaterLiftStationStructure.java",
+    "admission":java_world/"facilities/FacilityAdaptiveAdmission.java",
+    "access":java_world/"abyss/FacilityAccessPlan.java",
+    "piece":java_world/"abyss/MarineAdaptivePiece.java",
+}
+def compact(text):return re.sub(r"\s+","",text)
+guards=[
+    ("actual generation delegation","lift","var plan=nativePlan(c,null);"),
+    ("fail closed generation","lift","if(plan.verdict()!=dev.riftstrata.world.reshape.NativeStructureProtection.Verdict.CLEAR||plan.pieces().isEmpty())return Optional.empty();"),
+    ("exact lift role","lift","return FacilityAdaptiveAdmission.plan(c,startPool,dev.riftstrata.world.abyss.MarineAdaptivePiece.Role.LIFT,confined);"),
+    ("exact root asset","admission",'case LIFT->"riftstrata:ancient/facility/water_lift_station"'),
+    ("exact one pool","admission","pool.value().size()!=1"),
+    ("exact stock root","admission","parts.size()!=1||!(parts.get(0) instanceof PoolElementStructurePiece root)||!root.getJunctions().isEmpty()"),
+    ("actual biome validity","admission","!c.validBiome().test(c.biomeSource().getNoiseBiome"),
+    ("height sample without chunk creation","admission","c.chunkGenerator().getBaseHeight(p.getX(),p.getZ(),Heightmap.Types.WORLD_SURFACE_WG,c.heightAccessor(),c.randomState())"),
+    ("two actual exterior surface lanes","admission","for(int lane=0;lane<=1;lane++)grade=Math.max(grade,surface(c,at(actual,turn,port.at(lane,9,0))))"),
+    ("grade bounded within build height","admission","grade=clamp(grade,lo,hi-4);"),
+    ("grade stored relative to exact root","admission","local[i]=grade-floor;"),
+    ("owned adaptive piece constructed","admission","MarineAdaptivePiece.createFacility(c,role,new ResourceLocation(expected(role)),actual,turn,local[0],local[1])"),
+    ("stock protected native relation","admission","var verdict=MarineAdaptivePiece.stock(c,survey,pieces);if(verdict!=CLEAR)return MarineAdaptivePiece.Plan.failure(verdict);"),
+    ("higher protected native relation","admission","verdict=MarineAdaptivePiece.higher(c,survey,pieces,setId(role));if(verdict!=CLEAR)return MarineAdaptivePiece.Plan.failure(verdict);"),
+    ("two exact original exterior ports","access","case LIFT->List.of(new Port(new BlockPos(7,9,0),Direction.NORTH,Direction.EAST),new Port(new BlockPos(19,9,12),Direction.EAST,Direction.SOUTH))"),
+    ("one-step grade path","access","if(Math.abs(delta)<=7){for(int d=1;d<=8;d++)dryRow(cells,p,d,start+Integer.signum(delta)*Math.min(Math.abs(delta),d-1));return;}"),
+    ("two dry ladders and backed floor","access","set(cells,p,-1,d,y,STONE);set(cells,p,0,d,y,y<=hi+1?ladder:AIR);set(cells,p,1,d,y,AIR);set(cells,p,2,d,y,STONE);"),
+    ("four blocks clearance at landings","access","for(int y=foot;y<=foot+3;y++)set(cells,p,lane,d,y,AIR);"),
+    ("finite grade domain","access","Math.abs((long)a)>383||Math.abs((long)b)>383"),
+    ("both dry approaches","access","else{dry(cells,ports.get(0),a);dry(cells,ports.get(1),b);}"),
+    ("owned route precedence over transparent shell","access","route.putIfAbsent(p,Blocks.GLASS.defaultBlockState());"),
+    ("actual source template checked","piece","if(t.isEmpty()||e.isEmpty()||!sourceMatches(t.get(),role,id)||rows(t.get())==null)return Optional.empty();"),
+    ("bounded actual owned footprint","piece","if(full.minY()<c.heightAccessor().getMinBuildHeight()+1||full.maxY()>=c.heightAccessor().getMaxBuildHeight()||!within(c.chunkPos(),full))return Optional.empty();"),
+    ("rotated local actual writes","piece","out.put(local(p.getX(),p.getY(),p.getZ()),e.getValue().rotate(getRotation()));"),
+    ("no authored-route overlap","piece",'if(expected.putIfAbsent(e.getKey(),e.getValue())!=null){hold(chunk,"extra overlap",e.getKey());return;}'),
+    ("no old/player/foreign writes","piece","boolean owned=writable.isInside(p)&&!protectedAt(protection,p)&&!old.hasBlockEntity()&&proto.getBlockEntity(p)==null;"),
+]
+def require_active(sources):
+    for label,kind,token in guards:
+        assert compact(token) in sources[kind],label
+    assert "getChunk(" not in sources["admission"] and "setBlock(" not in sources["admission"],"admission is a query/plan only"
+    assert compact("private static boolean within(ChunkPos root,BoundingBox b)") in sources["piece"],"source footprint bound"
+sources={k:compact(v.read_text()) for k,v in source_paths.items()}
+require_active(sources)
+# Mutation controls show the new guard does not simply approve all source.
+negative=0
+for label,kind,token in guards:
+    fragment=compact(token)
+    altered=dict(sources);altered[kind]=altered[kind].replace(fragment,"")
+    try:require_active(altered)
+    except AssertionError:negative+=1
+    else:raise AssertionError("missing active guard accepted: "+label)
+assert negative==len(guards)
+
+# Replay the existing independent dry-route model on the ACTUAL two lift
+# ports. No real player/world is implied. Existing original authored
+# module, both internal egress routes, and source regeneration checks above
+# are untouched. Recheck boundary clearances, ladder backing, rotation,
+# exact authored non-overlap and shell exposure with the adaptive path.
+from world.check_recovery_facilities import PORTS,dry,at,rotate
+from world.generate_lift_seal import masks,add,D as SEAL_D,source as seal_source,OUT as SEAL_OUT
+from itertools import product
+ports=PORTS["LIFT"]
+assert ports==(((7,9,0),(0,-1),(1,0)),((19,9,12),(1,0),(0,1)))
+original,seals,exposed,components=masks()
+assert len(original)==1379 and len(seals)==233 and len(exposed)==130 and SEAL_OUT.read_text()==seal_source(seals)
+assert all(original[at(p,l,0,y)]=="air" for p in ports for l in (0,1) for y in (9,10))
+grades=(-350,-180,-20,-8,-1,0,1,2,8,9,10,16,40,100,180,350)
+profiles=0
+for p in ports:
+    for end in grades:
+        model=dry(p,end)
+        assert not set(model)&set(original)
+        for r in range(4):
+            mapped={(rotate(x,z,r)[0],y,rotate(x,z,r)[1]) for x,y,z in model}
+            assert len(mapped)==len(model)
+            assert all(-8<=(8+x)//16<=8 and -8<=(8+z)//16<=8 for x,y,z in mapped)
+            profiles+=1
+assert profiles==128
+sealed_profiles=0
+for a,b in product((-180,-20,-1,9,12,16,40,180,350),repeat=2):
+    world=dict(original)
+    for p,y in zip(ports,(a,b)):world.update(dry(p,y))
+    for pos in seals:world.setdefault(pos,"glass")
+    permitted={at(p,l,9,y) for p,e in zip(ports,(a,b)) for l in (0,1) for y in range(e,e+4)}
+    for pos,material in world.items():
+        if material not in ("air","ladder"):continue
+        for d in (SEAL_D[0],SEAL_D[1],SEAL_D[2],SEAL_D[4],SEAL_D[5]):
+            q=add(pos,d);assert q in world or q in permitted,(a,b,pos,q)
+    sealed_profiles+=1
+assert sealed_profiles==81
+src=source_paths["lift"].read_text()
+# Retain the optional old Java utility check as a historical helper check,
+# distinct from the active adaptive admission. It cannot accept gameplay.
+print(f"PASS active lift source contract {len(guards)} guards, {negative} negative mutations, {profiles} rotated dry profiles, {sealed_profiles} paired transparent shell profiles; static only.")
 if "--java" in sys.argv:
     method=re.search(r"static boolean dryFit\([^\n]+\{.*?\n    \}",src,re.S).group(0)
     with TemporaryDirectory() as t:

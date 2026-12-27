@@ -126,8 +126,15 @@ public final class FarRiftWayfinding {
             return;
         }
         if (!nearStockLens(level, player.blockPosition())) {
-            player.displayClientMessage(message("no_tower"), true);
-            return;
+            var meridian = nearRealmMeridian(level, player.blockPosition());
+            if (meridian != MeridianAdmission.VALID) {
+                if (meridian == MeridianAdmission.UNAVAILABLE) {
+                    // The root can be outside low view distance. Never load it
+                    // just to calibrate; a saved departure is independent proof.
+                    if (!pointDeparture(player)) player.displayClientMessage(message("no_landmark"), true);
+                } else player.displayClientMessage(message("no_tower"), true);
+                return;
+            }
         }
         // For a landmark, a real generated StructureStart suffices for a horizontal bearing.
         // A predicted biome or potential placement must never masquerade as an existing landmark.
@@ -246,6 +253,64 @@ public final class FarRiftWayfinding {
             if (state != null && state.is(Blocks.TINTED_GLASS) && ObservatoryReadout.isLens(level, pos)) return true;
         }
         return false;
+    }
+
+    private enum MeridianAdmission { ABSENT, UNAVAILABLE, VALID }
+
+    /** The real satellite meridian supplies a spyglass at its roof cache.
+     * Accept only the intact, already-loaded native realm instrument, never
+     * an arbitrary block or a guessed coordinate. No chunk request. */
+    private static MeridianAdmission nearRealmMeridian(ServerLevel level, BlockPos center) {
+        if (!level.dimension().equals(FarRiftPortal.DIMENSION)) return MeridianAdmission.ABSENT;
+        var store = level.getChunkSource();
+        var local = store.getChunkNow(center.getX() >> 4, center.getZ() >> 4);
+        if (local == null) return MeridianAdmission.ABSENT;
+        var site = level.registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.STRUCTURE)
+                .get(new ResourceLocation(Riftstrata.ID, "far_rift/sites/suspended_village"));
+        if (!(site instanceof SuspendedVillageStructure)) return MeridianAdmission.ABSENT;
+        var refs = local.getReferencesForStructure(site);
+        if (refs.size() != 1) return MeridianAdmission.ABSENT;
+        long key = refs.iterator().nextLong();
+        var root = store.getChunkNow(net.minecraft.world.level.ChunkPos.getX(key), net.minecraft.world.level.ChunkPos.getZ(key));
+        if (root == null) return MeridianAdmission.UNAVAILABLE;
+        var start = root.getStartForStructure(site);
+        if (start == null || !start.isValid() || start.getStructure() != site
+                || start.getChunkPos().toLong() != key || start.getPieces().size() != 1
+                || !(start.getPieces().get(0) instanceof dev.riftstrata.world.reshape.AdaptiveSurfacePiece body)) return MeridianAdmission.ABSENT;
+        String expected = switch (body.nativeFamily()) {
+            case "far_rift_village_realm" -> "riftstrata:far_rift/sites/village_split/deck_district";
+            case "far_rift_village_realm_courtyard" -> "riftstrata:far_rift/sites/village_split/deck_courtyard_district";
+            default -> "";
+        };
+        if (expected.isEmpty() || !expected.equals(body.templateId()) || !body.validSurface()
+                || !body.structureId().equals("riftstrata:far_rift/sites/suspended_village")
+                || !body.rootChunk().equals(start.getChunkPos())
+                || !dev.riftstrata.world.reshape.FloatingDistrictWing.exact(body.floatingWings())
+                || !body.loadedWitness(level, local)) return MeridianAdmission.ABSENT;
+        BlockPos roof = body.world(new BlockPos(101, 30, -24));
+        if (Math.abs(center.getY() - roof.getY()) > 1 || center.distSqr(roof) > 25) return MeridianAdmission.ABSENT;
+        var floor = meridianState(level, body, new BlockPos(101, 29, -24));
+        var feet = meridianState(level, body, new BlockPos(101, 30, -24));
+        var head = meridianState(level, body, new BlockPos(101, 31, -24));
+        var crystal = meridianState(level, body, new BlockPos(101, 35, -22));
+        if (floor == null || feet == null || head == null || crystal == null) return MeridianAdmission.UNAVAILABLE;
+        if (!floor.is(Blocks.POLISHED_BLACKSTONE_BRICKS) || !feet.isAir() || !head.isAir()
+                || !crystal.is(Blocks.AMETHYST_BLOCK)) return MeridianAdmission.ABSENT;
+        for (BlockPos frame : new BlockPos[]{new BlockPos(101, 36, -22), new BlockPos(100, 36, -22),
+                new BlockPos(102, 36, -22), new BlockPos(99, 35, -22), new BlockPos(103, 35, -22)}) {
+            var copper = meridianState(level, body, frame);
+            if (copper == null) return MeridianAdmission.UNAVAILABLE;
+            if (!FarRiftPortal.cutCopperSupport(copper)) return MeridianAdmission.ABSENT;
+        }
+        return MeridianAdmission.VALID;
+    }
+
+    private static net.minecraft.world.level.block.state.BlockState meridianState(ServerLevel level,
+            dev.riftstrata.world.reshape.AdaptiveSurfacePiece body, BlockPos local) {
+        BlockPos at = body.world(local);
+        if (level.isOutsideBuildHeight(at) || !level.getWorldBorder().isWithinBounds(at)) return null;
+        var chunk = level.getChunkSource().getChunkNow(at.getX() >> 4, at.getZ() >> 4);
+        return chunk == null || !body.loadedWitness(level, chunk) ? null : chunk.getBlockState(at);
     }
 
     private static Component message(String key) { return Component.translatable(TEXT + key); }

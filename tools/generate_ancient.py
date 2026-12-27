@@ -565,7 +565,7 @@ def generate():
 
 # These are committed author-owned inputs, outside this generator's write set.
 EXTERNAL_TEMPLATES = {
-    "facility_warehouse_works": "61653978271a1b52725b37564caeda83c2ff283ce59927a7a8e488685a834b6d",
+    "facility_warehouse_works": "62f9ac10bee23fb6218f919007e214374232d94218f72e7a2d1ec3e4f3ddada6",
     "lower_court_cache": "2c52a58e3ae3521d939455aae23fdcf351183f4b15b86328e48fd937aa773e13",
 }
 

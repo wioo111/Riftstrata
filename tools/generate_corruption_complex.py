@@ -370,6 +370,64 @@ def template(raw,variant):
                 {'facing':'south' if z==106 else 'north','half':'bottom','shape':'straight','waterlogged':'false'})
         else:art((x,18,z),'air','riftstrata:corruption_rock')
 
+
+    # The lower return is a T-junction, not a walk into untyped terrain.
+    # Keep the original three-wide lane, all lantern niches and both turns.
+    def blank_wall(p,name):
+        assert p not in old and p not in new,(variant,p)
+        assert not any(all(abs(a-b)<=2 for a,b in zip(p,q))for q in reserved),(variant,p)
+        put(p,name)
+    for z in range(73,103):
+        for y in range(17,22):
+            p=(16,y,z)
+            if z in (74,81,88,95,102) and y in (17,18):
+                expect(p,'polished_deepslate' if y==17 else 'soul_lantern')
+            else: blank_wall(p,'deepslate_bricks' if y in (17,21) else 'cracked_deepslate_bricks')
+        if z in (74,81,88,95,102):blank_wall((15,18,z),'deepslate_bricks')
+    for z in range(73,101):
+        if z in (82,83,84):continue
+        for y in range(17,22):
+            p=(20,y,z)
+            if z in (81,85):expect(p,'deepslate_bricks' if y in (17,21)else 'cracked_deepslate_bricks')
+            else:blank_wall(p,'deepslate_bricks' if y in (17,21)else 'cracked_deepslate_bricks')
+    # Continue the closed western return at the southern 90-degree turn.
+    for y in range(17,22):blank_wall((17,y,103),'deepslate_bricks')
+    for x in range(18,(46,45)[variant]):
+        for y in range(17,22):
+            p=(x,y,104)
+            if x in (21,28,35,42) and y in (17,18):expect(p,'polished_deepslate' if y==17 else 'soul_lantern')
+            else:blank_wall(p,'deepslate_bricks')
+        if x in (21,28,35,42):blank_wall((x,18,105),'deepslate_bricks')
+    for x in range(21,46):
+        for y in range(17,22):blank_wall((x,y,100),'deepslate_bricks')
+    # Expose the mine's two-step exits: dog-leg the obscuring post one tile
+    # back, connected by a high elbow, without changing the cut or floor.
+    expect((14,25,59),'cobbled_deepslate')
+    for y in (26,27):art((14,y,58),'stripped_spruce_log','air')
+    for y in (28,29):art((14,y,58),'stripped_spruce_log','stripped_spruce_log',{'axis':'z'})
+    for y in range(26,30):art((14,y,59),'air','stripped_spruce_log',{'axis':'y'})
+    # Operational mine lamps mark the actual excavation and return.
+    for p in ((16,26,60),(28,18,85),(16,18,81)):
+        art(p,'soul_lantern','lantern',{'hanging':'false','waterlogged':'false'})
+    for p in ((11,28,54),(29,22,81)):
+        art(p,'air','lantern',{'hanging':'true','waterlogged':'false'})
+    # One asymmetric split opens the nursery ceiling towards the sunken
+    # channel; the upper blackstone envelope remains exactly as before.
+    for x,z in ((58,101),(58,102),(58,103),(57,102),(57,103)):
+        expect((x,29,z),'blackstone')
+        for y in range(22,29):expect((x,y,z),'air')
+        art((x,21,z),'deepslate','air')
+    for x,y,z in ((58,28,102),(58,27,102),(57,28,103),(57,27,103),(57,26,103)):
+        art((x,y,z),'air','riftstrata:corruption_rock')
+    art((57,25,103),'air','crying_obsidian')
+    # Two concealed pale-violet native luminous nodes in the hanging tissue
+    # reveal its contour. No invisible light or global brightness setting.
+    for p in ((60,25,104),(60,25,106)):
+        art(p,'corruption_rock','pearlescent_froglight',{'axis':'y'})
+    # Distinguish channel and shelf at their usable edge, not the centerline.
+    art((53,18,108),'air','lantern',{'hanging':'false','waterlogged':'false'})
+    art((66,19,108),'air','soul_lantern',{'hanging':'false','waterlogged':'false'})
+
     # Preserve functional loot and rewards, off the main route where the
     # player can stand and open. Native vanilla barrel NBT with real table.
     for name,p in LOOT.items():

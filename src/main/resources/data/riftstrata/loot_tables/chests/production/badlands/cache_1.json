@@ -54,6 +54,25 @@
           ]
         }
       ]
+    },
+    {
+      "rolls": 1,
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "name": "minecraft:honey_bottle",
+          "functions": [
+            {
+              "function": "minecraft:set_lore",
+              "lore": [
+                {
+                  "translate": "riftstrata.long_night.trail.miner"
+                }
+              ]
+            }
+          ]
+        }
+      ]
     }
   ]
 }

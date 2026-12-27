@@ -31,6 +31,12 @@ for i,c in enumerate(index['containers']):
     name='deep_hall' if c['block']==[110,10,8] else f'cache_{i}'
     pools=[pool('minecraft:'+item,count) for item,count in c['sample_items']]
     pools.append(pool('riftstrata:'+reward,n))
+    if c['block']==[85,35,108]:
+        # A drink and a local miner rumor in the existing saloon kitchen.
+        drink=pool('minecraft:honey_bottle',1)
+        drink['entries'][0]['functions']=[{'function':'minecraft:set_lore',
+            'lore':[{'translate':'riftstrata.long_night.trail.miner'}]}]
+        pools.append(drink)
     if name=='deep_hall':pools.append(pool('riftstrata:old_king_seal',1))
     files[name+'.json']=json.dumps({'type':'minecraft:chest','pools':pools},indent=2)+'\n'
 assert len(files)==17 and len(index['containers'])==26

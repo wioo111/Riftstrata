@@ -42,7 +42,7 @@ public final class CraftFoods {
         STAR_APPLE = add("star_apple",food(4,.5f),null,Benefit.MANA,64),
         GEL_PUDDING = add("gel_pudding",food(5,.45f).effect(()->new MobEffectInstance(MobEffects.JUMP,400),1),Items.BOWL,Benefit.NONE,16),
         HUNTER_STEW = add("hunter_stew",food(10,.9f),Items.BOWL,Benefit.NONE,16),
-        ABYSS_FISH_SOUP = add("abyss_fish_soup",food(8,.65f).effect(()->new MobEffectInstance(MobEffects.WATER_BREATHING,900),1),Items.BOWL,Benefit.NONE,16),
+        ABYSS_FISH_SOUP = add("abyss_fish_soup",food(8,.65f).alwaysEat().effect(()->new MobEffectInstance(MobEffects.WATER_BREATHING,900),1),Items.BOWL,Benefit.NONE,16),
         CRAB_CHOWDER = add("crab_chowder",food(9,.7f).effect(()->new MobEffectInstance(MobEffects.REGENERATION,100,1),1),Items.BOWL,Benefit.NONE,16),
         HONEY_VENISON = add("honey_venison",food(8,.8f),null,Benefit.ANTIDOTE,64),
         GLOWBERRY_JAM = add("glowberry_jam",food(4,.45f).effect(()->new MobEffectInstance(MobEffects.NIGHT_VISION,600),1),Items.GLASS_BOTTLE,Benefit.NONE,16),

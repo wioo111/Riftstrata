@@ -1078,8 +1078,8 @@
     "world/corruption/nest_deep_1": "5e765868ab9763978df610ce024cb65b9c9f30f2c30e7f44578ca060cbd07bad",
     "world/corruption/rift_0": "83bcbfefce827ffa78c03ab539a7218aafd9e1603f25fbd21bf9fc036b8f169b",
     "world/corruption/rift_1": "d45f9eb4a288e8a581345ce1b7ef191861e55484b43c55683c132ee683ec4060",
-    "world/corruption/rift_complex_0": "542bd29885988919904d6cb23d313dccffed384f928097650265a166b926031d",
-    "world/corruption/rift_complex_1": "9709056b703afe0ff972f7022c9c7381d26204a872c8baaf6eb6741d3b8f3811",
+    "world/corruption/rift_complex_0": "5053d47027a7217e2e616fe4863b7bbd832f61b90ce3ab5ec18e2c4d1481900d",
+    "world/corruption/rift_complex_1": "056720ee354e195d687c703163c46bd6de194b3c96c2918437a40582b912a328",
     "reshape/mine/crosscut_ore": "ef8a87872c2286ac7ea076389d7a88c663ea2b07061daea2c311c9a8422bd461",
     "reshape/mine/eastern_switchback_gallery": "497481e7053a1bd3f525ccafd65e904a0e74a2541a1e0c5322b66e912d80bcd0",
     "reshape/mine/front_0": "b818de9562ba2cf93210713df6c96b79e365da8a31a8eb73a9ea01953bdb8011",
@@ -1120,7 +1120,7 @@
     "reshape/royal_court/western_foundry_aqueduct": "6e5fd81d8b909ca419fad0612f5e56e07860c4a66ceb37aa574360886a43aa14",
     "reshape/royal_court/western_guard_quarters": "af4045864f3c34c237d797b6f0afe242350895826b74070d121693cca7a54a87",
     "reshape/royal_court/western_memorial_catacombs": "d9eedb4bb9acefcd909c29310b7e00a9ad76f7aaee6f14b41af80bc5d0eae62c",
-    "long_night/forest_hunting_camp": "7fef4cd464944f7117602660fb87d5f468a4dfbc8397c60742e59e271b795c40"
+    "long_night/forest_hunting_camp": "56462a74d32f67ca7c61d3f8b9eb9679242ccc6336d89745496a7e120de408c4"
   },
   "structures": {
     "ancient_watchtower": {

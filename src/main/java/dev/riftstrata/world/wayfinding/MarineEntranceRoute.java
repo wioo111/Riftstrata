@@ -59,6 +59,12 @@ final class MarineEntranceRoute {
         int top=p.upperTop()-p.getPosition().getY();
         var a=r.local(actor);int x=a.getX(),y=a.getY(),z=a.getZ();
         var eye=r.local(BlockPos.containing(viewer.getEyePosition()));
+        // The first bell has four authored dry standing cells beside its sign and chest.
+        // Lead back to the verified mouth before giving the existing underwater return-current cue.
+        if(r.firstBellLedge(x,y,z,eye)){
+            String key=viewer.getAirSupply()<viewer.getMaxAirSupply()?"sea.breathe":"sea.return_current";
+            return new WayfindingTargets.FieldInteraction(key,r.at(4,40,13));
+        }
         // Feet often remain in water at y39 before the eyes reach the y40 air pocket.
         if(x==4&&z==13&&y>=39&&y<=41&&eye.getX()==4&&eye.getZ()==13
                 &&eye.getY()>=40&&r.air(eye.getX(),eye.getY(),eye.getZ())){
@@ -110,6 +116,22 @@ final class MarineEntranceRoute {
             }
         }
         return dry;
+    }
+    private boolean firstBellLedge(int x,int y,int z,BlockPos eye){
+        // Exclude the original sign (4,40,15) and chest (5,40,16), even if moved.
+        if(y!=40||!(x==3&&(z==15||z==16)||x==4&&z==16||x==5&&z==15)
+                ||eye.getX()!=x||eye.getZ()!=z||eye.getY()<40||eye.getY()>41
+                ||!is(x,39,z,Blocks.SMOOTH_STONE)||!standing(x,y,z)||!air(x,eye.getY(),z))return false;
+        // Use the fixed unobstructed side corridor. The actual checked mouth and water lane
+        // come from open(); each extra cell is read from the same resident native witness.
+        int side=x==5?5:3;
+        if(x==4&&!dryBellStand(3,16))return false;
+        if(z==16&&!dryBellStand(3,15))return false;
+        return swim(side,39,14)&&air(side,40,14)&&air(side,41,14)
+                &&swim(4,39,14)&&air(4,40,14)&&air(4,41,14);
+    }
+    private boolean dryBellStand(int x,int z){
+        return is(x,39,z,Blocks.SMOOTH_STONE)&&standing(x,40,z);
     }
     private boolean standing(int x,int y,int z){
         var q=at(x,y-1,z);var floor=get(x,y-1,z);

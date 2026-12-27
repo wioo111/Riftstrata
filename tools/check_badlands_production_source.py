@@ -7,6 +7,7 @@ from badlands_dead_tree_overlay import TREE_BRIDGES,FENCE_RAILS
 from badlands_telegraph_overlay import TELEGRAPH_BEAM
 from badlands_saloon_anchor_overlay import SALOON_ANCHOR
 from badlands_rear_kitchen_art_overlay import REAR_KITCHEN
+from badlands_saloon_guest_access_overlay import GUEST_ACCESS
 R=Path(__file__).resolve().parents[1]
 A=R/'art/world/badlands'; O=R/'src/main/resources/data/riftstrata/badlands_production'
 source=(A/'grid.bin').read_bytes(); original=json.loads((A/'integration.json').read_text())
@@ -31,7 +32,9 @@ assert manifest['saloonAnchorOverlay']==[dict(position=list(q),before=b,after=a)
 assert len(SALOON_ANCHOR)==5 and not set(SALOON_ANCHOR)&(set(doors)|set(TREE_BRIDGES)|set(FENCE_RAILS)|set(TELEGRAPH_BEAM))
 assert manifest['rearKitchenArtOverlay']==[dict(position=list(q),before=b,after=a)for q,(b,a)in REAR_KITCHEN.items()]
 assert not set(REAR_KITCHEN)&(set(doors)|set(TREE_BRIDGES)|set(FENCE_RAILS)|set(TELEGRAPH_BEAM)|set(SALOON_ANCHOR))
-expected_changes={**doors,**TREE_BRIDGES,**FENCE_RAILS,**TELEGRAPH_BEAM,**{q:a for q,(b,a)in SALOON_ANCHOR.items()},**{q:a for q,(b,a)in REAR_KITCHEN.items()}}
+assert manifest['saloonGuestAccessOverlay']==[dict(position=list(q),before=b,after=a)for q,(b,a)in GUEST_ACCESS.items()]
+assert not set(GUEST_ACCESS)&(set(doors)|set(TREE_BRIDGES)|set(FENCE_RAILS)|set(TELEGRAPH_BEAM)|set(SALOON_ANCHOR)|set(REAR_KITCHEN))
+expected_changes={**{q:a for q,(b,a)in GUEST_ACCESS.items()},**doors,**TREE_BRIDGES,**FENCE_RAILS,**TELEGRAPH_BEAM,**{q:a for q,(b,a)in SALOON_ANCHOR.items()},**{q:a for q,(b,a)in REAR_KITCHEN.items()}}
 added=sum(b=='air' for b,a in REAR_KITCHEN.values())
 old_names=old_palette.decode().splitlines()
 palette=(O/'palette.txt').read_text().splitlines()
@@ -55,9 +58,9 @@ changes={}
 for i,((a,),(b,)) in enumerate(zip(old_ids,new_ids)):
     if a!=b:
         x,r=divmod(i,224*112);z,y=divmod(r,112)
-        assert (old_names[a]=='dark_oak_fence' if (x,y,z)in FENCE_RAILS else old_names[a]=='chain' if (x,y,z)in TELEGRAPH_BEAM else old_names[a]==SALOON_ANCHOR[(x,y,z)][0] if (x,y,z)in SALOON_ANCHOR else old_names[a]==REAR_KITCHEN[(x,y,z)][0] if (x,y,z)in REAR_KITCHEN else a==0) and palette[b]==expected_changes[(x,y,z)]
+        assert (old_names[a]=='dark_oak_fence' if (x,y,z)in FENCE_RAILS else old_names[a]=='chain' if (x,y,z)in TELEGRAPH_BEAM else old_names[a]==SALOON_ANCHOR[(x,y,z)][0] if (x,y,z)in SALOON_ANCHOR else old_names[a]==REAR_KITCHEN[(x,y,z)][0] if (x,y,z)in REAR_KITCHEN else old_names[a]==GUEST_ACCESS[(x,y,z)][0] if (x,y,z)in GUEST_ACCESS else a==0) and palette[b]==expected_changes[(x,y,z)]
         changes[x,y,z]=palette[b]
-assert changes==expected_changes and exact_solids==2361613+added and manifest['sourceSolids']==2361613+added
+assert changes==expected_changes and exact_solids==2361613+added-len(GUEST_ACCESS) and manifest['sourceSolids']==2361613+added-len(GUEST_ACCESS)
 assert manifest['gridSHA']==sha(restored) and manifest['paletteSHA']==sha((O/'palette.txt').read_bytes())
 source=bytes(restored)
 v=array.array('H');v.frombytes(source)
@@ -80,7 +83,7 @@ for x in range(224):
         assert all(at(nx,y,nz) for nx,nz in ((x-1,z),(x+1,z),(x,z-1),(x,z+1)))
         if y>0:assert at(x,y-1,z)
         trimmed+=1
-assert trimmed==manifest['hiddenBasalSolidRows']==2019931 and exact_solids-trimmed==manifest['visibleOrTypedSolids']==341682+added
+assert trimmed==manifest['hiddenBasalSolidRows']==2019931 and exact_solids-trimmed==manifest['visibleOrTypedSolids']==341682+added-len(GUEST_ACCESS)
 assert manifest['saloonAnchorBand']==dict(column=[102,124],before=[30,40],after=[30,46],addedAirY=[41,42,43,44,45],addedSolidY=46) and band(102,124)==(30,46)
 assert all(palette[at(102,y,124)]=='air' for y in range(41,46))
 assert sum(hi-lo+1 for lo,hi in zip(mask[::2],mask[1::2]))==424753
@@ -130,6 +133,6 @@ for k in range(4):
                 a,b=rot(x,z,k); assert -8<=(a-112)//16<=8 and -8<=(b-112)//16<=8
 forbidden=[(k,rot(70,255,k)) for k in (1,2)]
 assert all(any((q-112)//16==-9 for q in p)for _,p in forbidden)
-print('SOURCE_STATIC exact 127 parts; prior 2361613 production solids plus rear kitchen overlay',len(REAR_KITCHEN),'cells,',added,'additional solids; visible/typed',exact_solids-trimmed,'hidden geology',trimmed,
+print('SOURCE_STATIC exact 127 parts; prior 2361613 production solids plus rear kitchen overlay',len(REAR_KITCHEN),'cells,',added,'additional solids; guest access removed',len(GUEST_ACCESS),'solids; visible/typed',exact_solids-trimmed,'hidden geology',trimmed,
       '; 24 groups/102 route segments, 26 caches, 21 encounter feet, 14 edits; 4 rotations/native +/-8 bounds')
 print('Native behavior, original authored routes, actual local support, protected old/stock interaction and cold survival remain to be tested.')

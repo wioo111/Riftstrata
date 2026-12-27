@@ -1366,7 +1366,7 @@
       ]
     }
   ],
-  "gridSHA": "a862c3c1534b185b9e5e9ba44884456d374a55683da1696608e256f2ece219d0",
+  "gridSHA": "c1bee2d5db13065260b0b0f6a6f3aacf21b3e90dd290c179b7c83e7c5d7b607f",
   "hiddenBasalSolidRows": 2019931,
   "integrationSHA": "2159a78cb244ff6f635ff3f674738d9d2d2846f7c0c6eb2c40b6248307de257d",
   "paletteSHA": "97015f11fdde405afea1f0669d7d68035173f70a0a617b25e45302c77946b665",
@@ -1444,7 +1444,7 @@
     "parts/069.bin.gz": "9ba5f79ae9a009d180e458d29783dde2069ee66f677cfc6f87ba93577a175bb0",
     "parts/070.bin.gz": "cf7123320d8d9ca8224aedb40a02163ddbb90f503975625f6327ca0c9c29be77",
     "parts/071.bin.gz": "a67a4e2aa9624e1fb9e58a7dfe0a4b641b770d1cbc68270a1144e38c53f1cbd6",
-    "parts/072.bin.gz": "3f52ce2eff73f26b17e8fe0fc1f92c050b275934035cbb3936d4b5afa1a6f138",
+    "parts/072.bin.gz": "c6c7b09f5841b2302282d1f76ba36eeae6a2090e7fcf2e039c7f43952be1f880",
     "parts/073.bin.gz": "21f20332380a97bfd99cffdd6dc23ee52d9dc274397c6881f544ec1f8f3d8012",
     "parts/074.bin.gz": "a27dd2341bc874fd055f7869e927cb2b49ee74038870994f9df77fd136988fc0",
     "parts/075.bin.gz": "b7fdd065cdb1e14c7c6c06bf2df82c52340a39bb60475b94c0c72a4a6eec33e3",
@@ -2122,7 +2122,45 @@
       ]
     }
   ],
-  "sourceSolids": 2361618,
+  "saloonGuestAccessOverlay": [
+    {
+      "after": "air",
+      "before": "stripped_mangrove_log",
+      "position": [
+        88,
+        41,
+        125
+      ]
+    },
+    {
+      "after": "air",
+      "before": "stripped_mangrove_log",
+      "position": [
+        88,
+        42,
+        125
+      ]
+    },
+    {
+      "after": "air",
+      "before": "spruce_planks",
+      "position": [
+        84,
+        41,
+        108
+      ]
+    },
+    {
+      "after": "air",
+      "before": "spruce_planks",
+      "position": [
+        84,
+        42,
+        108
+      ]
+    }
+  ],
+  "sourceSolids": 2361614,
   "telegraphBeamOverlay": [
     {
       "after": "stripped_spruce_log:axis=x",
@@ -2143,5 +2181,5 @@
       ]
     }
   ],
-  "visibleOrTypedSolids": 341687
+  "visibleOrTypedSolids": 341683
 }

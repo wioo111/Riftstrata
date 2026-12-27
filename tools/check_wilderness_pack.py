@@ -51,7 +51,7 @@ def check(jar):
         base=main+"badlands_production/"
         source=json.loads(z.read(base+"source-manifest.json"))
         source_dir=Path(__file__).resolve().parents[1]/"src/main/resources/data/riftstrata/badlands_production"
-        assert len(source["partsSHA"])==source["parts"]==127 and source["sourceSolids"]==2361618 and len(source["rearKitchenArtOverlay"])==57 and sum(row["before"]=="air" for row in source["rearKitchenArtOverlay"])==5 and len(source["productionOverlay"])==4 and len(source["deadTreeOverlay"])==116 and len(source["deadTreeRailOverlay"])==35 and len(source["telegraphBeamOverlay"])==2 and len(source["saloonAnchorOverlay"])==5
+        assert len(source["partsSHA"])==source["parts"]==127 and source["sourceSolids"]==2361614 and len(source["saloonGuestAccessOverlay"])==4 and all(row["after"]=="air"for row in source["saloonGuestAccessOverlay"]) and len(source["rearKitchenArtOverlay"])==57 and sum(row["before"]=="air" for row in source["rearKitchenArtOverlay"])==5 and len(source["productionOverlay"])==4 and len(source["deadTreeOverlay"])==116 and len(source["deadTreeRailOverlay"])==35 and len(source["telegraphBeamOverlay"])==2 and len(source["saloonAnchorOverlay"])==5
         assert z.read(base+"parts.tsv")== (source_dir/"parts.tsv").read_bytes()
         assert z.read(base+"palette.txt")== (source_dir/"palette.txt").read_bytes()
         assert z.read(base+"integration.json")== (source_dir/"integration.json").read_bytes()

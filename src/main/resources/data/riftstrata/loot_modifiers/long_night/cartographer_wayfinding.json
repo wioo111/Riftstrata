@@ -83,6 +83,10 @@
         {
           "condition": "forge:loot_table_id",
           "loot_table_id": "riftstrata:chests/wilderness/reshape_court_relic"
+        },
+        {
+          "condition": "forge:loot_table_id",
+          "loot_table_id": "riftstrata:chests/wilderness/reshape_court_crown"
         }
       ]
     }

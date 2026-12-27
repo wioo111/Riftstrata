@@ -75,7 +75,9 @@ assert set(terms)==set(source_pairs)|{'minecraft:chests/village/village_cartogra
 assert len(terms)==len(set(terms)) and glm['cartographer'] is True
 global_index=json.loads((data/'forge/loot_modifiers/global_loot_modifiers.json').read_text())['entries']
 assert global_index.count('riftstrata:long_night/cartographer_wayfinding')==1
-assert len(source_pairs)==17 and (routes-set(source_pairs.values()))=={'wild_badlands_settlement'}
+assert len(source_pairs)==18 and (routes-set(source_pairs.values()))=={'wild_badlands_settlement'}
+assert all(source_pairs['riftstrata:chests/wilderness/reshape_court_'+suffix]=='far_rift_ring' for suffix in ('relic','crown'))
+assert all(c['condition']=='forge:loot_table_id' for c in glm['conditions'][0]['terms'])
 assert 'BiomeTags.IS_BADLANDS' in src('longnight/FieldRouteLoot.java')
 assert source_pairs['riftstrata:chests/wilderness/hunter']=='lost_village'
 field=src('longnight/FieldRouteLoot.java')
@@ -100,7 +102,7 @@ row,state=chests[0]
 assert tuple(struct.unpack('>i',n)[0]for n in row[b'pos'][1][1])==(4,2,16)
 assert state[b'Properties']==(10,{b'facing':(8,b'east'),b'type':(8,b'single'),b'waterlogged':(8,b'false')})
 assert row[b'nbt'][1][b'LootTable']==(8,b'riftstrata:chests/wilderness/hunter')
-print('PASS 17 actual registered field-loot table filters, exact camp chest and optional unlocated record, existing 10 targets including badlands minecart split')
+print('PASS 18 actual registered field-loot table filters, exact camp chest and optional unlocated record, existing 10 targets including badlands minecart split')
 # Independent finite source/admission model, explicitly not a native runtime.
 # Original first genuine chest context (including no shared-pool spoof) and
 # actual load/stock/owned/recipient controls are all mandatory before a note.

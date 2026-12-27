@@ -390,6 +390,20 @@ def full_gallery(length):
         # Deep recessed windows and repeated authentic rib construction, not a closed featureless tube.
         if x in (0,6) and y in (2,3,4) and z%8 in (3,4,5):mat='glass'
         b.put(x,y,z,mat)
+    if length>=56:
+        # Long submerged public connectors need a genuine midpoint air bell,
+        # not a new corridor, shaft, or reward. Keep the original five-wide
+        # lower passage (y=1..3), every original port and all roof/wall rows.
+        # The two-by-three dry head pocket opens ONLY downward into water.
+        mid=length//2
+        for x in (1,2):
+            for z in range(mid-1,mid+2):
+                for y in (4,5):b.put(x,y,z,"air")
+        for z in (mid-2,mid+2):
+            for x in (1,2):
+                for y in (4,5):b.put(x,y,z,P)
+        for z in range(mid-2,mid+3):
+            for y in (4,5):b.put(3,y,z,S if (y,z)==(4,mid) else "glass")
     return b
 
 def full_turn(faces):

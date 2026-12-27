@@ -288,6 +288,47 @@ def living_rail_room(role):
         a.box((1, 0, 3), (5, 0, 3), "yellow_terracotta")
         a.sign(5, 1, 3, ["Power station", "Switch the lamp", "动力站：扳动拉杆"])
         a.entity("riftstrata:copper_sentinel", (1.5, 1.0, 4.5), (1, 1, 4))
+        # A service switch room, not the generic closed brick shell: retain
+        # the native lever/lamp, both rods, sign and exact resident/entrance.
+        # Raised central roof retains the entire interior ceiling; only the
+        # top course over solid lateral walls is stepped back, within 7x5x9.
+        for x in (0, 6):
+            for z in range(2, 7):
+                assert a.blocks[x, 4, z][0] == BRICK
+                a.put(x, 4, z, AIR)
+                a.put(x, 3, z, TRIM)
+            for z in range(1, 8):
+                a.put(x, 1, z, "stone_bricks")
+        # Four grounded bearings carry the two transverse headers. Existing
+        # rear lights remain physically seated, and the center high opening
+        # remains two blocks tall and three blocks wide.
+        for z in (1, 7):
+            for x in (1, 5):
+                a.put(x, 0, z, "stone_bricks")
+                for y in (1, 2):
+                    assert a.blocks[x, y, z][0] == AIR
+                    a.put(x, y, z, "polished_deepslate" if y == 1 else TRIM)
+                if z == 1:
+                    assert a.blocks[x, 3, z][0] == AIR
+                    a.put(x, 3, z, TRIM)
+            for x in (2, 3, 4):
+                assert a.blocks[x, 3, z][0] == AIR
+                a.put(x, 3, z, TRIM)
+        # Wall-backed original power panel and grounded receiver rods.
+        for x in (1, 5):
+            for y in (1, 2, 3):a.put(x, y, 0, "stone_bricks")
+        for x in (2, 4):
+            for y in (1, 2, 3):a.put(x, y, 0, TRIM)
+            a.put(x, 0, 1, TRIM)
+        for y in (1, 2, 3):a.put(3, y, 0, "chiseled_deepslate")
+        # Floor inlay visually traces the service approach; existing yellow
+        # mandatory marker strip is untouched, and the actual lamp is still
+        # operated by the original vanilla lever, not a second circuit.
+        for z in (1, 2, 4, 5, 6, 7):a.put(3, 0, z, TRIM)
+        for x in (2, 4):
+            for y in (1, 2):a.put(x, y, 8, "stone_bricks")
+        for x in (2, 3, 4):a.put(x, 3, 8, TRIM)
+
     elif role == "storage":
         # No idle cart or ticking hopper is generated. The marked dock lets
         # players install and operate their own vanilla loading system.

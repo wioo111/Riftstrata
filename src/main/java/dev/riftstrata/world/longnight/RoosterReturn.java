@@ -337,6 +337,7 @@ public final class RoosterReturn {
     @SubscribeEvent public static void bloodDrop(LivingDropsEvent e){
         if(!(e.getEntity() instanceof Mob m)||!(e.getSource().getEntity() instanceof ServerPlayer p)
             ||p.serverLevel()!=m.level()||!eventSpawn.test(m)||m.getPersistentData().getBoolean("riftstrataRoosterDropped"))return;
+        if(!p.serverLevel().getGameRules().getBoolean(net.minecraft.world.level.GameRules.RULE_DOMOBLOOT))return;
         m.getPersistentData().putBoolean("riftstrataRoosterDropped",true);
         if(m.getRandom().nextInt(40)==0)e.getDrops().add(new ItemEntity(m.level(),m.getX(),m.getY(),m.getZ(),new ItemStack(HEAD.get())));
     }

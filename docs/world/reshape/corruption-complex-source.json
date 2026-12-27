@@ -22,7 +22,7 @@
       "authoredResidents": 9,
       "asset": "rift_complex_0.nbt",
       "sourceSHA256": "bdae0e619e31111bd1ff10e88c01d72eb25315eb60ebc275e7c6d42f80bc4abc",
-      "assetSHA256": "18095f38d65055497f1d0ba29dfb015eafe275c43a4ba40c0ebf9b824f4693b3"
+      "assetSHA256": "84ed241dbc528d91debaaf7c1597c7fe03b3bb754257f6bb1fe8fb946d4d47fe"
     },
     {
       "size": [
@@ -45,7 +45,7 @@
       "authoredResidents": 9,
       "asset": "rift_complex_1.nbt",
       "sourceSHA256": "db5f4ac8c421da2ba75055171b9d12f1b19fe1f6e04734159d9f388df5758184",
-      "assetSHA256": "618e328967815957d7954de4809d85f95cbbb16e206ad542ff828d7f090421d8"
+      "assetSHA256": "b98d2317265a2e0b126611e7598ba7d70de9e6d90c18c80f724996bcb2375c75"
     }
   ]
 }

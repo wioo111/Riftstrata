@@ -420,10 +420,17 @@ def template(raw,variant):
     for x,y,z in ((58,28,102),(58,27,102),(57,28,103),(57,27,103),(57,26,103)):
         art((x,y,z),'air','riftstrata:corruption_rock')
     art((57,25,103),'air','crying_obsidian')
-    # Two concealed pale-violet native luminous nodes in the hanging tissue
-    # reveal its contour. No invisible light or global brightness setting.
-    for p in ((60,25,104),(60,25,106)):
-        art(p,'corruption_rock','pearlescent_froglight',{'axis':'y'})
+    # The two visible white faces broke the tissue silhouette in actual
+    # first-person views. Recess the same two lights in the upper root.
+    # Front/rear tissue baffles leave lateral air paths for indirect spill.
+    for x,z in product((60,61),(104,106)):
+        art((x,27,z),'air','riftstrata:corruption_rock')
+    art((60,27,105),'corruption_rock','pearlescent_froglight',{'axis':'y'})
+    art((61,27,105),'air','pearlescent_froglight',{'axis':'y'})
+    # A second visible working lamp marks the actual gallery turn beyond
+    # the near lintel; its former focal barrel and return lane remain clear.
+    expect((36,23,88),'polished_blackstone')
+    art((36,22,88),'air','lantern',{'hanging':'true','waterlogged':'false'})
     # Distinguish channel and shelf at their usable edge, not the centerline.
     art((53,18,108),'air','lantern',{'hanging':'false','waterlogged':'false'})
     art((66,19,108),'air','soul_lantern',{'hanging':'false','waterlogged':'false'})

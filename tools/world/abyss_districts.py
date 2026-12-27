@@ -310,6 +310,52 @@ def functional_decks(b,i,core):
      assert repairs<=128
     assert all(b.blocks[k]==v for k,v in fixed.items())
 
+def ossuary_memorial_approach(b):
+    # Floodwater passes freely along the five-wide public nave. The bone ribs
+    # rise from the existing piers rather than leaving a flat lintel overhead.
+    # The outer memorial screen frames the old inner threshold; side niches
+    # face the nave, while the elevated bone terraces and all wells stay open.
+    before=dict(b.blocks)
+    wet=lambda p: before.get(p)==(abyss.state(W),None)
+    protected={(x,y,z) for x in range(10,15) for z in range(25,31) for y in range(2,7)}
+    protected|={(x,y,z) for x in (9,10) for z in (25,26) for y in range(2,17)}
+    def place(x,y,z,kind,**props):
+      p=(x,y,z);assert p not in protected and wet(p),(p,before.get(p))
+      b.put(*p,kind,**props)
+    # Five old lintel blocks become real clear water; raised inner arch keeps
+    # the same two pier bases, sign, public mouth, and every overhead deck.
+    for x in range(10,15):
+      p=(x,7,27);assert before[p][0][0] in ('minecraft:bone_block','minecraft:sea_lantern') and before[p][1] is None
+      b.put(*p,W)
+    for x in (9,15):
+      for y in (8,9):place(x,y,27,'bone_block',axis='y')
+    for x in (10,14):
+      for y in (9,10):place(x,y,27,'bone_block',axis='x')
+    for x in (11,13):
+      for y in (10,11):place(x,y,27,'bone_block',axis='x')
+    place(12,11,27,L)
+    # Broader outer rib is attached directly to the older outer pier pair.
+    # Two interlocking shoulders and the central lantern leave a high arch.
+    for x in (9,15):
+      for y in (8,9):place(x,y,30,'bone_block',axis='x')
+    for x in (10,14):
+      for y in (9,10):place(x,y,30,'bone_block',axis='x')
+    for x in (11,13):
+      for y in (10,11):place(x,y,30,'bone_block',axis='x')
+    place(12,11,30,L)
+    # Longitudinal stone ridge gives the two openings a legible canopy, not
+    # two freestanding decorative rings. Light leads inward at both ends.
+    for z in (28,29):
+      place(12,11,z,'calcite')
+      for x in (9,15):place(x,8,z,'bone_block',axis='z')
+    # Low flanking memorial shelves share real founded bed; offset standing
+    # areas remain available from either side without narrowing the nave.
+    for x in (7,17):
+      for z in (28,29):
+        place(x,2,z,'dark_prismarine')
+        place(x,3,z,'calcite' if z==28 else 'chiseled_stone_bricks')
+    assert all(b.blocks[p]==v for p,v in before.items() if p[0]<25 and p[2]<25 or v[1] is not None or p in protected)
+
 def full_body(i):
     b=body(i);prior=dict(b.blocks);abyss.SIZE=(31,27,31)
     for x in range(31):
@@ -376,6 +422,7 @@ def full_body(i):
        b.put(x,13,28,P);b.put(x,14,28,L if x%3==0 else 'prismarine')
       small_refuge(b,27,17,'prismarine')
     functional_decks(b,i,prior)
+    if i==3:ossuary_memorial_approach(b)
     # Old core byte-semantic rows, source BEs and all existing resident positions untouched.
     assert all(b.blocks[k]==v for k,v in prior.items())
     return b

@@ -12,6 +12,48 @@ DATA = ROOT / "src/main/resources/data/riftstrata"
 BASE = "ed6bf2472698832cfc18b580b308000ab779adbdd2707fdd3a1ba558fceb2c46"
 PLACEHOLDER = re.compile(r"%(?:\d+\$)?[sdif]|%%")
 
+# Minecraft TranslatableContents.decomposeTemplate uses an explicit 1-based
+# index when present, otherwise increments its own implicit argument counter.
+# Locale authors may reorder explicit argument references; preserve actual
+# resolved index/type and occurrence count, including literal %% escapes.
+POSITIONAL_PLACEHOLDER = re.compile(r"%(?:(\d+)\$)?([sdif])|%%")
+
+def placeholder_signature(value):
+    implicit = 0
+    result = Counter()
+    for match in POSITIONAL_PLACEHOLDER.finditer(value):
+        if match[0] == "%%":
+            result[(None, "%")] += 1
+            continue
+        explicit, kind = match.groups()
+        if explicit is None:
+            implicit += 1
+            index = implicit
+        else:
+            index = int(explicit)
+            assert index > 0, value
+        # Native TranslatableContents recognizes only s (and exact %%).
+        assert kind == "s", value
+        result[(index, kind)] += 1
+    return result
+
+def assert_placeholder_contract():
+    sig = placeholder_signature
+    assert sig("%2$s / %1$s / %3$s") == sig("%1$s / %2$s / %3$s")
+    assert sig("%s %s") == sig("%2$s %1$s")
+    assert sig("%3$s / %s / %s") == sig("%2$s %3$s %1$s")
+    for wrong in ("%1$s %1$s", "%1$s", "%1$s %2$s %2$s", "%1$s %3$s", "%s %s %%"):
+        assert sig(wrong) != sig("%s %s"), wrong
+    assert sig("15% slower") == sig("慢15%")
+    for bad in ("%0$s", "%2$d", "%f", "%i"):
+        try:
+            sig(bad)
+        except AssertionError:
+            pass
+        else:
+            raise AssertionError(bad)
+
+
 def unique(pairs):
     d = {}
     for k, v in pairs:
@@ -39,6 +81,7 @@ def group(key):
     return "other feedback/UI"
 
 def main():
+    assert_placeholder_contract()
     en, zh = (load(ASSETS / f"lang/{locale}.json") for locale in ("en_us", "zh_cn"))
     assert en.keys() == zh.keys(), (en.keys() - zh.keys(), zh.keys() - en.keys())
     # These dedicated Shift renderers split intentional newlines into separate
@@ -52,7 +95,7 @@ def main():
                      for locale in ("zh_cn", "en_us")}
     for k in en:
         assert isinstance(zh[k], str) and isinstance(en[k], str) and zh[k].strip() and en[k].strip(), k
-        assert PLACEHOLDER.findall(zh[k]) == PLACEHOLDER.findall(en[k]), k
+        assert placeholder_signature(zh[k]) == placeholder_signature(en[k]), k
         for locale, val in (("zh_cn",zh[k]),("en_us",en[k])):
             if "\n" in val:
                 assert split_content[locale].get(k) == val and all(part.strip() for part in val.split("\n")), k
@@ -116,7 +159,9 @@ def main():
     assert body.index("isOnCooldown(this)") < body.index("if (spell == Spell.WING)") < body.index("PlayerProgression.cast(")
     assert body.count("displayClientMessage(Component.translatable(refusal), true)") == 1
     assert body.count("() -> PlayerProgression.wingReady(caster)") == 1
-    helper = wing[wing.index("private static String wingRefusal("):wing.index("private void launch(")]
+    helper_start = wing.index("private static String wingRefusal(")
+    helper_end = wing.index("\n    }\n", helper_start) + len("\n    }\n")
+    helper = wing[helper_start:helper_end]
     assert helper.index("if (grounded)") < helper.index("ready.getAsBoolean()")
     assert helper.count("ready.getAsBoolean()") == 1
     current_guide = (ROOT/"docs/PLAYER_GUIDE.zh-CN.md").read_text(encoding="utf8")

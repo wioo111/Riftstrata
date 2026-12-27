@@ -753,3 +753,50 @@ for x,z in ((70,17),(98,11)):
     cell(x,31,z,'mossy_cobblestone');cell(x,32,z,'suspicious_gravel')
     cell(x+1,32,z,'gravel')
     archaeology.append(dict(block=[x,32,z],table='riftstrata:archaeology/village'))
+
+# Shelter intake: a repaired communal pantry above the original refuge stair.
+# Two worn masonry cart edges peel away from the old road toward the existing
+# open western door. Keep the actual center route and open door unchanged.
+for z in (78,80):
+    for x in range(86,91):
+        assert g(x,27,z) in ('coarse_dirt','packed_mud') and g(x,28,z)=='air'
+        cell(x,27,z,'mossy_cobblestone' if x<89 else 'polished_andesite')
+for z in (77,81):
+    for y in range(28,32):
+        assert g(91,y,z)=='mossy_cobblestone'
+        cell(91,y,z,'stripped_spruce_log')
+for z in range(77,82):
+    assert g(91,32,z)=='mossy_cobblestone'
+    cell(91,32,z,'spruce_log:axis=z')
+# Interior handling aisle runs from the entrance to the stair turn. Its two
+# floor edges are hard wearing stone, not a new passage or blocked luggage.
+for z in range(81,90):
+    for x in (93,95):
+        assert g(x,27,z)=='mossy_cobblestone' and g(x,28,z)=='air'
+        cell(x,27,z,'polished_andesite')
+# Three ties sit on the actual two wall bearings. The stepped rafters directly
+# meet each roof slab; their short vertical webs close the old floating roof.
+for z in (81,85,89):
+    for x in range(91,107):
+        roof=34+min(3,(x-91)//4)
+        assert g(x,roof,z).startswith('spruce_stairs')
+        if 91<x<106:
+            assert g(x,32,z)=='air'
+            cell(x,32,z,'spruce_log:axis=x')
+        else:
+            assert g(x,32,z)in ("mossy_cobblestone","spruce_log:axis=z")
+        for y in range(33,roof):
+            if g(x,y,z)=='air':cell(x,y,z,'spruce_log' if y<roof-1 else 'spruce_log:axis=x')
+            else:assert g(x,y,z).startswith('spruce_log')
+# Make the old three-lane descent legible in both directions. At these precise
+# bearing intervals the side stone becomes rough sill, anchored timber jamb
+# and cross-header. No step, three-head clearance, refuge room or well changes.
+for z in (82,85,88):
+    y=27-(92-z)
+    for x in (96,100):
+        for dy in (0,1,2,3):
+            assert g(x,y+dy,z)=='stone_bricks'
+            cell(x,y+dy,z,'mossy_cobblestone' if dy==0 else 'stripped_spruce_log')
+    for x in range(96,101):
+        assert g(x,y+4,z) in ('stone_bricks','mossy_cobblestone')
+        cell(x,y+4,z,'spruce_log:axis=x')

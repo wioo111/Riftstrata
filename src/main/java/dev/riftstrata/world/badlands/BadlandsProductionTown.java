@@ -30,6 +30,11 @@ import net.minecraftforge.registries.RegistryObject;
  * surrounding height selects datum/approach, never a favorable seed or alternate root. */
 public final class BadlandsProductionTown extends Structure {
     public static final int VERSION=2,SIZE=224,GROUND=34;
+    private static final int OFFSET_VERSION=3;
+    private record Offset(int x,int z){}
+    // Legacy centered geometry first; bounded same-root, chunk-aligned alternatives only after definite conflict.
+    private static final List<Offset> ORIGINS=List.of(new Offset(0,0),new Offset(0,-16),new Offset(-16,0),
+        new Offset(0,16),new Offset(16,0),new Offset(-16,-16),new Offset(16,-16),new Offset(-16,16),new Offset(16,16));
     private static final Codec<BadlandsProductionTown> CODEC=RecordCodecBuilder.create(i->i.group(
         settingsCodec(i)).apply(i,BadlandsProductionTown::new));
     private static final DeferredRegister<StructureType<?>> TYPES=DeferredRegister.create(Registries.STRUCTURE_TYPE,"riftstrata");
@@ -90,11 +95,26 @@ public final class BadlandsProductionTown extends Structure {
         public Vec3 entryPoint(){return world(new Vec3(91.5,35,198.5));}
         public Direction entryDirection(){return world(Direction.NORTH);}
         public boolean valid(){
-            return version==VERSION&&origin.getX()==root.getMinBlockX()-112&&origin.getZ()==root.getMinBlockZ()-112
-                &&adaptiveApproachMode>=1&&adaptiveApproachMode<=4&&adaptiveApproachEndX>=66&&adaptiveApproachEndX<=77
+            boolean centered=origin.getX()==root.getMinBlockX()-112&&origin.getZ()==root.getMinBlockZ()-112;
+            boolean permittedOrigin=version==VERSION&&centered;
+            if(version==OFFSET_VERSION&&!centered){
+                long dx=origin.getX()-(16L*root.x-112),dz=origin.getZ()-(16L*root.z-112);
+                // Exact same native StructureStart root; every whole piece must remain discoverable by vanilla ±8 references.
+                permittedOrigin=dx>=-16&&dx<=16&&dz>=-16&&dz<=16
+                    &&ORIGINS.contains(new Offset((int)dx,(int)dz))&&ownsCorners(0,223,0,223)
+                    &&ownsCorners(64,79,224,adaptiveApproachMode==3?255:239);
+            }
+            return permittedOrigin&&adaptiveApproachMode>=1&&adaptiveApproachMode<=4&&adaptiveApproachEndX>=66&&adaptiveApproachEndX<=77
                 &&adaptiveApproachEnd>=-384&&adaptiveApproachEnd<=384
                 &&(adaptiveApproachMode!=3||rotation==Rotation.NONE||rotation==Rotation.COUNTERCLOCKWISE_90)
                 &&(adaptiveApproachMode!=4||rotation==Rotation.CLOCKWISE_90||rotation==Rotation.CLOCKWISE_180);
+        }
+        private boolean ownsCorners(int x0,int x1,int z0,int z1){
+            for(int x:new int[]{x0,x1})for(int z:new int[]{z0,z1}){
+                var q=new ChunkPos(world(new BlockPos(x,0,z)));
+                if(Math.abs((long)q.x-root.x)>8||Math.abs((long)q.z-root.z)>8)return false;
+            }
+            return true;
         }
         public CompoundTag save(){
             var t=new CompoundTag();t.putInt("TownVersion",version);t.putInt("TownRootX",root.x);t.putInt("TownRootZ",root.z);
@@ -124,7 +144,7 @@ public final class BadlandsProductionTown extends Structure {
         if(!hostEligible(c))return Optional.empty();
         var terrain=new TerrainMemo(c);var excluded=EnumSet.noneOf(Rotation.class);
         for(var stage:ApproachStage.values()){
-            var options=candidates(c,terrain,stage,excluded);
+            var options=candidates(c,terrain,stage,excluded,ORIGINS.get(0));
             if(!options.isEmpty())return Optional.of(options.get(0).instance());
         }
         return Optional.empty();
@@ -200,10 +220,11 @@ public final class BadlandsProductionTown extends Structure {
         return first;
     }
     private enum ApproachStage { DIRECT, EXTERIOR_BANK, UNGUIDED }
-    private static List<Candidate> candidates(GenerationContext c,TerrainMemo terrain,ApproachStage stage,Set<Rotation> excluded){
+    private static List<Candidate> candidates(GenerationContext c,TerrainMemo terrain,ApproachStage stage,Set<Rotation> excluded,Offset offset){
         final int lo=c.heightAccessor().getMinBuildHeight(),hi=c.heightAccessor().getMaxBuildHeight();
         if(hi-lo<120)return List.of();
-        int bx=c.chunkPos().getMinBlockX()-112,bz=c.chunkPos().getMinBlockZ()-112;
+        int bx=c.chunkPos().getMinBlockX()-112+offset.x(),bz=c.chunkPos().getMinBlockZ()-112+offset.z();
+        int version=offset.x()==0&&offset.z()==0?VERSION:OFFSET_VERSION;
         int[] h=new int[196];int k=0;
         for(int x=8;x<224;x+=16)for(int z=8;z<224;z+=16)
             h[k++]=terrain.height(bx+x,bz+z)-1;
@@ -217,7 +238,11 @@ public final class BadlandsProductionTown extends Structure {
             Rotation r=Rotation.values()[(first+i)&3];
             if(excluded.contains(r))continue;
             boolean positive=r==Rotation.NONE||r==Rotation.COUNTERCLOCKWISE_90;
-            var plain=new Instance(c.chunkPos(),origin,r,VERSION,GROUND,positive?3:4,70);
+            var plain=new Instance(c.chunkPos(),origin,r,version,GROUND,positive?3:4,70);
+            // Shifted invalid directions do not issue even a detached approach terrain query.
+            // Mode 1/2 share their full piece footprint; 3/4 may extend differently.
+            if(version==OFFSET_VERSION&&!(stage==ApproachStage.DIRECT
+                    ?new Instance(c.chunkPos(),origin,r,version,GROUND,1,70):plain).valid())continue;
             if(stage==ApproachStage.DIRECT){
                 for(int x=66;x<=77;x++){
                     BlockPos q=plain.world(new BlockPos(x,0,240));
@@ -230,7 +255,7 @@ public final class BadlandsProductionTown extends Structure {
                     }else if(dryBank(col,top,q,lo)&&col.getBlock(top+1).isAir()&&col.getBlock(top+2).isAir()){
                         mode=1;end=top-base;
                     }else continue;
-                    var proposed=new Instance(c.chunkPos(),origin,r,VERSION,end,mode,x);
+                    var proposed=new Instance(c.chunkPos(),origin,r,version,end,mode,x);
                     if(!BadlandsAdaptiveApproach.fits(proposed,lo,hi))continue;
                     long rank=Math.abs((long)end-GROUND)*16+Math.abs(x-70)+(mode==2?128:0);
                     options.add(new Candidate(proposed,rank));
@@ -241,7 +266,7 @@ public final class BadlandsProductionTown extends Structure {
                     int firstFloor=exteriorGrade(terrain,plain,x,gateZ);
                     if(firstFloor==Integer.MAX_VALUE)continue;
                     int end=firstFloor-base;
-                    var deck=new Instance(c.chunkPos(),origin,r,VERSION,end,positive?3:4,x);
+                    var deck=new Instance(c.chunkPos(),origin,r,version,end,positive?3:4,x);
                     if(!BadlandsAdaptiveApproach.fits(deck,lo,hi))continue;
                     // Direct ranks always precede these proposals; unwitnessed legacy fallback follows.
                     options.add(new Candidate(deck,8_000L+Math.abs((long)end-GROUND)+Math.abs(x-70)));
@@ -251,7 +276,7 @@ public final class BadlandsProductionTown extends Structure {
                 var outside=plain.world(new BlockPos(70,GROUND,exteriorZ));
                 int landing=terrain.height(outside.getX(),outside.getZ());
                 int fallback=Math.max(lo+4,Math.min(hi-6,landing))-base;
-                var deck=new Instance(c.chunkPos(),origin,r,VERSION,fallback,positive?3:4,70);
+                var deck=new Instance(c.chunkPos(),origin,r,version,fallback,positive?3:4,70);
                 if(BadlandsAdaptiveApproach.fits(deck,lo,hi))options.add(new Candidate(deck,10_000L+Math.abs((long)fallback-GROUND)));
             }
         }
@@ -265,40 +290,44 @@ public final class BadlandsProductionTown extends Structure {
         if(!hostEligible(c))return new NativePlan(Verdict.CONFLICT,Optional.empty(),List.of(),q->Verdict.CLEAR);
         var terrain=new TerrainMemo(c);
         NativeStructureProtection.Survey survey=null;
-        var excludedRotations=EnumSet.noneOf(Rotation.class);
         int min=c.heightAccessor().getMinBuildHeight(),max=c.heightAccessor().getMaxBuildHeight()-1;
-        boolean considered=false;
-        // Do not query exterior columns at all for a successful or unresolved direct admission.
-        for(var stage:ApproachStage.values()){
-            var alternatives=candidates(c,terrain,stage,excludedRotations);
-            if(alternatives.isEmpty())continue;
-            considered=true;
-            if(survey==null)survey=confined==null?NativeStructureProtection.begin(c):NativeStructureProtection.begin(c,confined);
-            for(var option:alternatives){
-                var i=option.instance();if(excludedRotations.contains(i.rotation()))continue;
-                Relation relation;
-                try{relation=new Relation(c,i,terrain);}catch(RuntimeException invalid){return new NativePlan(Verdict.UNKNOWN,Optional.empty(),List.of(),q->Verdict.UNKNOWN);}
-                BoundingBox search=new BoundingBox(i.origin().getX()-32,min,i.origin().getZ()-32,
-                    i.origin().getX()+255,max,i.origin().getZ()+255);
-                Verdict result=Verdict.CLEAR;
-                for(String family:List.of("villages","pillager_outposts","ruined_portals","mineshafts","strongholds",
-                    "desert_pyramids","jungle_temples","swamp_huts","igloos","trail_ruins","ancient_cities","woodland_mansions",
-                    "ocean_monuments","shipwrecks","ocean_ruins","buried_treasures")){
-                    result=survey.checkStock("minecraft:"+family,search,8,relation::apply);
-                    if(result!=Verdict.CLEAR)break;
+        for(var offset:ORIGINS){
+            var excludedRotations=EnumSet.noneOf(Rotation.class);
+            boolean considered=false,hadConflict=false;
+            // Do not query exterior columns at all for a successful or unresolved direct admission.
+            for(var stage:ApproachStage.values()){
+                var alternatives=candidates(c,terrain,stage,excludedRotations,offset);
+                if(alternatives.isEmpty())continue;
+                considered=true;
+                if(survey==null)survey=confined==null?NativeStructureProtection.begin(c):NativeStructureProtection.begin(c,confined);
+                for(var option:alternatives){
+                    var i=option.instance();if(excludedRotations.contains(i.rotation()))continue;
+                    Relation relation;
+                    try{relation=new Relation(c,i,terrain);}catch(RuntimeException invalid){return new NativePlan(Verdict.UNKNOWN,Optional.empty(),List.of(),q->Verdict.UNKNOWN);}
+                    BoundingBox search=new BoundingBox(i.origin().getX()-32,min,i.origin().getZ()-32,
+                        i.origin().getX()+255,max,i.origin().getZ()+255);
+                    Verdict result=Verdict.CLEAR;
+                    for(String family:List.of("villages","pillager_outposts","ruined_portals","mineshafts","strongholds",
+                        "desert_pyramids","jungle_temples","swamp_huts","igloos","trail_ruins","ancient_cities","woodland_mansions",
+                        "ocean_monuments","shipwrecks","ocean_ruins","buried_treasures")){
+                        result=survey.checkStock("minecraft:"+family,search,8,relation::apply);
+                        if(result!=Verdict.CLEAR)break;
+                    }
+                    var boxes=new ArrayList<BoundingBox>(129);
+                    for(int n=0;n<(i.adaptiveApproachMode()==3?129:128);n++)boxes.add(BadlandsProductionPiece.bounds(i,n));
+                    if(result==Verdict.CLEAR)result=survey.checkDirected("riftstrata:wild_badlands_settlement","riftstrata:far_rift_gate",
+                        search,2,boxes,relation::apply,NativeStructureProtection::knownDirected);
+                    // Only a definite actual overlap permits a different geometry at this SAME native root.
+                    // Uncertain source/stock metadata never manufactures a successful alternate.
+                    if(result==Verdict.UNKNOWN)return new NativePlan(result,Optional.empty(),List.of(),q->Verdict.UNKNOWN);
+                    if(result==Verdict.CONFLICT){hadConflict=true;if(relation.coreConflict)excludedRotations.add(i.rotation());continue;}
+                    return new NativePlan(Verdict.CLEAR,Optional.of(i),List.copyOf(boxes),relation::apply);
                 }
-                var boxes=new ArrayList<BoundingBox>(129);
-                for(int n=0;n<(i.adaptiveApproachMode()==3?129:128);n++)boxes.add(BadlandsProductionPiece.bounds(i,n));
-                if(result==Verdict.CLEAR)result=survey.checkDirected("riftstrata:wild_badlands_settlement","riftstrata:far_rift_gate",
-                    search,2,boxes,relation::apply,NativeStructureProtection::knownDirected);
-                // Only a definite actual overlap permits a different geometry at this SAME native root.
-                // Uncertain source/stock metadata never manufactures a successful alternate.
-                if(result==Verdict.UNKNOWN)return new NativePlan(result,Optional.empty(),List.of(),q->Verdict.UNKNOWN);
-                if(result==Verdict.CONFLICT){if(relation.coreConflict)excludedRotations.add(i.rotation());continue;}
-                return new NativePlan(Verdict.CLEAR,Optional.of(i),List.copyOf(boxes),relation::apply);
             }
+            // A centered unresolved/no-fit plan is not permission to move it. Only witnessed conflict reaches another origin.
+            if(offset.equals(ORIGINS.get(0))&&(!considered||!hadConflict))
+                return new NativePlan(Verdict.UNKNOWN,Optional.empty(),List.of(),q->Verdict.UNKNOWN);
         }
-        if(!considered)return new NativePlan(Verdict.UNKNOWN,Optional.empty(),List.of(),q->Verdict.UNKNOWN);
         return new NativePlan(Verdict.CONFLICT,Optional.empty(),List.of(),q->Verdict.CLEAR);
     }
     public static Optional<Instance> nativeAdmission(GenerationContext c){return nativePlan(c,null).instance();}

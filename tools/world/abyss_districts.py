@@ -356,6 +356,30 @@ def ossuary_memorial_approach(b):
         place(x,3,z,'calcite' if z==28 else 'chiseled_stone_bricks')
     assert all(b.blocks[p]==v for p,v in before.items() if p[0]<25 and p[2]<25 or v[1] is not None or p in protected)
 
+def ossuary_east_air_approach(b):
+    # A real east gallery meets the five-wide lower mouth at the outer wall.
+    # Warm low marker pairs are the existing refuge/return color. The opening
+    # remains fully wet; the old glass bell and its lower entry are untouched.
+    before=dict(b.blocks)
+    public={(x,y,z) for x in range(25,31) for y in range(2,7) for z in range(10,15)}
+    wells={(x,y,z) for x in (25,26) for z in (15,16) for y in range(2,12)}
+    def wet(x,y,z,m,**props):
+      p=(x,y,z);assert p not in public|wells and before.get(p)==(abyss.state(W),None),(p,before.get(p))
+      b.put(*p,m,**props)
+    for z in (9,15):
+      for y in range(2,8):
+        wet(29,y,z,S if y==3 else 'bone_block',**({'axis':'y'} if y!=3 else {}))
+    # Tall frame above the entire public 5-high mouth, with the warm
+    # marker low beneath the gallery sightline. No new air volume or sign.
+    for z in range(10,15):
+      wet(29,7,z,'bone_block',axis='z')
+    # Floor ribbon is a safe solid-to-solid state change within source
+    # foundation. It marks the bottom approach, not the upper deck.
+    for x in (25,27,29):
+      p=(x,1,12);assert before[p]==(abyss.state(P),None)
+      b.put(*p,S)
+    assert all(b.blocks[p]==v for p,v in before.items() if p[0]<25 or v[1] is not None or p in public|wells)
+
 def full_body(i):
     b=body(i);prior=dict(b.blocks);abyss.SIZE=(31,27,31)
     for x in range(31):
@@ -423,6 +447,7 @@ def full_body(i):
       small_refuge(b,27,17,'prismarine')
     functional_decks(b,i,prior)
     if i==3:ossuary_memorial_approach(b)
+    if i==3:ossuary_east_air_approach(b)
     # Old core byte-semantic rows, source BEs and all existing resident positions untouched.
     assert all(b.blocks[k]==v for k,v in prior.items())
     return b

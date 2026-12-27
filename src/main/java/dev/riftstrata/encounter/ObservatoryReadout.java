@@ -37,7 +37,8 @@ public final class ObservatoryReadout {
     @SubscribeEvent public static void inspect(PlayerInteractEvent.RightClickBlock e) {
         if (!(e.getEntity() instanceof ServerPlayer player) || player instanceof FakePlayer
                 || !(player.level() instanceof ServerLevel level) || !REALM.equals(level.dimension().location())
-                || !player.isAlive() || player.isSpectator() || !player.isShiftKeyDown()
+                || !player.isAlive() || player.isSpectator()
+                || (!player.isShiftKeyDown() && !player.getOffhandItem().isEmpty())
                 || e.getHand()!=InteractionHand.MAIN_HAND || !e.getItemStack().isEmpty()
                 || player.distanceToSqr(Vec3.atCenterOf(e.getPos()))>25) return;
         if (!isLens(level,e.getPos())) return;

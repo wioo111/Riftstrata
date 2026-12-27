@@ -335,7 +335,7 @@ public final class BadlandsProductionPiece extends StructurePiece {
             boolean success=order<127?source(region,supplied,writable,foreign,footings,nativeContacts,nativeScenery):approach(region,supplied,writable,foreign,footings);
             if(success){
                 BadlandsProductionWitness.note(region.getLevel(),supplied,instance,footings,nativeContacts,nativeScenery);
-                nativeScenery.entrySet().stream().sorted(Map.Entry.comparingByKey()).forEach(e->{var row=e.getValue();
+                if(!nativeScenery.isEmpty())nativeScenery.entrySet().stream().sorted(Map.Entry.comparingByKey()).forEach(e->{var row=e.getValue();
                     com.mojang.logging.LogUtils.getLogger().info("RIFTSTRATA_BADLANDS_NATIVE_SCENERY_COLUMN root={} chunk={} water={} shell={} shellState={} waterState=minecraft:water[level=0]",instance.root(),chunk,row.water(),row.shell(),row.shellState());});
                 if(!nativeContacts.isEmpty())nativeContacts.entrySet().stream().sorted(Map.Entry.comparingByKey()).forEach(e->
                     com.mojang.logging.LogUtils.getLogger().info("RIFTSTRATA_BADLANDS_SCENIC_NATIVE_CONTACT root={} chunk={} pos={} state={} expected=minecraft:stone",instance.root(),chunk,e.getKey(),e.getValue()));
@@ -417,7 +417,7 @@ public final class BadlandsProductionPiece extends StructurePiece {
         }
         for(var e:nativeContacts.entrySet())if(!supplied.getBlockState(e.getKey()).equals(e.getValue())
                 ||protectedCell(supplied,e.getKey(),foreign)){hold(c,instance,"changed scenic native contact "+e.getKey());return false;}
-        nativeScenery.entrySet().stream().sorted(Map.Entry.comparingByKey()).forEach(e->{var row=e.getValue();
+        if(!nativeScenery.isEmpty())nativeScenery.entrySet().stream().sorted(Map.Entry.comparingByKey()).forEach(e->{var row=e.getValue();
             com.mojang.logging.LogUtils.getLogger().info("RIFTSTRATA_BADLANDS_NATIVE_SCENERY_PREWRITE root={} chunk={} water={} shell={} rows={}",instance.root(),c,row.water(),row.shell(),nativeSceneryPrewrite.get(e.getKey()));});
         // All actual local operations were preflighted before mutation. First foundation/full solid and clear air,
         // then supported attachments, then containers (native postprocess handles neighbor shape connections).

@@ -137,11 +137,30 @@ public final class BadlandsProductionTown extends Structure {
         private final GenerationContext c;
         private final Long2IntOpenHashMap heights=new Long2IntOpenHashMap();
         private final Long2IntOpenHashMap lowestBearing=new Long2IntOpenHashMap();
-        TerrainMemo(GenerationContext c){this.c=c;heights.defaultReturnValue(Integer.MIN_VALUE);lowestBearing.defaultReturnValue(Integer.MIN_VALUE);}
+        private final Long2IntOpenHashMap dryExterior=new Long2IntOpenHashMap();
+        // A detached negative is cached too. Retain one primitive grade per column, not NoiseColumn.
+        TerrainMemo(GenerationContext c){this.c=c;heights.defaultReturnValue(Integer.MIN_VALUE);lowestBearing.defaultReturnValue(Integer.MIN_VALUE);dryExterior.defaultReturnValue(Integer.MIN_VALUE);}
         int height(int x,int z){
             long key=ChunkPos.asLong(x,z);int h=heights.get(key);
             if(h==Integer.MIN_VALUE){h=c.chunkGenerator().getBaseHeight(x,z,Heightmap.Types.WORLD_SURFACE_WG,c.heightAccessor(),c.randomState());heights.put(key,h);}
             return h;
+        }
+        int exteriorFloor(BlockPos p){
+            long key=ChunkPos.asLong(p.getX(),p.getZ());int cached=dryExterior.get(key);
+            if(cached!=Integer.MIN_VALUE)return cached;
+            int lo=c.heightAccessor().getMinBuildHeight(),hi=c.heightAccessor().getMaxBuildHeight();
+            int top=c.chunkGenerator().getBaseHeight(p.getX(),p.getZ(),Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,c.heightAccessor(),c.randomState())-1;
+            int grade=Integer.MAX_VALUE;
+            if(top>lo&&top+3<hi){
+                var col=c.chunkGenerator().getBaseColumn(p.getX(),p.getZ(),c.heightAccessor(),c.randomState());
+                var floor=col.getBlock(top);var backing=col.getBlock(top-1);
+                // Native base columns predate surface rules/features. Conservative positive evidence
+                // only: final resident terrain must still satisfy the chart's actual dryExit.
+                if(BadlandsProductionPiece.stable(floor,p.atY(top))&&!floor.is(Blocks.MAGMA_BLOCK)
+                        &&BadlandsProductionPiece.stable(backing,p.atY(top-1))&&!backing.is(Blocks.MAGMA_BLOCK)
+                        &&col.getBlock(top+1).isAir()&&col.getBlock(top+2).isAir()&&col.getBlock(top+3).isAir())grade=top;
+            }
+            dryExterior.put(key,grade);return grade;
         }
         int bearingBottom(BlockPos p,NativeFootingSampler sampler){
             long key=p.asLong();int bottom=lowestBearing.get(key);if(bottom!=Integer.MIN_VALUE)return bottom;
@@ -155,6 +174,25 @@ public final class BadlandsProductionTown extends Structure {
             lowestBearing.put(key,bottom);return bottom;
         }
     }
+    /** Select a gate grade from the adjacent unowned natural bank; never extend owned writes.
+     * Seven reversible center steps plus level three-wide, two-row turnaround (11 columns).
+     * A detached profile is only a ranking hint, not proof of the final resident crossing. */
+    private static int exteriorGrade(TerrainMemo terrain,Instance plain,int x,int gateZ){
+        int first=Integer.MAX_VALUE,previous=Integer.MAX_VALUE;
+        for(int d=1;d<=7;d++){
+            int z=gateZ+d;
+            int grade=terrain.exteriorFloor(plain.world(new BlockPos(x,0,z)));
+            if(grade==Integer.MAX_VALUE||d>1&&Math.abs((long)grade-previous)>1)return Integer.MAX_VALUE;
+            if(d==1)first=grade;
+            if(d>=6){
+                if(d==7&&grade!=previous)return Integer.MAX_VALUE;
+                if(terrain.exteriorFloor(plain.world(new BlockPos(x-1,0,z)))!=grade
+                        ||terrain.exteriorFloor(plain.world(new BlockPos(x+1,0,z)))!=grade)return Integer.MAX_VALUE;
+            }
+            previous=grade;
+        }
+        return first;
+    }
     private static List<Candidate> candidates(GenerationContext c){return candidates(c,new TerrainMemo(c));}
     private static List<Candidate> candidates(GenerationContext c,TerrainMemo terrain){
         final int lo=c.heightAccessor().getMinBuildHeight(),hi=c.heightAccessor().getMaxBuildHeight();
@@ -166,7 +204,7 @@ public final class BadlandsProductionTown extends Structure {
         Arrays.sort(h);
         int base=Math.max(lo+4,Math.min(hi-116,h[h.length/2]-GROUND));
         BlockPos origin=new BlockPos(bx,base,bz);
-        var options=new ArrayList<Candidate>(52);
+        var options=new ArrayList<Candidate>(100);
         // Stable seed-dependent rotation ordering, never retry different native roots.
         int first=Math.floorMod(Long.hashCode(c.seed()^c.chunkPos().toLong()),4);
         for(int i=0;i<4;i++){
@@ -188,6 +226,16 @@ public final class BadlandsProductionTown extends Structure {
                 if(!BadlandsAdaptiveApproach.fits(proposed,lo,hi))continue;
                 long rank=Math.abs((long)end-GROUND)*16+Math.abs(x-70)+(mode==2?128:0);
                 options.add(new Candidate(proposed,rank));
+            }
+            int gateZ=positive?255:239;
+            for(int x=66;x<=77;x++){
+                int firstFloor=exteriorGrade(terrain,plain,x,gateZ);
+                if(firstFloor==Integer.MAX_VALUE)continue;
+                int end=firstFloor-base;
+                var deck=new Instance(c.chunkPos(),origin,r,VERSION,end,positive?3:4,x);
+                if(!BadlandsAdaptiveApproach.fits(deck,lo,hi))continue;
+                // Direct ranks always precede these proposals; unwitnessed legacy fallback follows.
+                options.add(new Candidate(deck,8_000L+Math.abs((long)end-GROUND)+Math.abs(x-70)));
             }
             int exteriorZ=positive?254:238;
             var outside=plain.world(new BlockPos(70,GROUND,exteriorZ));

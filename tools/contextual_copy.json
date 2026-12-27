@@ -1500,8 +1500,8 @@
     "You’ve reached the buoy above %s. Dive in the still lane and enter the air bell from below."
   ],
   "riftstrata.wayfinding.field.trade_refresh": [
-    "旧图未收款。取回交易栏里的物品，再看新图。",
-    "No payment taken. Clear the trade slots, then check the new chart."
+    "旧图未收款。取回交易物品，关闭并重新打开交易，核对新图。",
+    "No payment taken. Take back your items, close and reopen trades, then review any new chart."
   ],
   "riftstrata.wayfinding.field.no_charge": [
     "未收款。%s",
@@ -1610,5 +1610,17 @@
   "riftstrata.wayfinding.menu.unknown": [
     "暂无可信图；可先沿实物找 · %s。",
     "No verified chart; look for physical signs · %s."
+  ],
+  "riftstrata.wayfinding.menu.reopen_required": [
+    "旧%s地图已失效；关闭重开，若有新图请核对。",
+    "Old %s chart invalid. Close and reopen to review any new chart."
+  ],
+  "riftstrata.wayfinding.menu.reopen_closed": [
+    "旧%s地图需复核；重新打开交易，查看可信新图。",
+    "Old %s chart needs checking. Reopen trades to review any new chart."
+  ],
+  "riftstrata.wayfinding.menu.refreshed": [
+    "已更新%s地图；请重新核对地图标记。",
+    "Updated %s chart. Check its marker again."
   ]
 }

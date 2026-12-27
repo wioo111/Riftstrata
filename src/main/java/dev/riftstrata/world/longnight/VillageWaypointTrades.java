@@ -79,12 +79,18 @@ public final class VillageWaypointTrades {
                              boolean crystalQuestion, int menuId) {}
     // No Menu, player, villager or level reference. Ordinary native rows contain
     // only payment/result data; identity is retained to detect structural edits.
+    // A repaired row is only created before a new native menu opens. Keep
+    // exact old/new sell tags and the ready chart, never a live level/player.
+    private record ChartRepair(int row,net.minecraft.nbt.CompoundTag oldSell,
+                               net.minecraft.nbt.CompoundTag newSell,VillageWayfinding.MerchantChart chart) {}
     private static final class OpenOffers {
         final UUID merchant;
         final BlockPos origin;
         final int tier;
         final long clicked,expires;
-        int menuId=-1,reputation,hero=-1,probe;
+        int menuId=-1,reputation,hero=-1;
+        @javax.annotation.Nullable ChartRepair repaired;
+        @javax.annotation.Nullable ResourceLocation reopenTarget;
         long statusSession;
         Component lastStatus;
         boolean repeatInitialStatus;
@@ -260,9 +266,10 @@ public final class VillageWaypointTrades {
         if (event.getEntity() instanceof net.minecraft.server.level.ServerPlayer customer)
             noteActiveVisit(level, origin, customer);
 
+        OpenOffers freshWatch=null;
         if(event.getEntity() instanceof ServerPlayer visitor
                 && !(visitor instanceof net.minecraftforge.common.util.FakePlayer))
-            rememberOpenOffers(level,visitor,merchant,origin,tier);
+            freshWatch=rememberOpenOffers(level,visitor,merchant,origin,tier);
         var candidates=readyCharts(level,merchant,origin,tier,event.getEntity() instanceof ServerPlayer sp?sp:null);
         if (candidates.isEmpty() && !merchant.getPersistentData().getBoolean(OFFER_FLAG)) {
             showAreaLead(event,level,origin,VillageWayfinding.CORRUPTION,crystalCapable); return;
@@ -271,7 +278,11 @@ public final class VillageWaypointTrades {
         var offers = merchant.getOffers();
         // Unproven rows are denied by checkout, never discarded and recreated at
         // full stock. Repair only our result, keeping the vanilla offer economy.
-        if(plainRows(offers))repairOne(level,origin,offers,candidates,0,offers.size());
+        // Never replace an existing row in a live MerchantMenu. This pre-open
+        // interaction is only eligible while the merchant has no trading player.
+        // Without a bounded real shopper watch, leave an old row intact.
+        if(freshWatch!=null&&plainRows(offers))
+            freshWatch.repaired=repairOne(level,origin,offers,candidates,0,offers.size());
         var offered=offeredTargets(offers);
         appendReadyOffers(level,merchant,origin,tier,offers,offered,candidates,null);
         if (candidates.isEmpty()) showAreaLead(event,level,origin,VillageWayfinding.CORRUPTION,crystalCapable);
@@ -283,6 +294,11 @@ public final class VillageWaypointTrades {
             // this player to the genuinely ready alternative.
             showAreaLead(event,level,origin,candidates.get(0).route().target(),crystalCapable);
         } else if (crystalCapable && !offered.contains(CRYSTAL)) showCrystalQuestion(event,level,origin);
+        // Legacy peer fallback: same ordinary native actionbar, no new packet.
+        // The negotiated current peer gets the explicit menu caption below.
+        if(freshWatch!=null&&freshWatch.repaired!=null&&event.getEntity() instanceof ServerPlayer visitor
+                && !MerchantRouteStatusNetwork.present(visitor))
+            visitor.displayClientMessage(refreshedNotice(freshWatch.repaired),true);
     }
 
     private static List<VillageWayfinding.MerchantChart> readyCharts(ServerLevel level,AbstractVillager merchant,BlockPos origin,int tier,@javax.annotation.Nullable ServerPlayer visitor){
@@ -372,10 +388,11 @@ public final class VillageWaypointTrades {
         }
     }
 
-    private static void rememberOpenOffers(ServerLevel level,ServerPlayer player,AbstractVillager merchant,BlockPos origin,int tier){
+    private static @javax.annotation.Nullable OpenOffers rememberOpenOffers(ServerLevel level,ServerPlayer player,AbstractVillager merchant,BlockPos origin,int tier){
         var queue=WARM.computeIfAbsent(level,ignored->new WarmQueue());
-        if(queue.openOffers.size()>=MAX_OPEN_OFFERS&&!queue.openOffers.containsKey(player.getUUID()))return;
-        queue.openOffers.put(player.getUUID(),new OpenOffers(merchant.getUUID(),origin,tier,level.getGameTime()));
+        if(queue.openOffers.size()>=MAX_OPEN_OFFERS&&!queue.openOffers.containsKey(player.getUUID()))return null;
+        var watch=new OpenOffers(merchant.getUUID(),origin,tier,level.getGameTime());
+        queue.openOffers.put(player.getUUID(),watch);return watch;
     }
 
     private static void clearOpenOffers(ServerLevel level,UUID visitor){
@@ -394,9 +411,9 @@ public final class VillageWaypointTrades {
     /** Replace at most one exact slot, under the same target and proof policy.
      * Preserve native uses, maxUses, reputation, demand, prices, XP, and both
      * payment stacks including custom NBT. Never edit the player's held maps. */
-    private static boolean repairOne(ServerLevel level,BlockPos origin,MerchantOffers rows,
+    private static @javax.annotation.Nullable ChartRepair repairOne(ServerLevel level,BlockPos origin,MerchantOffers rows,
             List<VillageWayfinding.MerchantChart> ready,int first,int count){
-        if(rows.isEmpty()||ready.isEmpty())return false;
+        if(rows.isEmpty()||ready.isEmpty())return null;
         for(int i=0;i<Math.min(rows.size(),count);i++){
             int n=Math.floorMod(first+i,rows.size());
             var old=rows.get(n);
@@ -408,10 +425,13 @@ public final class VillageWaypointTrades {
             var replacement=VillageWayfinding.issueMerchantMap(level,candidate.get());
             if(replacement.isEmpty())continue;
             var tag=old.createTag();
-            tag.put("sell",replacement.get().save(new net.minecraft.nbt.CompoundTag()));
-            rows.set(n,new MerchantOffer(tag));return true;
+            var oldSell=oldMap.save(new net.minecraft.nbt.CompoundTag());
+            var newSell=replacement.get().save(new net.minecraft.nbt.CompoundTag());
+            tag.put("sell",newSell.copy());
+            rows.set(n,new MerchantOffer(tag));
+            return new ChartRepair(n,oldSell,newSell,candidate.get());
         }
-        return false;
+        return null;
     }
 
     private static boolean unchangedPrefix(MerchantOffers offers,List<MerchantOffer> prefix){
@@ -477,12 +497,12 @@ public final class VillageWaypointTrades {
         if(idlePayments(menu)){
             int size=offers.size();
             ready=readyCharts(level,merchant,watch.origin,watch.tier,player);
-            // Never change inputs, a selected result, row order, or any vanilla row.
-            // One native row per bounded turn; even a full route roster can recover.
-            boolean repaired=repairOne(level,watch.origin,offers,ready,watch.probe++,1);
+            // Never replace even an unpaid selected row in this native menu.
+            // Same-route repairs wait for a new ordinary opening. Idle new
+            // rows may still append behind the exact existing row identities.
             if(roomForLateMap(merchant,watch.tier,offered))
                 appendReadyOffers(level,merchant,watch.origin,watch.tier,offers,offered,ready,watch);
-            if(repaired||offers.size()>size){
+            if(offers.size()>size){
                 watch.prefix=List.copyOf(offers);
                 // Snapshot the list (native packet holds its argument by reference).
                 player.sendMerchantOffers(menu.containerId,new MerchantOffers(offers.createTag()),
@@ -517,36 +537,79 @@ public final class VillageWaypointTrades {
             Component.translatable(route.shortKey()),physicalClue(route));
     }
 
+    // The same genuine proof used by the original offer path; passive only.
+    private static boolean currentChart(ServerLevel level,VillageWayfinding.MerchantChart chart){
+        var target=chart.route().target();
+        return chart.surveyRoot()==null?Wayfinding.saleEntrance(level,target,chart.anchor()):
+            Wayfinding.saleAnchor(level,target,chart.surveyRoot(),chart.anchor());
+    }
+    private record RouteStock(java.util.Set<ResourceLocation> stale,java.util.Set<ResourceLocation> exhausted,
+                              boolean available) {}
+    private static RouteStock routeStock(ServerLevel level,MerchantOffers offers){
+        var stale=new java.util.HashSet<ResourceLocation>();
+        var valid=new java.util.HashSet<ResourceLocation>();
+        var exhausted=new java.util.HashSet<ResourceLocation>();
+        boolean available=false;
+        for(var offer:offers){
+            var map=offer.getResult();
+            var target=VillageWayfinding.mapTarget(map);
+            if(target==null)continue;
+            if(!WayfindingMerchantCheckout.currentlySaleable(level,map)){stale.add(target);continue;}
+            valid.add(target);
+            if(!offer.isOutOfStock())available=true;
+            else exhausted.add(target);
+        }
+        // If a currently usable row of that type exists, don't claim the
+        // shopper needs a replacement just because a duplicate old row exists.
+        stale.removeAll(valid);
+        return new RouteStock(stale,exhausted,available);
+    }
+    private static @javax.annotation.Nullable ResourceLocation sameTargetReady(ServerLevel level,RouteStock stock,
+            List<VillageWayfinding.MerchantChart> ready){
+        if(ready!=null)for(var chart:ready)
+            if(stock.stale().contains(chart.route().target())&&currentChart(level,chart))return chart.route().target();
+        return null;
+    }
+    private static Component refreshedNotice(ChartRepair repair){
+        return menuStatus("refreshed",Component.translatable(repair.chart().route().shortKey()));
+    }
+    private static @javax.annotation.Nullable Component verifiedRefreshed(ServerLevel level,OpenOffers watch,MerchantOffers offers,AbstractVillager merchant){
+        var repair=watch.repaired;
+        if(repair==null||repair.row()<0||repair.row()>=offers.size())return null;
+        var row=offers.get(repair.row());
+        // Only this newly issued exact row in this opening, never a different
+        // map sharing the icon/name/price and never an invalid destination.
+        if(!repair.newSell().equals(row.getResult().save(new net.minecraft.nbt.CompoundTag()))
+                ||!WayfindingMerchantCheckout.currentlySaleable(level,row.getResult()))return null;
+        var notice=refreshedNotice(repair).copy();
+        if(row.isOutOfStock())notice.append(" · ").append(menuStatus(merchant.canRestock()?"restock":"sold_out"));
+        return notice;
+    }
     /** Passive, current-session view only. Reuse the existing warm budget and
      * checkout proof. Never issue an item, start a search, or follow a route. */
     private static Component routeStatus(ServerLevel level,WarmQueue queue,ServerPlayer player,
             AbstractVillager merchant,OpenOffers watch,@javax.annotation.Nullable List<VillageWayfinding.MerchantChart> ready){
-        var exhaustedTargets=new java.util.HashSet<ResourceLocation>();
         var offers=merchant.getOffers();
-        for(var offer:offers){
-            var map=offer.getResult();
-            var target=VillageWayfinding.mapTarget(map);
-            if(target==null||!WayfindingMerchantCheckout.currentlySaleable(level,map))continue;
-            if(!offer.isOutOfStock())return menuStatus("available");
-            // A stale row's target must not hide a genuine alternative merely
-            // because a different, usable chart happens to be sold out.
-            exhaustedTargets.add(target);
-        }
-        if(ready==null)ready=readyCharts(level,merchant,watch.origin,watch.tier,player);
-        for(var chart:ready){
-            if(exhaustedTargets.contains(chart.route().target()))continue;
+        var stock=routeStock(level,offers);
+        if(ready==null&&(!stock.stale().isEmpty()||!stock.available()))
+            ready=readyCharts(level,merchant,watch.origin,watch.tier,player);
+        watch.reopenTarget=sameTargetReady(level,stock,ready);
+        var refreshed=verifiedRefreshed(level,watch,offers,merchant);
+        if(refreshed!=null)return refreshed;
+        if(watch.reopenTarget!=null)return menuStatus("reopen_required",
+            Component.translatable("riftstrata.wayfinding.short."+watch.reopenTarget.getPath()));
+        if(stock.available())return menuStatus("available");
+        if(ready!=null)for(var chart:ready){
+            if(stock.exhausted().contains(chart.route().target()))continue;
             // This is the very same genuine ready candidate as the native
             // offer path. Its direction starts at this merchant, not the player.
             // A verified area still does not assert a verified entrance.
-            var target=chart.route().target();
-            boolean entrance=chart.surveyRoot()==null;
-            if(!(entrance?Wayfinding.saleEntrance(level,target,chart.anchor()):
-                    Wayfinding.saleAnchor(level,target,chart.surveyRoot(),chart.anchor())))continue;
-            return menuStatus(entrance?"alternate_entrance":"alternate_area",
+            if(!currentChart(level,chart))continue;
+            return menuStatus(chart.surveyRoot()==null?"alternate_entrance":"alternate_area",
                 Component.translatable(chart.route().shortKey()),VillageWayfinding.direction(watch.origin,chart.anchor()),
                 physicalClue(chart.route()));
         }
-        if(!exhaustedTargets.isEmpty())return menuStatus(merchant.canRestock()?"restock":"sold_out");
+        if(!stock.exhausted().isEmpty())return menuStatus(merchant.canRestock()?"restock":"sold_out");
 
         long region=regionOf(watch.origin),now=level.getGameTime();
         var job=queue.pending.get(region);
@@ -589,7 +652,12 @@ public final class VillageWaypointTrades {
 
     private static void updateRouteStatus(ServerLevel level,WarmQueue queue,ServerPlayer player,
             AbstractVillager merchant,OpenOffers watch,@javax.annotation.Nullable List<VillageWayfinding.MerchantChart> ready){
-        if(watch.statusSession==0||!MerchantRouteStatusNetwork.present(player))return;
+        if(watch.statusSession==0||!MerchantRouteStatusNetwork.present(player)){
+            // An old peer has no caption. Retain one truthful close cue only
+            // from the same existing bounded idle evaluation, no new survey.
+            if(ready!=null)watch.reopenTarget=sameTargetReady(level,routeStock(level,merchant.getOffers()),ready);
+            return;
+        }
         var text=routeStatus(level,queue,player,merchant,watch,ready);
         if(!text.equals(watch.lastStatus)||watch.repeatInitialStatus){
             MerchantRouteStatusNetwork.send(player,watch.menuId,watch.statusSession,text);
@@ -692,24 +760,45 @@ public final class VillageWaypointTrades {
         if(!(event.getEntity() instanceof net.minecraft.server.level.ServerPlayer player))return;
         var level=player.serverLevel();var queue=WARM.get(level);if(queue==null)return;
         var watch=queue.openOffers.get(player.getUUID());
-        if(watch!=null && watch.menuId==event.getContainer().containerId
-                && player.containerMenu==event.getContainer())clearOpenOffers(level,player.getUUID());
+        Component reopen=null;
+        if(watch!=null && event.getContainer() instanceof MerchantMenu && watch.menuId==event.getContainer().containerId
+                && player.containerMenu==event.getContainer()){
+            // Same actual menu/merchant, ordinary close; no hand requirement,
+            // follow or extra queue. The cue refers to the prior observation,
+            // so a new proof still has to exist at the next ordinary open.
+            if(watch.reopenTarget!=null&&player.isAlive()&&!player.isSpectator()&&player.connection!=null
+                    &&player.connection.isAcceptingMessages()&&level.getGameTime()<=watch.expires
+                    &&level.hasChunkAt(watch.origin)&&player.distanceToSqr(net.minecraft.world.phys.Vec3.atCenterOf(watch.origin))<=16*16
+                    &&level.getEntity(watch.merchant) instanceof AbstractVillager merchant&&merchant.isAlive())
+                reopen=menuStatus("reopen_closed",Component.translatable("riftstrata.wayfinding.short."+watch.reopenTarget.getPath()));
+            clearOpenOffers(level,player.getUUID());
+        }
         var lead=queue.closeLeads.get(player.getUUID());
         if(lead==null || lead.menuId()<0 || !(event.getContainer() instanceof net.minecraft.world.inventory.MerchantMenu menu)
-                || lead.menuId()!=menu.containerId || player.containerMenu!=menu)return;
+                || lead.menuId()!=menu.containerId || player.containerMenu!=menu){
+            if(reopen!=null)player.displayClientMessage(reopen,true);
+            return;
+        }
         clearLead(level,player.getUUID()); // exactly once, even if following preconditions fail
         if(!player.isAlive()||player.isSpectator()||player.connection==null||!player.connection.isAcceptingMessages()
                 ||level.getGameTime()>lead.expires()
                 || !level.hasChunkAt(lead.origin()) || player.distanceToSqr(net.minecraft.world.phys.Vec3.atCenterOf(lead.origin()))>16*16
-                || !(level.getEntity(lead.merchant()) instanceof AbstractVillager merchant) || !merchant.isAlive())return;
+                || !(level.getEntity(lead.merchant()) instanceof AbstractVillager merchant) || !merchant.isAlive()){
+            if(reopen!=null)player.displayClientMessage(reopen,true);
+            return;
+        }
         net.minecraft.network.chat.MutableComponent notice=null;
         if(lead.areaTarget()!=null)notice=merchantAreaLead(level,lead.origin(),lead.areaTarget());
         if(lead.crystalQuestion() && needsCrystalQuestion(player,level,lead.origin())){
             var question=net.minecraft.network.chat.Component.translatable("riftstrata.wayfinding.ask_crystal");
             if(notice==null)notice=question;else notice.append(" · ").append(question);
         }
-        if(notice==null)return;
+        if(notice==null){
+            if(reopen!=null)player.displayClientMessage(reopen,true);
+            return;
+        }
         player.getPersistentData().putLong(NEXT_FREE_LEAD,Math.max(player.getPersistentData().getLong(NEXT_FREE_LEAD),level.getGameTime()+100));
+        if(reopen!=null)notice=reopen.copy().append(" · ").append(notice);
         player.displayClientMessage(notice,true); // native close packet already sent; do not replace navigation/follow
     }
 

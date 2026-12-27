@@ -50,7 +50,8 @@ final class FieldRouteReading {
         var anchor=BlockPos.of(tag.getLong("anchor"));
         if("wild_badlands_settlement".equals(route.getPath())&&(survey||!tag.contains("kind"))
                 &&Wayfinding.readTownGate(player,route,anchor,survey?tag.getLong("root"):null))return true;
-        if(survey&&(!Wayfinding.marineSurveyTarget(route)||tag.contains("sourceAnchor",Tag.TAG_BYTE)&&tag.getByte("sourceAnchor")==1)
+        if(survey&&(!(Wayfinding.marineSurveyTarget(route)||Wayfinding.complexSurveyTarget(route))
+                ||tag.contains("sourceAnchor",Tag.TAG_BYTE)&&tag.getByte("sourceAnchor")==1)
                 &&Wayfinding.readSurveyDoor(player,route,anchor,tag.getLong("root")))return true;
         var mark=marked(player.serverLevel(),held,route);
         if(mark==null)return false;

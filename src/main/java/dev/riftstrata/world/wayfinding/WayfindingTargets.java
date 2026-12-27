@@ -980,6 +980,22 @@ final class WayfindingTargets {
         }
         return false;
     }
+    /** Only modern court/mine native roots take the new physical cue path; historical families keep their reader. */
+    static boolean currentComplexSurveyRoot(ServerLevel level,ResourceLocation target,long root){
+        if(!level.getServer().isSameThread()||!Level.OVERWORLD.equals(level.dimension()))return false;
+        boolean mine=id("expansion_mine").equals(target);
+        if(!mine&&!id("ancient_waystation").equals(target))return false;
+        var t=get(target);var type=level.registryAccess().registryOrThrow(Registries.STRUCTURE).get(t.structure());
+        var chunk=level.getChunkSource().getChunkNow(ChunkPos.getX(root),ChunkPos.getZ(root));
+        if(type==null||chunk==null)return false;
+        var start=chunk.getStartForStructure(type);
+        if(start==null||!start.isValid()||start.getChunkPos().toLong()!=root)return false;
+        var p=modernSurface(level,t,start);
+        if(p==null)return false;
+        return mine?MineNetworkRoute.source(p.nativeFamily(),p.templateId())
+                :RoyalCourtRoute.source(p.nativeFamily(),p.templateId());
+    }
+
     /** An explicit nearby route reading only: read native references already resident at the real threshold. */
     record FieldInteraction(String key,BlockPos position){}
     static @Nullable FieldInteraction fieldDoorCue(net.minecraft.server.level.ServerPlayer viewer,String name,BlockPos door){

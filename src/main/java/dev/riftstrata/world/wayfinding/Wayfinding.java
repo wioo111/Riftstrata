@@ -633,10 +633,43 @@ public final class Wayfinding {
         return true;
     }
 
+    static boolean complexSurveyTarget(ResourceLocation target){
+        return new ResourceLocation(Riftstrata.ID,"expansion_mine").equals(target)
+                ||new ResourceLocation(Riftstrata.ID,"ancient_waystation").equals(target);
+    }
+
+    /** Modern complex surveys mark a fixed north/sorting area, not every real gate.
+     * Recheck the same resident native root and issue only its witnessed physical route cue. */
+    private static boolean readComplexSurveyDoor(ServerPlayer player,ResourceLocation target,BlockPos anchor,long root){
+        var level=player.serverLevel();
+        if(!level.getServer().isSameThread()||!Level.OVERWORLD.equals(level.dimension())||player.isCreative()
+                ||player.isSpectator()||player.connection==null||!player.connection.isAcceptingMessages())return false;
+        var chunk=new ChunkPos(root);
+        if(level.getChunkSource().getChunkNow(chunk.x,chunk.z)==null
+                ||!knownSurvey(level,target,root)||!saleAnchor(level,target,root,anchor))return false;
+        boolean mine="expansion_mine".equals(target.getPath());
+        var type=WayfindingTargets.get(target);
+        var seen=WayfindingTargets.loadedForRoot(level,type,chunk.x,chunk.z,player.blockPosition(),root);
+        if(seen==null||seen.status()!=Status.ENTRANCE||seen.position()==null
+                ||!(mine?"verified_mine":"verified_ancient").equals(seen.evidence())
+                ||!level.dimension().equals(seen.dimension()))return false;
+        var door=seen.position();
+        if(level.isOutsideBuildHeight(door)||!level.getWorldBorder().isWithinBounds(door)
+                ||!MarineEntranceRoute.readingRange(target.getPath(),door,player.blockPosition()))return false;
+        var cue=WayfindingTargets.fieldDoorCue(player,target.getPath(),door,root);
+        if(cue==null)return false;
+        DirectionCue.visibleTrace(player,cue.position(),net.minecraft.network.chat.Component.translatable(
+                "riftstrata.summon_sensing."+cue.key()),mine?net.minecraft.core.particles.ParticleTypes.END_ROD:
+                net.minecraft.core.particles.ParticleTypes.ELECTRIC_SPARK);
+        return true;
+    }
+
     /** A paid survey may meet its actual gate before the next 40-tick sample, or after a restart.
      * Recheck that exact resident anchor AND its original root. Never promote a chart or a nearby twin. */
     static boolean readSurveyDoor(ServerPlayer player,ResourceLocation target,BlockPos at,long root){
         if(marineSurveyTarget(target))return readMarineSurveyDoor(player,target,at,root);
+        if(complexSurveyTarget(target)&&WayfindingTargets.currentComplexSurveyRoot(player.serverLevel(),target,root))
+            return readComplexSurveyDoor(player,target,at,root);
         var level=player.serverLevel();
         var origin=player.blockPosition();
         if(player.isCreative()||horizontalDistance(origin,at)>48L*48||origin.distSqr(at)>72L*72

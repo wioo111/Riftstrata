@@ -57,7 +57,7 @@ final class WildWeaponItems {
         }
     }
     static final class Nameless extends SwordItem {
-        Nameless() { super(Tiers.IRON, 3, -1.8f, new Item.Properties()); }
+        Nameless() { super(Tiers.IRON, 3, -2.0f, new Item.Properties()); }
     }
     static final class AshOath extends SwordItem {
         AshOath() { super(Tiers.IRON, 5, -2.4f, new Item.Properties()); }

@@ -518,6 +518,7 @@ public final class VillageWaypointTrades {
     private static final String MENU_STATUS="riftstrata.wayfinding.menu.";
     private static Component menuStatus(String state,Object... args){
         return switch(state){
+            case "survey_only" -> Component.translatableWithFallback(MENU_STATUS+state,"%1$s survey chart. Entrance unverified · %2$s.",args);
             case "reopen_required" -> Component.translatableWithFallback(MENU_STATUS+state,"Old %s chart invalid. Close and reopen to review any new chart.",args);
             case "reopen_closed" -> Component.translatableWithFallback(MENU_STATUS+state,"Old %s chart needs checking. Reopen trades to review any new chart.",args);
             case "refreshed" -> Component.translatableWithFallback(MENU_STATUS+state,"Updated %s chart. Check its marker again.",args);
@@ -549,25 +550,30 @@ public final class VillageWaypointTrades {
             Wayfinding.saleAnchor(level,target,chart.surveyRoot(),chart.anchor());
     }
     private record RouteStock(java.util.Set<ResourceLocation> stale,java.util.Set<ResourceLocation> exhausted,
-                              boolean available) {}
+                              boolean entrance, @javax.annotation.Nullable VillageWayfinding.Route survey) {
+        boolean available(){return entrance||survey!=null;}
+    }
     private static RouteStock routeStock(ServerLevel level,MerchantOffers offers){
         var stale=new java.util.HashSet<ResourceLocation>();
         var valid=new java.util.HashSet<ResourceLocation>();
         var exhausted=new java.util.HashSet<ResourceLocation>();
-        boolean available=false;
+        boolean entrance=false;
+        VillageWayfinding.Route survey=null;
         for(var offer:offers){
             var map=offer.getResult();
             var target=VillageWayfinding.mapTarget(map);
             if(target==null)continue;
             if(!WayfindingMerchantCheckout.currentlySaleable(level,map)){stale.add(target);continue;}
             valid.add(target);
-            if(!offer.isOutOfStock())available=true;
-            else exhausted.add(target);
+            if(!offer.isOutOfStock()){
+                if(!VillageWayfinding.isSurvey(map))entrance=true;
+                else if(survey==null)survey=VillageWayfinding.routeFor(target);
+            }else exhausted.add(target);
         }
         // If a currently usable row of that type exists, don't claim the
         // shopper needs a replacement just because a duplicate old row exists.
         stale.removeAll(valid);
-        return new RouteStock(stale,exhausted,available);
+        return new RouteStock(stale,exhausted,entrance,survey);
     }
     private static @javax.annotation.Nullable ResourceLocation sameTargetReady(ServerLevel level,RouteStock stock,
             List<VillageWayfinding.MerchantChart> ready){
@@ -603,7 +609,9 @@ public final class VillageWaypointTrades {
         if(refreshed!=null)return refreshed;
         if(watch.reopenTarget!=null)return menuStatus("reopen_required",
             Component.translatable("riftstrata.wayfinding.short."+watch.reopenTarget.getPath()));
-        if(stock.available())return menuStatus("available");
+        if(stock.entrance())return menuStatus("available");
+        if(stock.survey()!=null)return menuStatus("survey_only",
+            Component.translatable(stock.survey().shortKey()),physicalClue(stock.survey()));
         if(ready!=null)for(var chart:ready){
             if(stock.exhausted().contains(chart.route().target()))continue;
             // This is the very same genuine ready candidate as the native

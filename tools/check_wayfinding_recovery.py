@@ -27,7 +27,12 @@ assert 'SURVEY_EPOCH' in w and 'state.currentSaleRoots.clear()' in w
 assert 'state.currentSaleRoots.containsKey(new SaleRoot(target,root))' in w
 assert 'job.unresolvedSurvey|=scan.unresolved;' in w
 assert 'saleAnchor(level,target,r.surveyRoot(),r.position())' in v and 'WayfindingMerchantCheckout.currentlySaleable(level,oldMap)' in merchant
-assert 'offers.removeIf' not in merchant and 'tag.put("sell",replacement.get().save(' in merchant
+assert 'offers.removeIf' not in merchant
+# A repaired sell stack is also retained for the next opening's exact NBT notice.
+repair=merchant.split('ChartRepair repairOne(',1)[1].split('private static boolean unchangedPrefix(',1)[0]
+assert repair.index('var newSell=replacement.get().save(new net.minecraft.nbt.CompoundTag());') < repair.index('tag.put("sell",newSell.copy());') < repair.index('rows.set(n,new MerchantOffer(tag))')
+assert 'return new ChartRepair(n,oldSell,newSell,candidate.get());' in repair
+assert 'repairOne(' not in merchant.split('void refreshOpenOffers(',1)[1].split('private static',1)[0]
 assert 'rows.set(n,new MerchantOffer(tag))' in merchant and 'if(idlePayments(menu))' in merchant
 assert 'unchangedPrefix(offers,watch.prefix)' in merchant and 'wayfinding' in merchant
 assert 'AdaptiveStockSurfaceStructure.completeStart(start)' in t

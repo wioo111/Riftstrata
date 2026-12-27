@@ -1495,6 +1495,10 @@
     "已到%s的入口。认住来路，再往里走。",
     "You’re at the entrance to %s. Note the way back before going in."
   ],
+  "riftstrata.wayfinding.field.town_cart": [
+    "循木阶上车，打开箱子。",
+    "Climb the cart steps and open the chest."
+  ],
   "riftstrata.wayfinding.field.at_water_threshold": [
     "已到%s的浮标。走静水道下潜，从钟底入内换气。",
     "You’ve reached the buoy above %s. Dive in the still lane and enter the air bell from below."
@@ -1570,6 +1574,10 @@
   "riftstrata.wayfinding.menu.available": [
     "模组地图已备好，可查看交易项。",
     "Chart ready in the trade list."
+  ],
+  "riftstrata.wayfinding.menu.survey_only": [
+    "%1$s勘探图，入口待核验 · %2$s。",
+    "%1$s survey chart. Entrance unverified · %2$s."
   ],
   "riftstrata.wayfinding.menu.restock": [
     "地图已售罄，可等原版补货。",

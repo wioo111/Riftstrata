@@ -19,10 +19,20 @@ def station():
     s.put(3,3,7,'dark_prismarine')
     s.put(4,4,7,'cut_copper')
     for x in (2,8): s.put(x,5,5,'glass')
-    for p in ((3,3,3),(7,3,7),(5,7,5),(3,2,0),(7,2,0),(3,2,10),(7,2,10)):
+    # Two sealed observation windows face the actual opposed wet approaches.
+    # Their full glass blocks preserve the original shell and show the dry refuge.
+    for z in (2,8):
+        for x in (4,5):
+            for y in (5,6): s.put(x,y,z,'glass')
+    # Cool lights identify the wet approach; warm solid blocks frame the real
+    # open hatch and light the actual air space. The hatch is never filled.
+    for p in ((3,3,3),(7,3,7),(3,2,0),(7,2,0),(3,2,10),(7,2,10)):
         s.put(*p,'sea_lantern')
+    for x in (3,6):
+        for z in (4,6): s.put(x,4,z,'shroomlight')
     s.put(5,8,5,'orange_stained_glass')
-    s.put(6,6,4,'sea_lantern')
+    s.put(5,7,5,'shroomlight')
+    s.put(6,6,4,'shroomlight')
     s.put(7,5,6,'barrel',{'facing':'up','open':'false'},
           {'id':n.T('minecraft:barrel'),'LootTable':n.T('riftstrata:chests/facility/shallow_supply')})
     s.sign(7,5,4,['空气 / AIR','补给后从原孔下潜','Dive down hatch','Either port exits'],'12')

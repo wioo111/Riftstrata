@@ -227,6 +227,10 @@ public final class FirstSurfaceTrail {
     private static boolean visible(ServerLevel l,ServerPlayer p,BlockPos at){
         var eye=p.getEyePosition();var to=Vec3.atCenterOf(at);var delta=to.subtract(eye);
         if(delta.horizontalDistanceSqr()>32*32||Math.abs(delta.y)>12)return false;
+        // A clear ray behind the player is not a first sighting. Require a
+        // nonzero eye-to-witness direction within the forward 60-degree cone
+        // before reading any chunk or ray. Server angle is not a client framebuffer.
+        if(!(delta.lengthSqr()>=1.0E-8&&p.getLookAngle().dot(delta.normalize())>=.5))return false;
         BlockPos from=BlockPos.containing(eye);
         // Preflight the bounded ray rectangle plus one block of padding for DDA/collision adjacency.
         for(int x=(Math.min(from.getX(),at.getX())-1)>>4;x<=((Math.max(from.getX(),at.getX())+1)>>4);x++)

@@ -43,6 +43,17 @@ final class FieldRouteReading {
         return target!=null&&VillageWayfinding.routeFor(target)!=null?target:null;
     }
 
+    static boolean readMarked(ServerPlayer player,ItemStack held,ResourceLocation route){
+        if(!held.is(Items.FILLED_MAP)||!route.equals(target(held)))return false;
+        var tag=held.getTagElement(VillageWayfinding.MAP_TAG);
+        if(VillageWayfinding.isSurvey(held)&&tag.getBoolean("sourceAnchor")&&tag.contains("root",Tag.TAG_LONG)
+                &&Wayfinding.readSurveyDoor(player,route,BlockPos.of(tag.getLong("anchor")),tag.getLong("root")))return true;
+        var mark=marked(player.serverLevel(),held,route);
+        if(mark==null)return false;
+        feedback(player,held,route,mark,true);
+        return true;
+    }
+
     @Nullable static Wayfinding.Result marked(ServerLevel level,ItemStack held,ResourceLocation route){
         if(!held.is(Items.FILLED_MAP)||!level.dimension().equals(Level.OVERWORLD)||!route.equals(target(held)))return null;
         var tag=held.getTagElement(VillageWayfinding.MAP_TAG);
@@ -75,7 +86,9 @@ final class FieldRouteReading {
             if(exact)DirectionCue.point(player,r.position(),text,ParticleTypes.END_ROD);
             else {DirectionCue.pointArea(player,r.position(),text,ParticleTypes.END_ROD);Wayfinding.followArea(player,id,r.surveyRoot());}
         }else if(r.status()==Wayfinding.Status.AREA){
-            DirectionCue.pointArea(player,r.position(),Component.translatable("riftstrata.summon_sensing.area",name),ParticleTypes.END_ROD);
+            var clue=Component.translatable("riftstrata.summon_sensing.area",name);
+            if(original)clue.append(" · ").append(Component.translatable("riftstrata.wayfinding.sign."+route.clue()));
+            DirectionCue.pointArea(player,r.position(),clue,ParticleTypes.END_ROD);
             Wayfinding.followArea(player,id,r.surveyRoot());
         }else if(!SummonSensing.traceApproach(player,id.getPath(),r.position()))
             DirectionCue.point(player,r.position(),Component.translatable("riftstrata.summon_sensing.entrance",name),ParticleTypes.END_ROD);

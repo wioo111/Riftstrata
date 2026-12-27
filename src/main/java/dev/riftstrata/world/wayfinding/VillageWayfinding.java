@@ -16,8 +16,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.MapItem;
 import net.minecraft.world.level.block.entity.SignBlockEntity;
-import net.minecraft.world.level.saveddata.maps.MapDecoration;
-import net.minecraft.world.level.saveddata.maps.MapItemSavedData;
 
 /** Ordinary vanilla maps and village clues; consumes cached N1 locations without synchronously discovering terrain. */
 public final class VillageWayfinding {
@@ -53,7 +51,7 @@ public final class VillageWayfinding {
     }
 
     public static List<Route> routes() { return List.copyOf(ROUTES.values()); }
-    static @javax.annotation.Nullable Route routeFor(ResourceLocation target){return ROUTES.get(target);}
+    public static @javax.annotation.Nullable Route routeFor(ResourceLocation target){return ROUTES.get(target);}
 
     /** Pure server-thread cache read. AREA is deliberately never promoted to a saleable entrance. */
     public static Optional<Chart> chart(ServerLevel level, BlockPos origin, ResourceLocation target) {
@@ -133,7 +131,7 @@ public final class VillageWayfinding {
         BlockPos anchor = chart.anchor();
         // Vanilla owns SavedData, map IDs, frame display and exploration fills. Do not pre-render distant chunks.
         ItemStack map = MapItem.create(level, anchor.getX(), anchor.getZ(), (byte) 2, true, true);
-        MapItemSavedData.addTargetDecoration(map, anchor, "+", MapDecoration.Type.TARGET_X);
+        WayfindingMapMarker.place(level, map, anchor);
         map.setHoverName(Component.translatable(chart.route().nameKey()));
         CompoundTag proof = map.getOrCreateTagElement(MAP_TAG);
         proof.putString("target", chart.route().target().toString());

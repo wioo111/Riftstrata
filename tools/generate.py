@@ -52,6 +52,7 @@ def generate():
     subprocess.run([sys.executable,str(tools/"generate_crimson_complex.py")],env=env,check=True)
     subprocess.run([sys.executable,str(tools/"generate_realm_royal_court.py"),"--write"],env=env,check=True)
     subprocess.run([sys.executable,str(tools/"world/forest_hunting_camp.py")],env=env,check=True)
+    subprocess.run([sys.executable,str(tools/"shallow_library_architecture.py"),"--apply"],env=env,check=True)
     subprocess.run([sys.executable,str(tools/"check_recovery_structure_wiring.py"),"--apply"],env=env,check=True)
 
 if __name__=="__main__":

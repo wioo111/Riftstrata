@@ -106,9 +106,9 @@ public final class SummonSensing {
         var route = id(target);
         var origin = player.blockPosition();
         if(field!=null){
-            if(TownRewardHistory.held(player,held,route))return;
-            var mark=FieldRouteReading.marked(level,held,route);
-            if(mark!=null){FieldRouteReading.feedback(player,held,route,mark,true);return;}
+            // A fresh reading replaces the previous chart even while its own search is pending.
+            Wayfinding.stopFieldFollow(player);
+            if(TownRewardHistory.held(player,held,route)||FieldRouteReading.readMarked(player,held,route))return;
         }
         boolean surveyed=WayfindingTargets.isSurveyTarget(route);
         var result = checkedLead(() -> surveyed?Wayfinding.requestMerchant(level,origin,route):Wayfinding.request(level, origin, route),
@@ -135,10 +135,9 @@ public final class SummonSensing {
         var item=ForgeRegistries.ITEMS.getKey(held.getItem());if(item==null)return;
         boolean seal=item.equals(id("old_king_seal"));
         if(held.is(Items.FILLED_MAP)||held.is(Items.WRITTEN_BOOK)){
-            if(route.equals(FieldRouteReading.target(held))){
-                var mark=FieldRouteReading.marked(p.serverLevel(),held,route);
-                FieldRouteReading.feedback(p,held,route,mark==null?result:mark,mark!=null);
-            }
+            if(route.equals(FieldRouteReading.target(held))&&!TownRewardHistory.held(p,held,route)
+                    &&!FieldRouteReading.readMarked(p,held,route))
+                FieldRouteReading.feedback(p,held,route,result,false);
             return;
         }
         if(seal&&held!=p.getMainHandItem())return;
@@ -198,6 +197,11 @@ public final class SummonSensing {
         if(target.equals("lost_village")){
             var wagon=LostVillageMapRoute.wagon(player.serverLevel(),at,player.blockPosition());
             if(wagon!=null){DirectionCue.visibleTrace(player,wagon.position(),Component.translatable(TEXT+wagon.key()),particle);return true;}
+            if(Wayfinding.arrivalFooting(player.blockPosition(),at,player.onGround(),player.isInWater(),player.onClimbable())){
+                // The gate is here. The bell is a landmark, not a verified coordinate at our feet.
+                player.displayClientMessage(Component.translatable(TEXT+"near.lost_village"),true);
+                return true;
+            }
         }
         if(target.equals("ancient_waystation")||target.equals("expansion_mine")||target.equals("deep_sea_trench")){
             var cue=WayfindingTargets.fieldDoorCue(player,target,at);
@@ -239,9 +243,15 @@ public final class SummonSensing {
 
     @SubscribeEvent
     public static void tip(ItemTooltipEvent event) {
-        if(FieldRouteReading.target(event.getItemStack())!=null)
+        var target=FieldRouteReading.target(event.getItemStack());
+        if(target!=null){
+            if(VillageWayfinding.isSurvey(event.getItemStack())){
+                var clue=VillageWayfinding.routeFor(target).clue();
+                var prefix="ruined_road".equals(clue)?"riftstrata.wayfinding.clue.":"riftstrata.wayfinding.sign.";
+                event.getToolTip().add(Component.translatable(prefix+clue).withStyle(ChatFormatting.GRAY));
+            }
             event.getToolTip().add(Component.translatable("riftstrata.wayfinding.field.tip").withStyle(ChatFormatting.DARK_GRAY));
-        else if (key(ForgeRegistries.ITEMS.getKey(event.getItemStack().getItem())) != null)
+        }else if (key(ForgeRegistries.ITEMS.getKey(event.getItemStack().getItem())) != null)
             event.getToolTip().add(Component.translatable(TEXT + "tooltip").withStyle(ChatFormatting.DARK_GRAY));
     }
 }

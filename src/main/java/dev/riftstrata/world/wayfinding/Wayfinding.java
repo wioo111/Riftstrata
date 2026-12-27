@@ -376,6 +376,12 @@ public final class Wayfinding {
         return first.status()==Status.AREA?first:unavailable(level,"no_verified_lead");
     }
 
+    /** A different chart must not leave the previous route armed while its new check is pending. */
+    static void stopFieldFollow(ServerPlayer player){
+        var state=LEVELS.get(player.serverLevel());
+        if(state!=null)state.following.remove(player.getUUID());
+    }
+
     /** One completion cue per explicit gesture from this player's most recent active survey.
      * Save only UUID and original item in the existing bounded job; retain no player, level or extra queue. */
     static void stopAwaitSense(ServerPlayer player){
@@ -456,9 +462,16 @@ public final class Wayfinding {
             WayfindingTargets.loadedDistrictMarker(level,chunk,state.directory);
         }
         if(state!=null && Level.OVERWORLD.equals(level.dimension()))
-            for(var target:WayfindingTargets.SURVEY_TARGETS) if(state.directory.hasSurvey(target,pos.toLong()))
-                { var actual=WayfindingTargets.surveyObservation(level,target,chunk);
-                    if(actual!=null)state.directory.observeSurvey(target,pos.toLong(),actual); }
+            for(var target:WayfindingTargets.SURVEY_TARGETS) if(state.directory.hasSurvey(target,pos.toLong())){
+                var actual=WayfindingTargets.surveyObservation(level,target,chunk);
+                if(actual!=null)state.directory.observeSurvey(target,pos.toLong(),actual);
+                // A FULL root supersedes the old plan. An unsupported identity is inconclusive,
+                // but unloading it must not make the contradicted plan chargeable again.
+                var key=new SaleRoot(target,pos.toLong());
+                var planned=state.currentSaleRoots.get(key);
+                if(planned!=null&&(!Boolean.TRUE.equals(actual)||!planned.equals(WayfindingTargets.liveSaleAnchor(level,target,chunk))))
+                    state.currentSaleRoots.remove(key);
+            }
         if (state == null || state.areaByChunk.isEmpty()) return;
         long now=level.getGameTime();
         // This only drops confidence in stale coarse results. It does not request, inspect or generate any chunk.
@@ -511,8 +524,14 @@ public final class Wayfinding {
                     if (!rememberSurvey(level,survey,answer.surveyRoot()))answer=unavailable(level,"survey_interrupted");
                     else if(surveyReady&&state.surveyEpoch==SURVEY_EPOCH.get()
                             && WayfindingTargets.exactSaleEvidence(job.target,answer.evidence())
-                            && state.currentSaleRoots.size()<4096)
-                        state.currentSaleRoots.put(new SaleRoot(survey,answer.surveyRoot()),answer.position());
+                            && state.currentSaleRoots.size()<4096){
+                        // A detached answer can finish after its root has already arrived.
+                        var pos=new ChunkPos(answer.surveyRoot());
+                        var live=level.getChunkSource().getChunkNow(pos.x,pos.z);
+                        if(live==null||answer.position().equals(WayfindingTargets.liveSaleAnchor(level,survey,live)))
+                            state.currentSaleRoots.put(new SaleRoot(survey,answer.surveyRoot()),answer.position());
+                        else answer=unavailable(level,"survey_interrupted");
+                    }
                 }
                 int life = switch (answer.status()) {
                     case ENTRANCE -> POSITIVE_TICKS;
@@ -558,6 +577,27 @@ public final class Wayfinding {
         state.following.put(player.getUUID(), new Follow(target, l.getGameTime() + FOLLOW_TICKS,null,null,door==null?null:door.immutable(),Long.MIN_VALUE,root));
     }
 
+    /** A paid survey may meet its actual gate before the next 40-tick sample, or after a restart.
+     * Recheck that exact resident anchor AND its original root. Never promote a chart or a nearby twin. */
+    static boolean readSurveyDoor(ServerPlayer player,ResourceLocation target,BlockPos at,long root){
+        var level=player.serverLevel();
+        var origin=player.blockPosition();
+        if(player.isCreative()||horizontalDistance(origin,at)>48L*48||origin.distSqr(at)>72L*72
+                ||!knownSurvey(level,target,root))return false;
+        var seen=observedOverworldSite(level,target,at,root);
+        if(seen==null||seen.status()!=Status.ENTRANCE)return false;
+        var state=LEVELS.get(level);
+        state.directory.note(target,at,seen.evidence(),false);
+        if(arrivalFooting(origin,at,player.onGround(),player.isInWater(),player.onClimbable())){
+            state.following.remove(player.getUUID());
+            atThreshold(player,target,at);
+        }else{
+            followSite(player,target,at,root);
+            arrivalCue(player,target,at);
+        }
+        return true;
+    }
+
     @SubscribeEvent public static void loaded(LevelEvent.Load event) {
         if (event.getLevel() instanceof ServerLevel level) LEVELS.computeIfAbsent(level,State::new);
     }
@@ -588,7 +628,7 @@ public final class Wayfinding {
             long now=level.getGameTime();if(now<follow.nextCheck()&&follow.nextCheck()-now<=20)return;
             var current=observedOverworldSite(level,target,at,follow.root());
             if(current!=null&&current.status()==Status.ENTRANCE){
-                state.following.remove(player.getUUID());atThreshold(player,target);
+                state.following.remove(player.getUUID());atThreshold(player,target,at);
             }else state.following.put(player.getUUID(),new Follow(target,follow.until(),null,null,at,now+20,follow.root()));
             return;
         }
@@ -615,7 +655,7 @@ public final class Wayfinding {
             state.directory.note(target,result.position(),result.evidence(),false);
             state.following.put(player.getUUID(),new Follow(target,follow.until(),null,null,result.position(),Long.MIN_VALUE,follow.root()));
             if(arrivalFooting(origin,result.position(),player.onGround(),player.isInWater(),player.onClimbable())){
-                state.following.remove(player.getUUID());atThreshold(player,target);
+                state.following.remove(player.getUUID());atThreshold(player,target,result.position());
             }else arrivalCue(player,target,result.position());
         }
     }
@@ -624,8 +664,18 @@ public final class Wayfinding {
         return feet.getX()==door.getX()&&feet.getZ()==door.getZ()
                 &&(ground&&feet.getY()==door.getY()||(swimming||climbing)&&Math.abs((long)feet.getY()-door.getY())<=1);
     }
-    private static void atThreshold(ServerPlayer player,ResourceLocation target){
+    private static void atThreshold(ServerPlayer player,ResourceLocation target,BlockPos at){
         var route=VillageWayfinding.routeFor(target);if(route==null)return;
+        if(target.getPath().equals("lost_village")&&SummonSensing.traceApproach(player,target.getPath(),at))return;
+        if(target.getPath().equals("wild_badlands_settlement")){
+            var approach=BadlandsMapRoute.cartApproach(player.serverLevel(),at);
+            if(approach!=null){
+                var action=net.minecraft.network.chat.Component.translatableWithFallback(
+                        "riftstrata.wayfinding.field.town_cart","Climb the cart steps and open the chest.");
+                DirectionCue.visibleTrace(player,approach,action,net.minecraft.core.particles.ParticleTypes.END_ROD);
+                return;
+            }
+        }
         var key=target.getPath().equals("deep_sea_trench")?"at_water_threshold":"at_threshold";
         player.displayClientMessage(net.minecraft.network.chat.Component.translatable("riftstrata.wayfinding.field."+key,
                 net.minecraft.network.chat.Component.translatable(route.shortKey())),true);
@@ -642,7 +692,7 @@ public final class Wayfinding {
         if (entrance != null) {
             state.directory.note(observation.target(),entrance,"verified_crystal_mouth",false);
             if(arrivalFooting(player.blockPosition(),entrance,player.onGround(),player.isInWater(),player.onClimbable())){
-                state.following.remove(player.getUUID());atThreshold(player,observation.target());
+                state.following.remove(player.getUUID());atThreshold(player,observation.target(),entrance);
             }else state.following.put(player.getUUID(),new Follow(follow.target(),follow.until(),null,null,entrance,Long.MIN_VALUE,follow.root()));
         }
     }
@@ -846,6 +896,7 @@ public final class Wayfinding {
         if(c==null) return true;
         var actual=WayfindingTargets.surveyObservation(level,target,c);
         if(actual!=null&&state.directory.hasSurvey(target,root))state.directory.observeSurvey(target,root,actual);
+        if(!Boolean.TRUE.equals(actual))state.currentSaleRoots.remove(new SaleRoot(target,root));
         return Boolean.TRUE.equals(actual) && state.directory.surveyUsable(target,root);
     }
 
@@ -878,11 +929,17 @@ public final class Wayfinding {
         return saleAnchor(level,target,root,site,false);
     }
     static boolean saleAnchor(ServerLevel level,ResourceLocation target,long root,BlockPos site,boolean legacyMidpoint){
-        if(level.isOutsideBuildHeight(site)||!level.getWorldBorder().isWithinBounds(site)||!saleSurvey(level,target,root))return false;
+        if(level.isOutsideBuildHeight(site)||!level.getWorldBorder().isWithinBounds(site)
+                ||!saleSurvey(level,target,root)||isInvalidated(level,target,site))return false;
         var pos=new ChunkPos(root);
         if(legacyMidpoint&&site.getX()==pos.getMiddleBlockX()&&site.getY()==64&&site.getZ()==pos.getMiddleBlockZ())return true;
         var loaded=level.getChunkSource().getChunkNow(pos.x,pos.z);
-        if(loaded!=null)return site.equals(WayfindingTargets.liveSaleAnchor(level,target,loaded));
+        if(loaded!=null){
+            var actual=WayfindingTargets.liveSaleAnchor(level,target,loaded);
+            if(site.equals(actual))return true;
+            LEVELS.get(level).currentSaleRoots.remove(new SaleRoot(target,root),site);
+            return false;
+        }
         return site.equals(LEVELS.get(level).currentSaleRoots.get(new SaleRoot(target,root)));
     }
     @Nullable static Result cachedSaleArea(ServerLevel level,BlockPos origin,ResourceLocation target){

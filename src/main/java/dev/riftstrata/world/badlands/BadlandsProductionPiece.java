@@ -177,6 +177,27 @@ public final class BadlandsProductionPiece extends StructurePiece {
     static boolean nativeTerrainReplaceable(BlockState s){
         return adaptiveReplaceable(s)||s.is(Blocks.MELON)||s.is(Blocks.PUMPKIN);
     }
+    static final int MAX_SCENIC_NATIVE_CONTACTS=4096;
+    // This permission is only for already existing full, dry geode shell
+    // material at a canonical authored STONE cell, never for any AIR or
+    // route/fixture/loot/encounter column, never for writes or old terrain.
+    static boolean scenicNativeStone(BadlandsProductionTown.Instance i,BlockPos local,BlockState actual,BlockState expected){
+        int x=local.getX(),y=local.getY(),z=local.getZ();
+        return i.version()==4&&x>=0&&x<224&&z>=0&&z<224&&y>=0&&y<112
+            &&!i.reserved(x,z)&&BadlandsProductionSource.metadata().sceneryAllowed(x,z)
+            &&expected.is(Blocks.STONE)&&y>=BadlandsProductionSource.metadata().lower(x,z)
+            &&y<=BadlandsProductionSource.metadata().upper(x,z)
+            &&(actual.equals(Blocks.SMOOTH_BASALT.defaultBlockState())||actual.equals(Blocks.CALCITE.defaultBlockState()))
+            &&nativeBearing(actual,i.world(local));
+    }
+    static boolean canonicalScenicNativeStone(BadlandsProductionTown.Instance i,BlockPos world,BlockState actual,
+            BadlandsProductionSource.Tile tile,int lx,int lz){
+        var local=i.local(world);int x=local.getX(),y=local.getY(),z=local.getZ();
+        if(i.version()!=4||x<0||x>=224||z<0||z>=224||y<0||y>=112||(x&~15)!=lx||(z&~15)!=lz
+                ||i.reserved(x,z)||!BadlandsProductionSource.metadata().sceneryAllowed(x,z))return false;
+        return BadlandsProductionSource.metadata().palette[tile.state(x,y,z)].equals("stone")
+            &&scenicNativeStone(i,local,actual,Blocks.STONE.defaultBlockState());
+    }
     private static void hold(ChunkPos chunk,BadlandsProductionTown.Instance i,String reason){
         com.mojang.logging.LogUtils.getLogger().warn("RIFTSTRATA_BADLANDS_PRODUCTION_HOLD root={} chunk={} reason={}",i.root(),chunk,reason);
     }
@@ -208,7 +229,7 @@ public final class BadlandsProductionPiece extends StructurePiece {
         for(var b:foreign)if(b.isInside(p))return true;
         return false;
     }
-    private record Column(int x,int z,int lower,int upper,int foot){}
+    private record Column(int x,int z,int lower,int upper,int foot,boolean nativeScenicContact){}
     private static void write(WorldGenRegion region,ChunkAccess supplied,BlockPos w,BlockState s){
         if(supplied.getBlockState(w).equals(s))return;
         if(!region.setBlock(w,s,2))throw new IllegalStateException("native write failed "+w);
@@ -238,14 +259,17 @@ public final class BadlandsProductionPiece extends StructurePiece {
         if(!clearForeign(region,supplied,instance,foreign)){hold(chunk,instance,"missing or ambiguous native structure metadata");return;}
         try{
             var footings=new HashMap<BlockPos,Integer>();
-            boolean success=order<127?source(region,supplied,writable,foreign,footings):approach(region,supplied,writable,foreign,footings);
+            var nativeContacts=new HashMap<BlockPos,BlockState>();
+            boolean success=order<127?source(region,supplied,writable,foreign,footings,nativeContacts):approach(region,supplied,writable,foreign,footings);
             if(success){
-                BadlandsProductionWitness.note(region.getLevel(),supplied,instance,footings);
+                BadlandsProductionWitness.note(region.getLevel(),supplied,instance,footings,nativeContacts);
+                if(!nativeContacts.isEmpty())nativeContacts.entrySet().stream().sorted(Map.Entry.comparingByKey()).forEach(e->
+                    com.mojang.logging.LogUtils.getLogger().info("RIFTSTRATA_BADLANDS_SCENIC_NATIVE_CONTACT root={} chunk={} pos={} state={} expected=minecraft:stone",instance.root(),chunk,e.getKey(),e.getValue()));
                 com.mojang.logging.LogUtils.getLogger().info("RIFTSTRATA_BADLANDS_PRODUCTION_WRITE root={} chunk={} order={}",instance.root(),chunk,order);
             }
         }catch(Exception e){hold(chunk,instance,e.toString());}
     }
-    private boolean source(WorldGenRegion region,ChunkAccess supplied,BoundingBox writable,List<BoundingBox> foreign,Map<BlockPos,Integer> footings)throws Exception{
+    private boolean source(WorldGenRegion region,ChunkAccess supplied,BoundingBox writable,List<BoundingBox> foreign,Map<BlockPos,Integer> footings,Map<BlockPos,BlockState> nativeContacts)throws Exception{
         var c=supplied.getPos();BlockPos a=instance.local(new BlockPos(c.getMinBlockX(),instance.origin().getY(),c.getMinBlockZ()));
         int lx=a.getX()&~15,lz=a.getZ()&~15;
         var tile=BadlandsProductionSource.tile(lx,lz);var states=BadlandsProductionSource.states(instance.rotation());
@@ -271,12 +295,25 @@ public final class BadlandsProductionPiece extends StructurePiece {
             }
             if(footing<min){hold(c,instance,"no actual rooted contact "+bottom);return false;}
             for(int wy=footing+1;wy<bottom.getY();wy++)if(!writable.isInside(bottom.atY(wy))||!preflight(supplied,bottom.atY(wy),STRATUM,foreign)){hold(c,instance,"foundation conflict "+bottom.atY(wy));return false;}
+            boolean keptNative=false;
+            boolean scenic=instance.version()==4&&BadlandsProductionSource.metadata().sceneryAllowed(x,z);
             for(int y=lower;y<=upper;y++){
-                var q=instance.world(new BlockPos(x,y,z));var target=y<112?states[tile.state(x,y,z)]:AIR;
+                var local=new BlockPos(x,y,z);var q=instance.world(local);var target=y<112?states[tile.state(x,y,z)]:AIR;
+                if(scenic&&target.is(Blocks.STONE)){
+                    var actual=supplied.getBlockState(q);
+                    if(scenicNativeStone(instance,local,actual,target)){
+                        if(!writable.isInside(q)||protectedCell(supplied,q,foreign)||nativeContacts.size()>=MAX_SCENIC_NATIVE_CONTACTS){
+                            hold(c,instance,"protected or bounded scenic native contact "+q);return false;
+                        }
+                        nativeContacts.put(q,actual);keptNative=true;continue;
+                    }
+                }
                 if(!writable.isInside(q)||!preflight(supplied,q,target,foreign)){hold(c,instance,"typed conflict "+q+" "+supplied.getBlockState(q));return false;}
             }
-            columns.add(new Column(x,z,lower,upper,footing));footings.put(bottom,footing);
+            columns.add(new Column(x,z,lower,upper,footing,keptNative));footings.put(bottom,footing);
         }
+        for(var e:nativeContacts.entrySet())if(!supplied.getBlockState(e.getKey()).equals(e.getValue())
+                ||protectedCell(supplied,e.getKey(),foreign)){hold(c,instance,"changed scenic native contact "+e.getKey());return false;}
         // All actual local operations were preflighted before mutation. First foundation/full solid and clear air,
         // then supported attachments, then containers (native postprocess handles neighbor shape connections).
         for(var col:columns){
@@ -288,11 +325,13 @@ public final class BadlandsProductionPiece extends StructurePiece {
             }
             for(int y=col.lower();y<=col.upper();y++){
                 var q=instance.world(new BlockPos(col.x(),y,col.z()));var s=y<112?states[tile.state(col.x(),y,col.z())]:AIR;
+                if(col.nativeScenicContact()&&nativeContacts.containsKey(q))continue;
                 if(s.isAir()||s.isCollisionShapeFullBlock(EmptyBlockGetter.INSTANCE,q)&&!s.hasBlockEntity())write(region,supplied,q,s);
             }
         }
         for(var col:columns)for(int y=col.lower();y<=Math.min(111,col.upper());y++){
             var local=new BlockPos(col.x(),y,col.z());var q=instance.world(local);var s=states[tile.state(col.x(),y,col.z())];
+            if(col.nativeScenicContact()&&nativeContacts.containsKey(q))continue;
             if(!s.isAir()&&(!s.isCollisionShapeFullBlock(EmptyBlockGetter.INSTANCE,q)||s.hasBlockEntity()))write(region,supplied,q,s);
             var loot=BadlandsProductionSource.productionLoot(local);
             if(loot.isPresent()){

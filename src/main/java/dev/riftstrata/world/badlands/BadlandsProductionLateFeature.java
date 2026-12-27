@@ -84,6 +84,12 @@ public final class BadlandsProductionLateFeature extends Feature<NoneFeatureConf
         void check(BlockPos p,BlockState expected,BlockPos local){
             if(!in(p))return;checked++;
             var now=chunk.getBlockState(p);
+            var kept=receipt.initial().nativeContacts().get(p);
+            if(kept!=null){
+                need(BadlandsProductionPiece.scenicNativeStone(receipt.initial().instance(),local,kept,expected)
+                    &&kept.equals(now)&&!BadlandsProductionPiece.protectedCell(chunk,p,receipt.foreign()),"scenic native contact changed "+p);
+                snapshot.put(p,now);return;
+            }
             if(now.equals(expected)||connectedEquivalent(now,expected)){
                 if(expected.hasBlockEntity()){
                     var be=chunk.getBlockEntity(p);

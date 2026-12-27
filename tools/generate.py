@@ -48,6 +48,7 @@ def generate():
     subprocess.run([sys.executable,str(tools/"generate_far_rift_village_district.py"),"--write"],env=env,check=True)
     subprocess.run([sys.executable,str(tools/"generate_far_rift_realm.py"),"--write"],env=env,check=True)
     subprocess.run([sys.executable,str(tools/"generate_lost_village_production.py"),"--write"],env=env,check=True)
+    subprocess.run([sys.executable,str(tools/"expansion_mine_core_architecture.py"),"--apply"],env=env,check=True)
     subprocess.run([sys.executable,str(tools/"generate_realm_mining_network.py"),"--write"],env=env,check=True)
     subprocess.run([sys.executable,str(tools/"generate_crimson_complex.py")],env=env,check=True)
     subprocess.run([sys.executable,str(tools/"generate_realm_royal_court.py"),"--write"],env=env,check=True)

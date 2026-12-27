@@ -821,3 +821,15 @@ for x in (96,100):
 for x in range(96,101):
     assert g(x,y+4,z)=='stone_bricks'
     cell(x,y+4,z,'spruce_log:axis=x')
+
+# The ridge was authored before the houses, beams, stone foundations and
+# storage blocks. A grass skin immediately beneath an opaque full cube is
+# now buried soil, not living exposed turf. Keep the same volume, masks and
+# terrain role; do not change grass below a stair, foliage, or any exposed
+# surface (including naturally grazeable meadow).
+_buried_opaque={'spruce_planks','dark_oak_log','spruce_log','cobblestone','barrel'}
+for _x,_z,_y in np.argwhere(V==ids['grass_block']):
+    _x,_z,_y=map(int,(_x,_z,_y))
+    if _y+1<H and g(_x,_y+1,_z).split(':',1)[0] in _buried_opaque:
+        assert _y==int(height[_x,_z])
+        cell(_x,_y,_z,'dirt')

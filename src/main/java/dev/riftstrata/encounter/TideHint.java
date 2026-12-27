@@ -1,6 +1,8 @@
 package dev.riftstrata.encounter;
 
 import dev.riftstrata.Riftstrata;
+import dev.riftstrata.world.abyss.MarineAdaptivePiece;
+import dev.riftstrata.world.abyss.MarinePlacementWitness;
 import dev.riftstrata.world.abyss.SchoolingCurrent;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
@@ -59,8 +61,10 @@ final class TideHint {
             var startChunk = chunks.getChunkNow(ChunkPos.getX(ref), ChunkPos.getZ(ref));
             if (startChunk == null) continue;
             var start = startChunk.getStartForStructure(type);
-            if (start == null || !start.isValid() || start.getPieces().size() != 1
+            if (start == null || !start.isValid() || start.getPieces().isEmpty()
                     || !(start.getPieces().get(0) instanceof PoolElementStructurePiece piece)) continue;
+            MarineAdaptivePiece adaptive = piece instanceof MarineAdaptivePiece marine ? marine : null;
+            if (adaptive == null && start.getPieces().size() != 1) continue;
             BlockPos chest = templatePos(piece, WRECK_CHEST);
             BlockPos entrance = templatePos(piece, APPROACH);
             var chestChunk = chunks.getChunkNow(chest.getX() >> 4, chest.getZ() >> 4);
@@ -71,6 +75,9 @@ final class TideHint {
                     || !level.getWorldBorder().isWithinBounds(chest)
                     || !chestChunk.getBlockState(chest).is(Blocks.CHEST)
                     || !entranceChunk.getBlockState(entrance).is(Blocks.WATER)) continue;
+            if (adaptive != null && (!MarineAdaptivePiece.completeAbyss(start)
+                    || !MarinePlacementWitness.proves(level, chestChunk, start, adaptive)
+                    || !MarinePlacementWitness.proves(level, entranceChunk, start, adaptive))) continue;
             bestD = distance;
             best = new Target(entrance, chest);
         }

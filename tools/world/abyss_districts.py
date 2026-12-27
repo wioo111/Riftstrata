@@ -586,8 +586,12 @@ def root_alias(root_id):
     path.update(cues);new_bes.update(notice)
     # Restored local paired down/up source lane at historical old root (14/16,z21).
     # Only explicit original natural rock at the three-high lower crossover is converted.
-    cut={(x,y,z) for x,z in ((16,20),(16,19),(14,19),(14,20)) for y in range(17,20)}
+    cut={(x,y,z) for x,z in ((16,20),(16,19),(14,19),(14,20),(15,20)) for y in range(17,20)}
     for q in cut:path[q]=abyss.state(W)
+    # Warm physical lower return cue is visible across the real crossover.
+    # The original two shafts, separator and base blocks remain intact.
+    warm_bottom={(13,18,20),(13,19,20)}
+    for q in warm_bottom:path[q]=abyss.state(S)
     for x in (14,16):
       path[x,15,21]=abyss.state(D)
       path[x,16,21]=abyss.state('soul_sand' if x==14 else 'magma_block')
@@ -607,13 +611,13 @@ def root_alias(root_id):
           extra.append(abyss.payload(10,entry))
         if q in occupied:
           old=occupied[q];prior=keys[number(old['state'][1])][0]
-          assert q in cut and 'nbt' not in old and prior in {'minecraft:tuff','minecraft:cobbled_deepslate','minecraft:deepslate_tiles'},(root_id,q,prior)
+          assert q in cut|warm_bottom and 'nbt' not in old and (prior in {'minecraft:tuff','minecraft:cobbled_deepslate','minecraft:deepslate_tiles'} if q in cut else prior=='minecraft:cobbled_deepslate'),(root_id,q,prior)
           end=old['state'][3];changes.append((end-4,end,number_to_bytes(keys.index(k))));changed.add(q)
         else:
           entry={'pos':abyss.seq(3,*q),'state':abyss.integer(keys.index(k))}
           if q in new_bes:entry['nbt']=new_bes[q]
           added.append(abyss.payload(10,entry))
-    assert changed==cut,(root_id,changed^cut)
+    assert changed==cut|warm_bottom,(root_id,changed^(cut|warm_bottom))
     for field,count,values in (('palette',len(pal),extra),('blocks',len(rows),added)):
       at,new=put_state(raw,field,count+len(values));changes.extend(((at,at+4,new),(t[field][3],t[field][3],b''.join(values))))
     out=replace(raw,changes);q=parse_spans(out)
@@ -624,7 +628,7 @@ def root_alias(root_id):
        if field=='blocks' and tuple(map(number,a['pos'][1])) in changed:continue
        assert span(raw,a)==span(out,b)
     (R/(root_id+'_route.nbt')).write_bytes(gzip.compress(out,compresslevel=9,mtime=0))
-    print(root_id,'original rows kept',len(rows)-len(changed),'exact crossover rock cuts',len(changed),'new rows',len(added))
+    print(root_id,'original rows kept',len(rows)-len(changed),'exact crossover rock cuts',len(cut),'warm lower markers',len(warm_bottom),'new rows',len(added))
 def number_to_bytes(i):return i.to_bytes(4,'big',signed=True)
 if __name__=='__main__':
     for i in range(5):

@@ -41,5 +41,5 @@ for top in (49,68,304,383):
  cases+=11
 source=(Path(__file__).resolve().parents[2]/'src/main/java/dev/riftstrata/world/abyss/MarineAdaptivePiece.java').read_text()
 for token in ('if(!extendedVent)return true','if(!inChunk(proto.getPos(),base))return true','protectedAt(protection,q)','proto.getBlockEntity(q)!=null','expected.put(local(4,y,8),up)','tag.getByte("MarineVent")==1','p.extendedVent()==extendedVent','rollbackVent(region,proto,changed,up,water)'):assert token in source,token
-assert source.index('!beMatches(region,c)')<source.index('!establishExtendedVent(region,proto,writable,protection,expected)')<source.index('!MarineFreshSettlement.capture(region,proto,rootKey,expected)')
+assert source.index('!beMatches(region,c)')<source.index('!establishExtendedVent(region,proto,writable,protection,expected)')<source.index('!MarineFreshSettlement.capture(region,proto,nativeOwner(region),rootKey,expected,body.stream().map(Cell::pos).toList(),city,contacts)')
 print('three real source ROOT NBT, old/malformed and boundary profiles, protected/failed local transaction models',cases,'continuous up-chain; native verification pending')

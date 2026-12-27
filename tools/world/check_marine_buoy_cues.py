@@ -5,12 +5,19 @@ from pathlib import Path
 from check_abyss import nbt_lite
 ROOT=Path(__file__).resolve().parents[2]
 BASE='f321550403f1cee113c9ee12bb714b5d4c1f4b2466812c19c03d3f1ef3d6f995'
+# The later, pre-existing protected-source writer and wayfinding changes
+# have their own native validation scope. This asset-only change must leave
+# every one of those current implementations exactly intact. Historical
+# f321 raw receipts below remain attributed only to f321.
+GUARD_BASE='f7ddf12b7aeab354f69bc760385bf213ebf8f94f95a68638a5f56153ee576ea5'
 RES=Path('src/main/resources/data/riftstrata/structures/abyss')
 NAMES=('trench_living','thermal_living','trench_living_wreck_pocket')
 OLD_PROOFS={'physical':'b7ea350c6d8a58ad7e2518840f93d81575f9b07d3b352aad3f9076402e6116fa',
             'cold':'6f1bc601eedc070a1bf1436c08172da04bbd6d55c576c9867cd971c435933fd2'}
 def old(path):
     return subprocess.check_output(['git','show',BASE+':'+str(path)],cwd=ROOT)
+def guard_base(path):
+    return subprocess.check_output(['git','show',GUARD_BASE+':'+str(path)],cwd=ROOT)
 def sha(raw):return hashlib.sha256(raw).hexdigest()
 def parse(raw):
     t=nbt_lite(gzip.decompress(raw));rows={}
@@ -40,9 +47,28 @@ def intended():
         {'id':'minecraft:sign','front_text':side,'back_text':side,'is_waxed':1})
     assert len(out)==25
     return out
+def intended_lower():
+    # The newly approved bottom crossover is a separate exact delta, not
+    # an exemption from the original 25 buoy-cue checks.
+    old={(15,17,20):state('cobbled_deepslate'),(15,18,20):state('cobbled_deepslate'),(15,19,20):state('tuff')}
+    old.update({(13,y,20):state('cobbled_deepslate')for y in (18,19)})
+    new={(15,y,20):state('water')for y in range(17,20)}
+    new.update({(13,y,20):state('shroomlight')for y in (18,19)})
+    return old,new
 def exact_additions(before,after,expected):
-    assert set(before)<=set(after) and all(after[p]==s for p,s in before.items())
+    lower_old,lower_new=intended_lower()
+    assert all(before[p]==s for p,s in lower_old.items())
+    assert set(before)<=set(after) and all(after[p]==lower_new.get(p,s) for p,s in before.items())
     assert set(after)-set(before)==set(expected) and all(after[p]==s for p,s in expected.items())
+def lower_guards(before,after):
+    for x,block,drag in ((14,'soul_sand','false'),(16,'magma_block','true')):
+        assert before[x,16,21]==after[x,16,21]==state(block)
+        assert all(before[x,y,21]==after[x,y,21]==state('bubble_column',drag=drag) for y in range(17,26))
+        assert all(after[x,y,20]==state('water')for y in (17,18,19))
+    assert all(before[15,y,21]==after[15,y,21]for y in range(16,26))
+    assert all(after[15,y,20]==state('water')for y in range(17,20))
+    assert before[15,16,20]==after[15,16,20] and before[15,20,20]==after[15,20,20]
+    assert all(after[13,y,20]==state('shroomlight')for y in (18,19))
 def guards(before,after,desired):
     # Former hard source mechanics and dynamic extra ownership stay exactly available.
     old_top={(4,48,8),(4,48,9),(4,49,8),(4,50,8),(4,48,15),(4,48,14),(6,49,14),(2,52,14),(4,49,13)}
@@ -114,8 +140,14 @@ def main():
         assert (ROOT/stock).read_bytes()==old(stock)
         size,e,before=parse(old(alias));ns,ne,after=parse((ROOT/alias).read_bytes())
         assert size==ns==(31,53,29)and e==ne
-        exact_additions(before,after,wanted);guards(before,after,wanted);allold+=len(before)
-        print(name,'old exact states/BE',len(before),'added only',len(wanted),'new SHA',sha((ROOT/alias).read_bytes()))
+        exact_additions(before,after,wanted);guards(before,after,wanted);lower_guards(before,after);allold+=len(before)
+        print(name,'old exact states/BE',len(before)-5,'added only',len(wanted),'new SHA',sha((ROOT/alias).read_bytes()))
+        # Each newly specified lower delta is independently required.
+        for key in intended_lower()[1]:
+            bad=dict(after);bad[key]=before[key]
+            try:exact_additions(before,bad,wanted)
+            except AssertionError:pass
+            else:raise AssertionError('missing lower crossover or marker escaped')
         # Negative controls: one missing, altered former state, wrong support, dynamic lane intrusion.
         for key in (next(iter(wanted)),(4,48,9),(6,50,14),(4,40,13)):
             bad=dict(after);bad.pop(key)
@@ -128,10 +160,10 @@ def main():
         else:raise AssertionError('dynamic encroachment escaped')
     for n in ('MarineAdaptivePiece','MarineFreshSettlement','MarineFreshFooting','OceanDistrictLayout','MarinePlacementWitness'):
         p=Path('src/main/java/dev/riftstrata/world/abyss')/(n+'.java')
-        assert (ROOT/p).read_bytes()==old(p)
+        assert (ROOT/p).read_bytes()==guard_base(p)
     r=Path('src/main/java/dev/riftstrata/world/wayfinding/MarineEntranceRoute.java')
-    assert (ROOT/r).read_bytes()==old(r)
-    counts={m:old_native_points(getattr(a,'historical_'+m),m,wanted)for m in OLD_PROOFS}
+    assert (ROOT/r).read_bytes()==guard_base(r)
+    counts={m:old_native_points(getattr(a,'historical_'+m),m,wanted|intended_lower()[1])for m in OLD_PROOFS}
     assert counts=={'physical':35,'cold':35}
-    print('PASS existing',allold,'source states+BE unchanged across3 aliases; historical 34 exact interactions + protected cell each not touched; rotations/chunk residues',seam_proof(wanted),'negative controls 15; new native/visibility/entry/oxygen pending.')
+    print('PASS existing',allold-15,'source states+BE unchanged across3 aliases; precise 5 lower cells each; historical 34 exact interactions + protected cell each not touched; rotations/chunk residues',seam_proof(wanted|intended_lower()[1]),'negative controls 30; current protected writer source exact; new native/visibility/entry/oxygen pending.')
 if __name__=='__main__':main()

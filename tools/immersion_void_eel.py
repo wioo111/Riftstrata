@@ -106,6 +106,6 @@ def sounds():
         subprocess.run(['ffmpeg','-v','error','-y','-f','s16le','-ar','32000','-ac','1','-i','-','-map_metadata','-1','-fflags','+bitexact','-flags:a','+bitexact','-c:a','libvorbis',str(root/(name+'.ogg'))],input=struct.pack('<'+'h'*len(wave),*wave),check=True)
         key='rift.void_eel.'+name;cues[key]={'subtitle':'subtitles.riftstrata.'+key,'sounds':[{'name':'riftstrata:riftlife/void_eel/'+name,'attenuation_distance':16}]}
     (frag/'sounds.json').write_text(json.dumps(cues,indent=2)+'\n')
-    for lang,names2 in [('en_us',['Void eel glides','Void eel opens jaws','Void eel snaps','Void eel fades into rift','Void eel hurt','Void eel dies']),('zh_cn',['虚空鳗低吟','虚空鳗张颚','虚空鳗合颚','虚空鳗隐入裂隙','虚空鳗受伤','虚空鳗死亡'])]:
+    for lang,names2 in [('en_us',['Void eel glides','Void eel opens jaws','Void eel snaps',"Void eel's rift hums",'Void eel hurt','Void eel dies']),('zh_cn',['虚空鳗低吟','虚空鳗张颚','虚空鳗合颚','虚空鳗裂隙低鸣','虚空鳗受伤','虚空鳗死亡'])]:
         (frag/(lang+'.json')).write_text(json.dumps(dict(zip(['subtitles.riftstrata.rift.void_eel.'+n for n in names],names2)),ensure_ascii=False,indent=2)+'\n')
 if __name__=='__main__':eel();sounds()

@@ -98,6 +98,12 @@ public final class VoidEel extends Monster implements GeoEntity {
     }
 
     private void reveal(){
+        // The entry pulse lasts .58s and its pitch may be .94; 13 server
+        // ticks avoid overlapping it, including an immediate interrupted fade.
+        if(entityData.get(STATE)==3&&phaseTicks<=15){
+            SoundEvent sound=voice("rift");
+            if(sound!=null)playSound(sound,.4f,1.0f);
+        }
         phaseTicks=28;entityData.set(STATE,4);phaseReady=level().getGameTime()+150;
     }
 

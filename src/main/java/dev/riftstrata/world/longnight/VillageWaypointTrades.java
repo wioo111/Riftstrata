@@ -470,7 +470,7 @@ public final class VillageWaypointTrades {
     /** Read-only exact live session origin for an explicitly denied native checkout.
      * Never create a watch or substitute a buyer position for the watched merchant. */
     public static @javax.annotation.Nullable BlockPos currentCheckoutOrigin(ServerLevel level,ServerPlayer player,MerchantMenu menu){
-        if(player.serverLevel()!=level||player.containerMenu!=menu||!player.isAlive()||player.isSpectator()
+        if(!level.getServer().isSameThread()||player.serverLevel()!=level||player.containerMenu!=menu||!player.isAlive()||player.isSpectator()
                 ||player instanceof net.minecraftforge.common.util.FakePlayer
                 ||player.connection==null||!player.connection.isAcceptingMessages())return null;
         var queue=WARM.get(level);if(queue==null)return null;

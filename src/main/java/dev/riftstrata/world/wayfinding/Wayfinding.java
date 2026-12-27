@@ -606,9 +606,37 @@ public final class Wayfinding {
         return true;
     }
 
+    static boolean marineSurveyTarget(ResourceLocation target){
+        return new ResourceLocation(Riftstrata.ID,"deep_sea_trench").equals(target);
+    }
+
+    /** The marine survey marks the authored district center, not the surface buoy.
+     * Read the actual route of precisely its resident native root without changing the held map. */
+    private static boolean readMarineSurveyDoor(ServerPlayer player,ResourceLocation target,BlockPos anchor,long root){
+        var level=player.serverLevel();
+        if(!level.getServer().isSameThread()||!Level.OVERWORLD.equals(level.dimension())||player.isCreative()
+                ||player.isSpectator()||player.connection==null||!player.connection.isAcceptingMessages())return false;
+        var chunk=new ChunkPos(root);
+        if(level.getChunkSource().getChunkNow(chunk.x,chunk.z)==null
+                ||!knownSurvey(level,target,root)||!saleAnchor(level,target,root,anchor))return false;
+        var type=WayfindingTargets.get(target);
+        var seen=WayfindingTargets.loadedForRoot(level,type,chunk.x,chunk.z,player.blockPosition(),root);
+        if(seen==null||seen.status()!=Status.ENTRANCE||seen.position()==null
+                ||!"verified_abyss_breathing_route".equals(seen.evidence())||!level.dimension().equals(seen.dimension()))return false;
+        var buoy=seen.position();
+        if(level.isOutsideBuildHeight(buoy)||!level.getWorldBorder().isWithinBounds(buoy)
+                ||!MarineEntranceRoute.readingRange("deep_sea_trench",buoy,player.blockPosition()))return false;
+        var cue=WayfindingTargets.fieldDoorCue(player,"deep_sea_trench",buoy,root);
+        if(cue==null)return false;
+        DirectionCue.visibleTrace(player,cue.position(),net.minecraft.network.chat.Component.translatable(
+                "riftstrata.summon_sensing."+cue.key()),net.minecraft.core.particles.ParticleTypes.GLOW);
+        return true;
+    }
+
     /** A paid survey may meet its actual gate before the next 40-tick sample, or after a restart.
      * Recheck that exact resident anchor AND its original root. Never promote a chart or a nearby twin. */
     static boolean readSurveyDoor(ServerPlayer player,ResourceLocation target,BlockPos at,long root){
+        if(marineSurveyTarget(target))return readMarineSurveyDoor(player,target,at,root);
         var level=player.serverLevel();
         var origin=player.blockPosition();
         if(player.isCreative()||horizontalDistance(origin,at)>48L*48||origin.distSqr(at)>72L*72

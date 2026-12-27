@@ -983,6 +983,9 @@ final class WayfindingTargets {
     /** An explicit nearby route reading only: read native references already resident at the real threshold. */
     record FieldInteraction(String key,BlockPos position){}
     static @Nullable FieldInteraction fieldDoorCue(net.minecraft.server.level.ServerPlayer viewer,String name,BlockPos door){
+        return fieldDoorCue(viewer,name,door,null);
+    }
+    static @Nullable FieldInteraction fieldDoorCue(net.minecraft.server.level.ServerPlayer viewer,String name,BlockPos door,@Nullable Long expectedRoot){
         var l=viewer.serverLevel();var actor=viewer.blockPosition();
         if(!l.dimension().equals(Level.OVERWORLD)||!MarineEntranceRoute.readingRange(name,door,actor))return null;
         boolean mine="expansion_mine".equals(name),sea="deep_sea_trench".equals(name);
@@ -992,6 +995,7 @@ final class WayfindingTargets {
         var refs=local.getReferencesForStructure(type);if(refs.size()>MAX_REFERENCES)return null;
         var roots=new java.util.LinkedHashSet<Long>();roots.add(local.getPos().toLong());for(long key:refs)roots.add(key);
         for(long key:roots){
+            if(expectedRoot!=null&&key!=expectedRoot.longValue())continue;
             var c=chunks.getChunkNow(ChunkPos.getX(key),ChunkPos.getZ(key));if(c==null)continue;
             var st=c.getStartForStructure(type);
             if(st==null||!st.isValid()||!st.getChunkPos().equals(c.getPos()))continue;

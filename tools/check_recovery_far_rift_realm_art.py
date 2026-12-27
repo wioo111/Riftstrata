@@ -53,7 +53,23 @@ while todo:
   q=x+dx,y+dy
   if q in instrument and q not in seen:seen.add(q);todo.append(q)
 assert instrument==seen and (106,30)in seen and (101,35)in seen
-for p in ((-38,35,-26),(-28,35,-26)):assert total[p]=='polished_blackstone_bricks'
+# Both lowered covered lookout roofs retain three full clear feet/head
+# rows, and the central crown preserves the original top envelope.
+for x,z in ((-38,-26),(-28,-26)):
+ assert total[x,33,z]=='polished_blackstone_bricks'
+ assert all(total[x,y,z]=='air'for y in (30,31,32,35))
+for x,z in ((-36,-24),(-30,-27)):
+ assert total[x,35,z]=='polished_blackstone_bricks'and total[x,36,z]=='chiseled_deepslate'
+# Actual lower eye-height bays preserve their solid safety parapets and
+# supported lintels. Existing node and protected-gate checks above remain.
+for x in (-35,-34,-33):
+ assert total[x,30,-24]=='chiseled_deepslate'
+ assert all(total[x,y,-24]=='air'for y in (31,32))
+ assert total[x,34,-24]=='chiseled_deepslate'
+for z in (-29,-28,-27):
+ assert total[-26,30,z]=='chiseled_deepslate'
+ assert all(total[-26,y,z]=='air'for y in (31,32))
+ assert total[-26,33,z]=='polished_blackstone_bricks'
 for x,z in ((-39,-30),(-27,-30),(-39,-25),(-27,-25)):
  assert all(total[x,y,z]in ('polished_blackstone_bricks','chiseled_deepslate')for y in range(16,30))
 print(json.dumps(dict(scope='static final actual NBT, not native camera',modules=len(C['modules']),guardedArrivalCells=protected,realNewNodes=new,nativeWingExact=True,continuousMeridianCells=len(seen)),indent=2))

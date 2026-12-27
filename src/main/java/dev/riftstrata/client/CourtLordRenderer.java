@@ -2,6 +2,7 @@ package dev.riftstrata.client;
 
 import dev.riftstrata.boss.courtlord.CourtLord;
 import dev.riftstrata.boss.courtlord.CourtLordContent;
+import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraftforge.api.distmarker.Dist;
@@ -21,6 +22,12 @@ public final class CourtLordRenderer extends GeoEntityRenderer<CourtLord> {
     private CourtLordRenderer(EntityRendererProvider.Context ctx) {
         super(ctx,new Model()); shadowRadius=.82F;
         addRenderLayer(new AutoGlowingGeoLayer<>(this));
+    }
+    @Override public boolean shouldRender(CourtLord boss, Frustum frustum, double x, double y, double z) {
+        // Full authored weapon rig can extend beyond the root culling box during thrust.
+        // Bounded rotated rig envelope only; preserve vanilla distance and body hitboxes.
+        return super.shouldRender(boss, frustum, x, y, z)
+            || ArrivalRenderer.visibleRig(boss, frustum, x, y, z, 4.0, -2.75, 5.25);
     }
     @Override protected float getDeathMaxRotation(CourtLord e) { return 0; }
     private static final class Model extends GeoModel<CourtLord> {

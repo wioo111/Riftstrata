@@ -116,10 +116,7 @@ public final class Deerclops extends Monster implements GeoEntity, dev.riftstrat
         super.die(source);
         if (!firstDeath || !dead || !(level() instanceof ServerLevel level)) return;
         if (event) DeerEncounter.SCHEDULER.finish(level,getUUID());
-        if (revived) {
-            if(source.getEntity() instanceof Player) spawnAtLocation(Items.ECHO_SHARD);
-            return;
-        }
+        if (revived) return;
         Deerclops body = Riftstrata.DEER.get().create(level);
         if (body == null) return;
         body.moveTo(getX(),getY(),getZ(),getYRot(),0);
@@ -132,6 +129,28 @@ public final class Deerclops extends Monster implements GeoEntity, dev.riftstrat
         level.addFreshEntity(body);
     }
     public boolean isCorpse() { return entityData.get(CORPSE); }
+    // The crystal reward is exceptional, but still belongs to this death's
+    // native Forge captured-drop collection. No ordinary revived loot or XP.
+    private boolean crystalRewardPending;
+    @Override protected void dropAllDeathLoot(DamageSource source) {
+        crystalRewardPending = revived && !isCorpse() && source.getEntity() instanceof Player
+            && level() instanceof ServerLevel && level().getGameRules().getBoolean(GameRules.RULE_DOMOBLOOT);
+        try {
+            super.dropAllDeathLoot(source);
+        } finally {
+            crystalRewardPending = false;
+        }
+    }
+    @Override protected void dropEquipment() {
+        super.dropEquipment();
+        if (!crystalRewardPending) return;
+        crystalRewardPending = false;
+        // Forge calls dropEquipment inside captureDrops, even when ordinary
+        // shouldDropLoot is false. Honor a canceled LivingDropsEvent and never
+        // fall back to an immediate world spawn outside that collection.
+        if (captureDrops() != null && level().getGameRules().getBoolean(GameRules.RULE_DOMOBLOOT))
+            spawnAtLocation(Items.ECHO_SHARD);
+    }
     @Override protected boolean shouldDropLoot() { return !revived && !isCorpse(); }
     /** Collection rewards share the ordinary death loot contract, including revivals. */
     public boolean allowsCraftPatternLoot() { return shouldDropLoot(); }

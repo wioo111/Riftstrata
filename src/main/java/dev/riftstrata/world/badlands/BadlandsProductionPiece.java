@@ -343,17 +343,25 @@ public final class BadlandsProductionPiece extends StructurePiece {
             }
         }catch(Exception e){hold(chunk,instance,e.toString());}
     }
+    // Only the rare certified current fossil contact in the already-owned
+    // scenic source column; never an AIR, fixture, protected, or global replacement.
+    private static boolean fossilTarget(BlockState target,BlockPos pos){
+        return geological(target)&&stable(target,pos)&&!target.is(Blocks.BEDROCK);
+    }
     private boolean source(WorldGenRegion region,ChunkAccess supplied,BoundingBox writable,List<BoundingBox> foreign,Map<BlockPos,Integer> footings,Map<BlockPos,BlockState> nativeContacts,Map<Long,NativeSceneryColumn> nativeScenery)throws Exception{
         var c=supplied.getPos();BlockPos a=instance.local(new BlockPos(c.getMinBlockX(),instance.origin().getY(),c.getMinBlockZ()));
         int lx=a.getX()&~15,lz=a.getZ()&~15;
         var tile=BadlandsProductionSource.tile(lx,lz);var states=BadlandsProductionSource.states(instance.rotation());
         var columns=new ArrayList<Column>(256);var nativeSceneryPrewrite=new HashMap<Long,String>();
         var suppliedNeighbours=new HashMap<ChunkPos,Optional<SceneryNeighbour>>();
+        Optional<BadlandsFreshFossil.Proof> fossil=null; // lazily attempted once on a bone conflict
+        Set<BlockPos> fossilWrites=null;
         int min=region.getMinBuildHeight(),max=region.getMaxBuildHeight();
         for(int x=lx;x<lx+16;x++)for(int z=lz;z<lz+16;z++){
             if(instance.reserved(x,z))continue;
             int high=BadlandsProductionSource.metadata().upper(x,z),lower=BadlandsProductionSource.metadata().lower(x,z);
             if(high==255)continue;
+            boolean scenic=instance.version()==4&&BadlandsProductionSource.metadata().sceneryAllowed(x,z);
             // Derived offline from exact grid: hidden basal geology only, at least four retained
             // courses and every source-exposed side/cavity retained. Validate loaded rows.
             if(lower>high||high>=112||tile.state(x,high,z)==0)throw new IllegalStateException("source column mask");
@@ -369,7 +377,13 @@ public final class BadlandsProductionPiece extends StructurePiece {
                 if(nativeBearing(old,q))break;
                 if(preserved==null&&instance.version()==4&&old.equals(SOURCE_WATER))
                     preserved=nativeSceneryColumn(region,supplied,q,foreign,tile,lx,lz,suppliedNeighbours);
-                if(!nativeTerrainReplaceable(old)){hold(c,instance,"protected natural support "+q+" "+old);return false;}
+                if(!nativeTerrainReplaceable(old)){
+                    if(scenic&&old.is(Blocks.BONE_BLOCK)&&writable.isInside(q)){
+                        if(fossil==null)fossil=BadlandsFreshFossil.certify(region,supplied,q);
+                        if(fossil.isPresent()&&fossil.get().contains(q,old)){footing--;continue;}
+                    }
+                    hold(c,instance,"protected natural support "+q+" "+old);return false;
+                }
                 footing--;
             }
             if(footing<min){hold(c,instance,"no actual rooted contact "+bottom);return false;}
@@ -394,9 +408,18 @@ public final class BadlandsProductionPiece extends StructurePiece {
                 nativeSceneryPrewrite.put(key,before.toString());
                 continue;
             }
-            for(int wy=footing+1;wy<bottom.getY();wy++)if(!writable.isInside(bottom.atY(wy))||!preflight(supplied,bottom.atY(wy),STRATUM,foreign)){hold(c,instance,"foundation conflict "+bottom.atY(wy));return false;}
+            for(int wy=footing+1;wy<bottom.getY();wy++){
+                var at=bottom.atY(wy);if(writable.isInside(at)&&preflight(supplied,at,STRATUM,foreign))continue;
+                var old=supplied.getBlockState(at);
+                if(scenic&&writable.isInside(at)&&!protectedCell(supplied,at,foreign)&&old.is(Blocks.BONE_BLOCK)){
+                    if(fossil==null)fossil=BadlandsFreshFossil.certify(region,supplied,at);
+                    if(fossil.isPresent()&&fossil.get().contains(at,old)){
+                        if(fossilWrites==null)fossilWrites=new HashSet<>();fossilWrites.add(at);continue;
+                    }
+                }
+                hold(c,instance,"foundation conflict "+at);return false;
+            }
             boolean keptNative=false;
-            boolean scenic=instance.version()==4&&BadlandsProductionSource.metadata().sceneryAllowed(x,z);
             for(int y=lower;y<=upper;y++){
                 var local=new BlockPos(x,y,z);var q=instance.world(local);var target=y<112?states[tile.state(x,y,z)]:AIR;
                 if(scenic&&target.is(Blocks.STONE)){
@@ -408,7 +431,16 @@ public final class BadlandsProductionPiece extends StructurePiece {
                         nativeContacts.put(q,actual);keptNative=true;continue;
                     }
                 }
-                if(!writable.isInside(q)||!preflight(supplied,q,target,foreign)){hold(c,instance,"typed conflict "+q+" "+supplied.getBlockState(q));return false;}
+                if(!writable.isInside(q)||!preflight(supplied,q,target,foreign)){
+                    var old=supplied.getBlockState(q);
+                    if(scenic&&writable.isInside(q)&&!protectedCell(supplied,q,foreign)&&old.is(Blocks.BONE_BLOCK)&&fossilTarget(target,q)){
+                        if(fossil==null)fossil=BadlandsFreshFossil.certify(region,supplied,q);
+                        if(fossil.isPresent()&&fossil.get().contains(q,old)){
+                            if(fossilWrites==null)fossilWrites=new HashSet<>();fossilWrites.add(q);continue;
+                        }
+                    }
+                    hold(c,instance,"typed conflict "+q+" "+old);return false;
+                }
             }
             columns.add(new Column(x,z,lower,upper,footing,keptNative));footings.put(bottom,footing);
         }
@@ -417,6 +449,13 @@ public final class BadlandsProductionPiece extends StructurePiece {
         }
         for(var e:nativeContacts.entrySet())if(!supplied.getBlockState(e.getKey()).equals(e.getValue())
                 ||protectedCell(supplied,e.getKey(),foreign)){hold(c,instance,"changed scenic native contact "+e.getKey());return false;}
+        if(fossilWrites!=null){
+            var proof=fossil.orElseThrow();
+            for(var at:fossilWrites)if(!writable.isInside(at)||protectedCell(supplied,at,foreign)
+                    ||!proof.contains(at,supplied.getBlockState(at))){hold(c,instance,"changed certified native fossil "+at);return false;}
+            com.mojang.logging.LogUtils.getLogger().info("RIFTSTRATA_BADLANDS_CERTIFIED_FOSSIL_PREWRITE root={} chunk={} template={} rotation={} translation={} observed={} projected={} ownWrites={}",
+                    instance.root(),c,proof.template(),proof.rotation(),proof.translation(),proof.observed().size(),proof.projected(),fossilWrites.size());
+        }
         if(!nativeScenery.isEmpty())nativeScenery.entrySet().stream().sorted(Map.Entry.comparingByKey()).forEach(e->{var row=e.getValue();
             com.mojang.logging.LogUtils.getLogger().info("RIFTSTRATA_BADLANDS_NATIVE_SCENERY_PREWRITE root={} chunk={} water={} shell={} rows={}",instance.root(),c,row.water(),row.shell(),nativeSceneryPrewrite.get(e.getKey()));});
         // All actual local operations were preflighted before mutation. First foundation/full solid and clear air,

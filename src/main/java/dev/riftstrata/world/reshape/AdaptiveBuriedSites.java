@@ -51,13 +51,43 @@ public final class AdaptiveBuriedSites {
             var box=source.getBoundingBox();
             if(box.getYSpan()!=family.size.getY()||!((box.getXSpan()==family.size.getX()&&box.getZSpan()==family.size.getZ())||(box.getXSpan()==family.size.getZ()&&box.getZSpan()==family.size.getX())))return AdaptiveStockSurfaceStructure.Plan.unknown();
             family=family.expandedMine();var mineWings=MineNetworkWing.canonical(family.mineArm());
-            var routes=new ArrayList<SurfaceRoute>();for(var port:family.ports()){
-                var p=source.getPosition().offset(net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate.transform(port.local(),Mirror.NONE,source.getRotation(),BlockPos.ZERO));
-                routes.add(SurfaceRoute.adapt(c,p,source.getRotation().rotate(port.direction())));
+            // Original native selected root, arm and rotation first. Only a
+            // fully known stock/higher conflict can permit a bounded vertical
+            // alternative; an unavailable survey never authorizes another.
+            var original=minePlan(c,source,host,family,mineWings);
+            var survey=confined==null?NativeStructureProtection.begin(c):NativeStructureProtection.begin(c,confined);
+            var result=reserveWithSurvey(original,family,survey);
+            if(result.status()!=AdaptiveStockSurfaceStructure.Status.ABSENT)return result;
+            // The native start-height interval is [-29,-12]. Eight blocks
+            // allows clearance of a typical vertical stock gallery while
+            // retaining the complete rigid source, ports and native XZ root.
+            for(int dy:new int[]{-8,8}){
+                var movedHost=host.offset(0,dy,0);
+                if(movedHost.getY()<-29||movedHost.getY()>-12)continue;
+                if(!c.validBiome().test(c.biomeSource().getNoiseBiome(QuartPos.fromBlock(movedHost.getX()),QuartPos.fromBlock(movedHost.getY()),QuartPos.fromBlock(movedHost.getZ()),c.randomState().sampler())))continue;
+                var origin=source.getPosition().offset(0,dy,0);
+                var element=source.getElement();var turn=source.getRotation();
+                var movedBox=element.getBoundingBox(c.structureTemplateManager(),origin,turn);
+                if(!Arrays.equals(AdaptiveSurfacePiece.array(movedBox),new int[]{box.minX(),box.minY()+dy,box.minZ(),box.maxX(),box.maxY()+dy,box.maxZ()}))return AdaptiveStockSurfaceStructure.Plan.unknown();
+                var moved=new PoolElementStructurePiece(c.structureTemplateManager(),element,origin,source.getGroundLevelDelta(),turn,movedBox);
+                var alternative=minePlan(c,moved,movedHost,family,mineWings);
+                var full=alternative.piece().getBoundingBox();
+                // The existing writer accepts only this strict Y range.
+                if(full.minY()<c.heightAccessor().getMinBuildHeight()+1||full.maxY()>c.heightAccessor().getMaxBuildHeight()-2)continue;
+                result=reserveWithSurvey(alternative,family,survey);
+                if(result.status()!=AdaptiveStockSurfaceStructure.Status.ABSENT)return result;
             }
-            var piece=new AdaptiveSurfacePiece(c.structureTemplateManager(),source,c.chunkPos(),family,routes,List.of(),List.of(),mineWings);
-            return reserve(c,AdaptiveStockSurfaceStructure.Plan.complete(c,host,piece),family,confined);
+            return AdaptiveStockSurfaceStructure.Plan.absent();
         }catch(RuntimeException unavailable){return AdaptiveStockSurfaceStructure.Plan.unknown();}
+    }
+    private static AdaptiveStockSurfaceStructure.Plan minePlan(Structure.GenerationContext c,PoolElementStructurePiece source,BlockPos host,
+            AdaptiveSurfacePiece.Family family,List<MineNetworkWing> mineWings){
+        var routes=new ArrayList<SurfaceRoute>();for(var port:family.ports()){
+            var p=source.getPosition().offset(net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate.transform(port.local(),Mirror.NONE,source.getRotation(),BlockPos.ZERO));
+            routes.add(SurfaceRoute.adapt(c,p,source.getRotation().rotate(port.direction())));
+        }
+        var piece=new AdaptiveSurfacePiece(c.structureTemplateManager(),source,c.chunkPos(),family,routes,List.of(),List.of(),mineWings);
+        return AdaptiveStockSurfaceStructure.Plan.complete(c,host,piece);
     }
     public static AdaptiveStockSurfaceStructure.Plan corruption(Structure.GenerationContext c,Structure.GenerationStub stub,
             PoolElementStructurePiece original,AdaptiveSurfacePiece.Family family,ChunkGeneratorStructureState confined){
@@ -102,8 +132,14 @@ public final class AdaptiveBuriedSites {
     private static AdaptiveStockSurfaceStructure.Plan reserve(Structure.GenerationContext c,AdaptiveStockSurfaceStructure.Plan plan,
             AdaptiveSurfacePiece.Family family,ChunkGeneratorStructureState confined){
         try{
-            var protection=plan.protection();
             var survey=confined==null?NativeStructureProtection.begin(c):NativeStructureProtection.begin(c,confined);
+            return reserveWithSurvey(plan,family,survey);
+        }catch(RuntimeException unavailable){return AdaptiveStockSurfaceStructure.Plan.unknown();}
+    }
+    private static AdaptiveStockSurfaceStructure.Plan reserveWithSurvey(AdaptiveStockSurfaceStructure.Plan plan,
+            AdaptiveSurfacePiece.Family family,NativeStructureProtection.Survey survey){
+        try{
+            var protection=plan.protection();
             for(var e:new TreeMap<>(Map.of("minecraft:mineshafts",8,"minecraft:strongholds",8,"minecraft:ancient_cities",8,"minecraft:villages",9,"minecraft:pillager_outposts",8,"minecraft:woodland_mansions",8,"minecraft:trail_ruins",6,"minecraft:ruined_portals",5,"minecraft:ocean_monuments",8)).entrySet()){
                 var result=survey.checkStock(e.getKey(),protection.searchBounds(),e.getValue(),protection::relation);
                 if(result!=NativeStructureProtection.Verdict.CLEAR)return result==NativeStructureProtection.Verdict.CONFLICT?AdaptiveStockSurfaceStructure.Plan.absent():AdaptiveStockSurfaceStructure.Plan.unknown();

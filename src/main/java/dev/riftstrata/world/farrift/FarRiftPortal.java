@@ -326,7 +326,8 @@ public final class FarRiftPortal {
         var travel = player.getPersistentData().getCompound(ROOT).copy();
         if (!ReturnRoute.keylessAtSavedDeparture(travel, clicked, player.blockPosition())) return;
         var ground = existing(level, clicked);
-        if (ground == null || (!isRiftGround(ground) && !isSavedLandingFloor(player, travel, clicked))) return;
+        if (ground == null || (!isRiftGround(ground) && !isSavedLandingFloor(player, travel, clicked)
+                && !keylessRescueFloor(player, travel, clicked))) return;
         acknowledge(event);
         if (travel.getBoolean("pending")) return;
         if (!preflight(player, travel)) {
@@ -380,6 +381,12 @@ public final class FarRiftPortal {
             return departure.distSqr(clicked) <= 16 && departure.distSqr(player) <= 25;
         }
 
+        static boolean keylessRescueAtSavedDeparture(CompoundTag travel, BlockPos clicked, BlockPos player,
+                boolean departureKnownDamaged, boolean currentSafe) {
+            return !travel.getBoolean("pending") && departureKnownDamaged && currentSafe
+                && clicked.equals(player.below()) && keylessAtSavedDeparture(travel, clicked, player);
+        }
+
         static boolean spawnPhase(String phase) {
             return phase.equals("spawn") || phase.equals(KEYLESS_SPAWN);
         }
@@ -422,6 +429,26 @@ public final class FarRiftPortal {
                 || !ReturnRoute.keylessAtSavedDeparture(travel, clicked, player.blockPosition())) return false;
         BlockPos departure = BlockPos.of(travel.getLong("rift_departure"));
         return clicked.equals(departure.below()) && isSafe(level, departure);
+    }
+
+    /** Only the authenticated local arrival envelope can rescue a lost key.
+     * An intact or unloaded arrival does not widen the old floor rule. */
+    private static boolean keylessRescueFloor(ServerPlayer player, CompoundTag travel, BlockPos clicked) {
+        ServerLevel level = player.serverLevel();
+        BlockPos current = player.blockPosition();
+        if (!level.dimension().equals(DIMENSION) || travel.getBoolean("pending")
+                || !clicked.equals(current.below())
+                || !ReturnRoute.keylessAtSavedDeparture(travel, clicked, current)) return false;
+        BlockPos departure = BlockPos.of(travel.getLong("rift_departure"));
+        if (existing(level, departure) == null || existing(level, departure.above()) == null
+                || existing(level, departure.below()) == null) return false;
+        return ReturnRoute.keylessRescueAtSavedDeparture(travel, clicked, current,
+                !isSafe(level, departure), isSafe(level, current));
+    }
+
+    static boolean keylessRescueHere(ServerPlayer player) {
+        return keylessRescueFloor(player, player.getPersistentData().getCompound(ROOT),
+                player.blockPosition().below());
     }
 
     static Optional<BlockPos> savedDeparture(ServerPlayer player) {

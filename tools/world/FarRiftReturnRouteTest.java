@@ -45,6 +45,21 @@ final class FarRiftReturnRouteTest {
         missing.remove("gate");
         if (keylessAtSavedDeparture(spent, departure, departure) || keylessAtSavedDeparture(missing, departure, departure))
             throw new AssertionError("unpaired or partial save is not a trusted arrival");
+        var near = departure.offset(3, 0, 0);
+        var floor = near.below();
+        if (!keylessRescueAtSavedDeparture(travel.copy(), floor, near, true, true)
+                || keylessRescueAtSavedDeparture(travel.copy(), floor, near, false, true)
+                || keylessRescueAtSavedDeparture(travel.copy(), floor, near, true, false)
+                || keylessRescueAtSavedDeparture(travel.copy(), floor.north(), near, true, true)
+                || keylessRescueAtSavedDeparture(travel.copy(), departure.offset(4, -1, 0), departure.offset(4, 0, 0), true, true)
+                || keylessRescueAtSavedDeparture(spent, floor, near, true, true)
+                || keylessRescueAtSavedDeparture(missing, floor, near, true, true)
+                || keylessRescueAtSavedDeparture(new CompoundTag(), floor, near, true, true))
+            throw new AssertionError("keyless damaged-arrival rescue requires the same authenticated radius and exact safe current floor");
+        var pending = travel.copy();
+        pending.putBoolean("pending", true);
+        if (keylessRescueAtSavedDeparture(pending, floor, near, true, true))
+            throw new AssertionError("pending return must not begin another rescue");
         if (!spawnPhase("spawn") || !spawnPhase("keyless_spawn") || spawnPhase("return")
                 || !keepsPair("keyless_spawn") || !keepsPair("enter") || keepsPair("return") || keepsPair("spawn"))
             throw new AssertionError("ordinary returns and keyless escape retain separate pairing rules");

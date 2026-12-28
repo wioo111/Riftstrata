@@ -1115,6 +1115,10 @@
     "原落脚处已变。持碎片潜行点地，可回安全出生点。",
     "Footing changed. Sneak-use shard on ground: spawn."
   ],
+  "riftstrata.far_rift_wayfinding.return_obstructed_keyless": [
+    "旧落脚处受阻。空手潜行点脚下，可回出生点。",
+    "Arrival blocked. Sneak empty-handed and click your safe footing to return to spawn."
+  ],
   "riftstrata.far_rift_wayfinding.return_landmark": [
     "紫色原落脚处 · 沿相连陆地行走，勿横跨虚空",
     "Purple original footing · Follow connected land; do not cross the void"

@@ -734,13 +734,12 @@ public final class VillageWaypointTrades {
         return player;
     }
 
-    /** Keep the original purple service wording. A different, real alternate
-     * with a direction must also identify the destination and its physical clue.
-     * If a later close/recheck no longer confirms a direction, areaLead already
-     * supplies a truthful target-specific search state and next physical step. */
+    /** A genuine direction must name its destination and physical clue,
+     * including the default purple service. If a later close/recheck no longer
+     * confirms a direction, areaLead already supplies a truthful target-specific
+     * search state and next physical step. */
     private static net.minecraft.network.chat.MutableComponent merchantAreaLead(ServerLevel level,BlockPos origin,ResourceLocation target){
         var notice=VillageWayfinding.areaLead(level,origin,target);
-        if(VillageWayfinding.CORRUPTION.equals(target))return notice;
         if(!(notice.getContents() instanceof net.minecraft.network.chat.contents.TranslatableContents content)
                 || !("riftstrata.wayfinding.entrance".equals(content.getKey())||"riftstrata.wayfinding.area".equals(content.getKey())))return notice;
         for(var route:VillageWayfinding.routes())if(route.target().equals(target))

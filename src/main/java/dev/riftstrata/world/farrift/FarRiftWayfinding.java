@@ -96,11 +96,16 @@ public final class FarRiftWayfinding {
             player.displayClientMessage(returnMessage("border",overworldRecord), true);
             return true;
         }
-        var floor = FarRiftPortal.existing(level, at.below());
-        String text = player.blockPosition().distSqr(at) <= 25
-            ? (floor != null && FarRiftPortal.isRiftGround(floor)) || FarRiftPortal.isSafe(level, at) ? "return_close" : "return_obstructed"
-            : "return_far";
-        DirectionCue.point(player, at, returnMessage(text,overworldRecord),
+        String text = "return_far";
+        BlockPos cue = at;
+        if (player.blockPosition().distSqr(at) <= 25) {
+            if (FarRiftPortal.isSafe(level, at)) text = "return_close";
+            else if (FarRiftPortal.keylessRescueHere(player)) {
+                text = "return_obstructed_keyless";
+                cue = player.blockPosition().below();
+            } else text = "return_obstructed";
+        }
+        DirectionCue.point(player, cue, returnMessage(text,overworldRecord),
             new DustParticleOptions(new Vector3f(.8f, .3f, 1f), 1f));
         return true;
     }

@@ -40,12 +40,21 @@ def intended():
     for z in (11,12):out[6,37,z]=state('sea_lantern')
     for y in (48,49,50):out[2,y,7]=state('stripped_spruce_log',axis='y')
     out[2,51,7]=state('shroomlight')
+    for x in (3,5):
+        for y in (49,50):out[x,y,11]=state('stripped_spruce_log',axis='y')
+        out[x,51,11]=state('sea_lantern');out[x,52,11]=state('stripped_spruce_log',axis='x')
+    out[4,52,11]=state('stripped_spruce_log',axis='x')
+    for x in (2,6):out[x,48,16]=state('stripped_spruce_log',axis='x')
+    for q,sides in { (2,49,15):'ns',(2,49,16):'ne',(3,49,16):'w',
+                     (6,49,15):'ns',(6,49,16):'nw',(5,49,16):'e' }.items():
+        out[q]=state('dark_oak_fence',waterlogged='false',
+             **{side:'true' if ch in sides else 'false' for ch,side in zip('nesw',('north','east','south','west'))})
     q=(5,50,14)
-    lines=['木栈尽头下潜','Follow planks ↓','暖灯·气泡返程','Bubbles ↑']
+    lines=['蓝灯入口下潜','Blue arch ↓','暖灯·气泡返程','Warm bubbles ↑']
     side={'color':'white','has_glowing_text':1,'messages':[json.dumps({'text':x},ensure_ascii=False,separators=(',',':')) for x in lines]}
     out[q]=('minecraft:spruce_wall_sign',{'facing':'west','waterlogged':'false'},
         {'id':'minecraft:sign','front_text':side,'back_text':side,'is_waxed':1})
-    assert len(out)==25
+    assert len(out)==42
     return out
 def intended_lower():
     # The newly approved bottom crossover is a separate exact delta, not
@@ -88,7 +97,8 @@ def guards(before,after,desired):
     for x in (3,5):
         assert before[x,48,12][0]=='minecraft:spruce_planks'
         assert after[x,48,11][0]=='minecraft:stripped_spruce_log' and after[x,48,10][0]=='minecraft:sea_lantern'
-        assert all((x,y,z)not in after for y in (49,50)for z in (10,11))
+        assert all((x,y,10)not in after for y in (49,50))
+        assert all(after[x,y,11][0] in ('minecraft:stripped_spruce_log','minecraft:sea_lantern') for y in (49,50,51,52))
     assert all(after[4,48,z][0]=='minecraft:water'for z in (9,10,11))
     # Cable stays on the outside of the existing three-wide wet seam; its
     # bottom solid cue strip touches itself toward the existing bell light.
@@ -97,6 +107,10 @@ def guards(before,after,desired):
     assert before[6,38,13][0]=='minecraft:sea_lantern'
     assert before[6,50,14][0]=='minecraft:white_wool' and after[5,50,14][2]['is_waxed']==1
     assert after[2,51,7][0]=='minecraft:shroomlight' and after[6,50,10][0]=='minecraft:sea_lantern'
+    # Retain two/three clear cells at the arch, exact rear deliberate center exit.
+    assert all((4,y,11)not in after for y in (49,50,51)) and all((4,y,16)not in after for y in (49,50,51))
+    assert all(before[x,48,16][0] in ('minecraft:spruce_planks','minecraft:stripped_spruce_log') for x in (3,4,5))
+    assert all(after[x,48,16]==state('stripped_spruce_log',axis='x') and before[x,48,15][0]=='minecraft:stripped_spruce_log' for x in (2,6))
 def rotate(x,z,q):return ((x,z),(-z,x),(-x,-z),(z,-x))[q]
 def seam_proof(expected):
     checks=0

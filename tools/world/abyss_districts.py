@@ -556,15 +556,30 @@ def root_buoy_cues():
     for z in (11,12):states[6,37,z]=abyss.state(L)
     for y in (48,49,50):states[2,y,7]=abyss.state('stripped_spruce_log',axis='y')
     states[2,51,7]=abyss.state(S)
+    # A full-height cool entry arch makes the *real* still-lane side an
+    # architectural destination, even before the small wet fingers are visible.
+    # Both posts are supported by the existing tipped logs, with three clear
+    # central cells underneath. The rear is a low mooring rail, not another
+    # apparent dive dock: a deliberate central exit remains open.
+    for x in (3,5):
+        for y in (49,50):states[x,y,11]=abyss.state('stripped_spruce_log',axis='y')
+        states[x,51,11]=abyss.state(L)
+        states[x,52,11]=abyss.state('stripped_spruce_log',axis='x')
+    states[4,52,11]=abyss.state('stripped_spruce_log',axis='x')
+    for x in (2,6):states[x,48,16]=abyss.state('stripped_spruce_log',axis='x')
+    for (x,z),sides in { (2,15):'ns',(2,16):'ne',(3,16):'w',
+                         (6,15):'ns',(6,16):'nw',(5,16):'e' }.items():
+        states[x,49,z]=abyss.state('dark_oak_fence',waterlogged='false',
+            **{side:'true' if ch in sides else 'false' for ch,side in zip('nesw',('north','east','south','west'))})
     # The existing white wool marker is conspicuous at eye height even from
     # the wrong side of the deck. Add its inward-facing practical notice;
     # retain the original lower bilingual reef sign and both old lamp cues.
     q=(5,50,14)
     states[q]=abyss.state('spruce_wall_sign',facing='west',waterlogged='false')
-    lines=['木栈尽头下潜','Follow planks ↓','暖灯·气泡返程','Bubbles ↑']
+    lines=['蓝灯入口下潜','Blue arch ↓','暖灯·气泡返程','Warm bubbles ↑']
     text={'messages':abyss.seq(8,*[abyss.msg(line,True) for line in lines]),'color':abyss.strtag('white'),'has_glowing_text':abyss.byte(1)}
     be=abyss.tagmap({'id':abyss.strtag('minecraft:sign'),'front_text':abyss.tagmap(text),'back_text':abyss.tagmap(text),'is_waxed':abyss.byte(1)})
-    assert len(states)==25
+    assert len(states)==42
     return states,{q:be}
 
 def root_alias(root_id):

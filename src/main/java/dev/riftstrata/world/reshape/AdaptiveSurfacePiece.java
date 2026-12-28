@@ -289,6 +289,20 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
         public String nativeFamily(){return family.name;}public String templateId(){return family.templateId();}
         public BlockPos world(BlockPos local){return origin.offset(StructureTemplate.transform(local,Mirror.NONE,rotation,BlockPos.ZERO));}
     }
+    /** Only the expanded Mine may retain a bounded local native start translation.
+     * Old zero-XZ identities and all other families retain their original check.
+     * The main template center is the corresponding native stub XZ; the
+     * admission path confirms this against its real original stub before moving. */
+    static final int MINE_LOCAL_SHIFT=4;
+    private static boolean originMatches(Family f,ChunkPos root,BlockPos origin,Rotation turn,int groundDelta){
+        var original=f.rootOrigin(root,turn);
+        if(origin.atY(0).equals(original))return true;
+        long dx=(long)origin.getX()-original.getX(),dz=(long)origin.getZ()-original.getZ();
+        if(!f.mineComplex()||Math.abs(dx)>MINE_LOCAL_SHIFT||Math.abs(dz)>MINE_LOCAL_SHIFT||groundDelta!=1||origin.getY()<-30||origin.getY()>-13)return false;
+        var far=origin.offset(StructureTemplate.transform(new BlockPos(f.size.getX()-1,0,f.size.getZ()-1),Mirror.NONE,turn,BlockPos.ZERO));
+        int x=Math.min(origin.getX(),far.getX())+Math.abs(far.getX()-origin.getX())/2,z=Math.min(origin.getZ(),far.getZ())+Math.abs(far.getZ()-origin.getZ())/2;
+        return (x>>4)==root.x&&(z>>4)==root.z;
+    }
     /** Same exact persisted identity consumed by live writer and map reader.
      * The authored source box is distinct from the full route envelope. */
     public static Optional<StoredIdentity> storedIdentity(CompoundTag tag){
@@ -300,7 +314,7 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
             var r=new ChunkPos(tag.getLong("SurfaceRoot"));var f=Family.parse(tag.getString("SurfaceFamily"));var origin=new BlockPos(tag.getInt("PosX"),tag.getInt("PosY"),tag.getInt("PosZ"));
             var turn=Rotation.valueOf(tag.getString("rotation"));var list=tag.getList("SurfaceRoutes",Tag.TAG_COMPOUND);
             if(list.size()!=f.ports().size()||origin.getY()<-63||origin.getY()+f.size.getY()>319)return Optional.empty();
-            if(!origin.atY(0).equals(f.rootOrigin(r,turn)))return Optional.empty();
+            if(!originMatches(f,r,origin,turn,tag.contains("ground_level_delta",Tag.TAG_INT)?tag.getInt("ground_level_delta"):Integer.MIN_VALUE))return Optional.empty();
             var e=tag.getCompound("pool_element");if(!e.getString("element_type").equals("minecraft:single_pool_element")||!e.getString("location").equals(f.templateId())||!e.getString("processors").equals(f.processor())||!e.getString("projection").equals("rigid"))return Optional.empty();
             var routes=new ArrayList<SurfaceRoute>();
             for(int i=0;i<list.size();i++){var route=SurfaceRoute.load(list.getCompound(i));var port=f.ports().get(i);
@@ -464,7 +478,7 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
     }
     private boolean identity(){
         if(family==null||routes.size()!=family.ports().size()||!getJunctions().isEmpty()||(family.waystation()?!WaystationChild.exact(children):!children.isEmpty())||(family.realm()?!FloatingDistrictWing.exact(wings):!wings.isEmpty())||(family.mineComplex()?!MineNetworkWing.exact(mineWings,family.mineArm()):!mineWings.isEmpty())||(family.royalCourt()?!RoyalCourtWing.exact(royalWings):!royalWings.isEmpty()))return false;
-        if(!getPosition().atY(0).equals(family.rootOrigin(root,getRotation())))return false;
+        if(!originMatches(family,root,getPosition(),getRotation(),getGroundLevelDelta()))return false;
         var a=world(BlockPos.ZERO);var b=world(new BlockPos(family.size.getX()-1,family.size.getY()-1,family.size.getZ()-1));
         var expected=BoundingBox.fromCorners(a,b);if(!Arrays.equals(array(expected),array(authored)))return false;
         for(int i=0;i<routes.size();i++){var p=family.ports().get(i);var route=routes.get(i);
@@ -498,21 +512,29 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
          * including authored AIR, intersects a known native stock box.
          * Remaining origins are not cleared: actual routes, native footing
          * contacts, higher priority and all stock must still pass admission. */
-        Optional<BitSet> mineRigidForbiddenOrigins(List<BoundingBox> stock,int lowOrigin,int highOrigin){
-            if(!family.mineComplex()||source==null||unavailable||lowOrigin>highOrigin||highOrigin-lowOrigin>17||stock.size()>4096)return Optional.empty();
-            var result=new BitSet(highOrigin-lowOrigin+1);long visits=0;var b=getBoundingBox();
-            for(var foreign:stock){
-                int x0=Math.max(b.minX(),foreign.minX()),x1=Math.min(b.maxX(),foreign.maxX());
-                int z0=Math.max(b.minZ(),foreign.minZ()),z1=Math.min(b.maxZ(),foreign.maxZ());
-                if(x0>x1||z0>z1)continue;
-                for(int x=x0;x<=x1;x++)for(int z=z0;z<=z1;z++){
-                    if(++visits>1000000)return Optional.empty();
-                    for(var interval:rigidIntervals(x,z)){
-                        int lo=Math.max(lowOrigin,foreign.minY()-interval.high());
-                        int hi=Math.min(highOrigin,foreign.maxY()-interval.low());
-                        if(lo<=hi)result.set(lo-lowOrigin,hi-lowOrigin+1);
+        Optional<BitSet> mineRigidForbiddenTransforms(List<BoundingBox> stock,int lowOrigin,int highOrigin,BitSet enabledOffsets,long[] remaining){
+            if(!family.mineComplex()||source==null||unavailable||lowOrigin>highOrigin||highOrigin-lowOrigin>17||stock.size()>4096||remaining.length!=1)return Optional.empty();
+            int d=MINE_LOCAL_SHIFT,w=2*d+1,h=highOrigin-lowOrigin+1;
+            var result=new BitSet(w*w*h);var b=getBoundingBox();
+            for(int dx=-d;dx<=d;dx++)for(int dz=-d;dz<=d;dz++){
+                int offsetIndex=(dx+d)*w+dz+d;if(!enabledOffsets.get(offsetIndex))continue;
+                int offset=offsetIndex*h;
+                for(var foreign:stock){
+                    if(--remaining[0]<0)return Optional.empty();
+                    int x0=Math.max(b.minX()+dx,foreign.minX()),x1=Math.min(b.maxX()+dx,foreign.maxX());
+                    int z0=Math.max(b.minZ()+dz,foreign.minZ()),z1=Math.min(b.maxZ()+dz,foreign.maxZ());
+                    if(x0>x1||z0>z1)continue;
+                    for(int x=x0;x<=x1;x++)for(int z=z0;z<=z1;z++){
+                        if(--remaining[0]<0)return Optional.empty();
+                        // Original immutable column map; never build a candidate or call noise here.
+                        for(var interval:rigidIntervals(x-dx,z-dz)){
+                            if(--remaining[0]<0)return Optional.empty();
+                            int lo=Math.max(lowOrigin,foreign.minY()-interval.high());
+                            int hi=Math.min(highOrigin,foreign.maxY()-interval.low());
+                            if(lo<=hi)result.set(offset+lo-lowOrigin,offset+hi-lowOrigin+1);
+                        }
                     }
-                    if(result.cardinality()==highOrigin-lowOrigin+1)return Optional.of(result);
+                    if(result.nextClearBit(offset)>=offset+h)break;
                 }
             }
             return Optional.of(result);

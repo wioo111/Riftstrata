@@ -15,7 +15,11 @@ import net.minecraft.world.level.levelgen.structure.pools.*;
 public final class AdaptiveBuriedSites {
     private AdaptiveBuriedSites(){}
     private static final Set<String> MINE_VERTICAL_STOCK=Set.of("minecraft:mineshafts","minecraft:strongholds","minecraft:ancient_cities","minecraft:villages","minecraft:pillager_outposts","minecraft:woodland_mansions","minecraft:trail_ruins","minecraft:ruined_portals","minecraft:ocean_monuments");
-    private static final int MINE_VERTICAL_ALTERNATIVES=2;
+    private static final int MINE_GEOMETRY_ALTERNATIVES=2;
+    private record MineTransform(int dx,int y,int dz,int index){}
+    private static int mineIndex(int dx,int y,int dz,int lo,int hi){
+        int d=AdaptiveSurfacePiece.MINE_LOCAL_SHIFT,w=2*d+1;return ((dx+d)*w+dz+d)*(hi-lo+1)+y-lo;
+    }
     public static AdaptiveStockSurfaceStructure.Plan plan(Structure.GenerationContext c,AdaptiveSurfacePiece.Family family,
             StructurePoolElement element,Rotation turn,int originalGrade,ChunkGeneratorStructureState confined){
         try{
@@ -60,64 +64,69 @@ public final class AdaptiveBuriedSites {
             var survey=confined==null?NativeStructureProtection.begin(c):NativeStructureProtection.begin(c,confined);
             var result=reserveWithSurvey(original,family,survey);
             if(result.status()!=AdaptiveStockSurfaceStructure.Status.ABSENT)return result;
-            // Geometry-directed vertical repair. Preserve the original native
-            // height band and biome eligibility. The existing survey has already
-            // resolved the actual conflicting stock start; use its immutable
-            // cached pieces to exclude rigid authored overlaps, never as a
-            // clearance verdict for routes/footings or other native stock.
+            // Geometry-directed translation only within the same native root.
+            // Keep the original exact attempt first. Native host height, arm,
+            // rotation, routes, supports and all stock/higher guards remain.
             int originalY=source.getPosition().getY(),hostDelta=host.getY()-originalY;
             int lowOrigin=-29-hostDelta,highOrigin=-12-hostDelta;
             if(originalY<lowOrigin||originalY>highOrigin)return AdaptiveStockSurfaceStructure.Plan.unknown();
-            var biomeByQuart=new HashMap<Integer,Boolean>();
-            biomeByQuart.put(QuartPos.fromBlock(host.getY()),true); // existing successful original host query
-            BitSet previousForbidden=null;int previousY=originalY;
-            for(int attempt=0;attempt<MINE_VERTICAL_ALTERNATIVES;attempt++){
-                var stock=survey.cachedMineStockBoxes(MINE_VERTICAL_STOCK,original.protection().searchBounds());
+            // Native stub must really be the main template center before XZ repair.
+            // Legacy vertical-only remains possible if this exact check is unavailable.
+            int cx=box.minX()+(box.maxX()-box.minX())/2,cz=box.minZ()+(box.maxZ()-box.minZ())/2;
+            boolean horizontal=host.getX()==cx&&host.getZ()==cz&&hostDelta==1&&source.getGroundLevelDelta()==1;
+            int d=AdaptiveSurfacePiece.MINE_LOCAL_SHIFT;
+            var search=original.protection().searchBounds();
+            var cachedSearch=new BoundingBox(search.minX()-d,search.minY(),search.minZ()-d,search.maxX()+d,search.maxY(),search.maxZ()+d);
+            var candidates=new ArrayList<MineTransform>();var enabledOffsets=new BitSet((2*d+1)*(2*d+1));
+            for(int dx=-d;dx<=d;dx++)for(int dz=-d;dz<=d;dz++){
+                if((dx!=0||dz!=0)&&(!horizontal||((host.getX()+dx)>>4)!=c.chunkPos().x||((host.getZ()+dz)>>4)!=c.chunkPos().z))continue;
+                enabledOffsets.set((dx+d)*(2*d+1)+dz+d);
+                for(int y=lowOrigin;y<=highOrigin;y++)candidates.add(new MineTransform(dx,y,dz,mineIndex(dx,y,dz,lowOrigin,highOrigin)));
+            }
+            candidates.sort(Comparator.comparingInt((MineTransform t)->Math.abs(t.dx())+Math.abs(t.dz())+Math.abs(t.y()-originalY))
+                .thenComparingInt(t->Math.abs(t.dx())+Math.abs(t.dz())).thenComparingInt(MineTransform::dx).thenComparingInt(MineTransform::dz).thenComparingInt(MineTransform::y));
+            var biomeByQuart=new HashMap<BlockPos,Boolean>();
+            biomeByQuart.put(new BlockPos(QuartPos.fromBlock(host.getX()),QuartPos.fromBlock(host.getY()),QuartPos.fromBlock(host.getZ())),true);
+            BitSet previousForbidden=null;int previousIndex=mineIndex(0,originalY,0,lowOrigin,highOrigin);long[] remaining={1000000};
+            for(int attempt=0;attempt<MINE_GEOMETRY_ALTERNATIVES;attempt++){
+                var stock=survey.cachedMineStockBoxes(MINE_VERTICAL_STOCK,cachedSearch);
                 if(stock.isEmpty())return AdaptiveStockSurfaceStructure.Plan.unknown();
-                var forbiddenOpt=original.protection().mineRigidForbiddenOrigins(stock.get(),lowOrigin,highOrigin);
+                var forbiddenOpt=original.protection().mineRigidForbiddenTransforms(stock.get(),lowOrigin,highOrigin,enabledOffsets,remaining);
                 if(forbiddenOpt.isEmpty())return AdaptiveStockSurfaceStructure.Plan.unknown();
                 var forbidden=forbiddenOpt.get();
-                // Only known rigid overlap at the previous actual candidate
-                // justifies a new geometry-directed attempt. Dynamic/higher
-                // conflict without new rigid evidence keeps the original HOLD.
-                if(!forbidden.get(previousY-lowOrigin))return AdaptiveStockSurfaceStructure.Plan.absent();
+                // Only new exact rigid evidence about the actual last attempt
+                // may permit another; preserve prior evidence despite LRU eviction.
+                if(!forbidden.get(previousIndex))return AdaptiveStockSurfaceStructure.Plan.absent();
                 if(previousForbidden!=null){
                     var added=(BitSet)forbidden.clone();added.andNot(previousForbidden);
-                    if(!added.get(previousY-lowOrigin))return AdaptiveStockSurfaceStructure.Plan.absent();
-                    // The survey memo is bounded LRU. Previously certified
-                    // rigid exclusions remain valid even if an earlier exact
-                    // stock start is evicted during a later native check.
+                    if(!added.get(previousIndex))return AdaptiveStockSurfaceStructure.Plan.absent();
                     forbidden.or(previousForbidden);
                 }
-                int selectedY=Integer.MIN_VALUE;
-                for(int y=lowOrigin;y<=highOrigin;y++){
-                    if(forbidden.get(y-lowOrigin))continue;
-                    int qy=QuartPos.fromBlock(y+hostDelta);
-                    var eligible=biomeByQuart.get(qy);
+                MineTransform selected=null;
+                for(var t:candidates){
+                    if(forbidden.get(t.index()))continue;
+                    var q=new BlockPos(QuartPos.fromBlock(host.getX()+t.dx()),QuartPos.fromBlock(t.y()+hostDelta),QuartPos.fromBlock(host.getZ()+t.dz()));
+                    var eligible=biomeByQuart.get(q);
                     if(eligible==null){
-                        eligible=c.validBiome().test(c.biomeSource().getNoiseBiome(QuartPos.fromBlock(host.getX()),qy,QuartPos.fromBlock(host.getZ()),c.randomState().sampler()));
-                        biomeByQuart.put(qy,eligible);
+                        eligible=c.validBiome().test(c.biomeSource().getNoiseBiome(q.getX(),q.getY(),q.getZ(),c.randomState().sampler()));
+                        biomeByQuart.put(q,eligible);
                     }
-                    if(!eligible)continue;
-                    if(selectedY==Integer.MIN_VALUE||Math.abs(y-originalY)<Math.abs(selectedY-originalY))selectedY=y;
+                    if(eligible){selected=t;break;}
                 }
-                // Ascending scan breaks equal distances toward the lower
-                // height. One nearest representative of eligible bands;
-                // no native piece/route plan is built until selection.
-                if(selectedY==Integer.MIN_VALUE)return AdaptiveStockSurfaceStructure.Plan.absent();
-                int dy=selectedY-originalY;
-                var movedHost=host.offset(0,dy,0);
-                var origin=source.getPosition().offset(0,dy,0);
+                if(selected==null)return AdaptiveStockSurfaceStructure.Plan.absent();
+                int dx=selected.dx(),dy=selected.y()-originalY,dz=selected.dz();
+                var movedHost=host.offset(dx,dy,dz);var origin=source.getPosition().offset(dx,dy,dz);
                 var element=source.getElement();var turn=source.getRotation();
                 var movedBox=element.getBoundingBox(c.structureTemplateManager(),origin,turn);
-                if(!Arrays.equals(AdaptiveSurfacePiece.array(movedBox),new int[]{box.minX(),box.minY()+dy,box.minZ(),box.maxX(),box.maxY()+dy,box.maxZ()}))return AdaptiveStockSurfaceStructure.Plan.unknown();
+                if(!Arrays.equals(AdaptiveSurfacePiece.array(movedBox),new int[]{box.minX()+dx,box.minY()+dy,box.minZ()+dz,box.maxX()+dx,box.maxY()+dy,box.maxZ()+dz}))return AdaptiveStockSurfaceStructure.Plan.unknown();
                 var moved=new PoolElementStructurePiece(c.structureTemplateManager(),element,origin,source.getGroundLevelDelta(),turn,movedBox);
                 var alternative=minePlan(c,moved,movedHost,family,mineWings);
+                if(!alternative.piece().validSurface())return AdaptiveStockSurfaceStructure.Plan.unknown();
                 var full=alternative.piece().getBoundingBox();
                 if(full.minY()<c.heightAccessor().getMinBuildHeight()+1||full.maxY()>c.heightAccessor().getMaxBuildHeight()-2)return AdaptiveStockSurfaceStructure.Plan.absent();
                 result=reserveWithSurvey(alternative,family,survey);
                 if(result.status()!=AdaptiveStockSurfaceStructure.Status.ABSENT)return result;
-                previousForbidden=forbidden;previousY=selectedY;
+                previousForbidden=forbidden;previousIndex=selected.index();
             }
             return AdaptiveStockSurfaceStructure.Plan.absent();
         }catch(RuntimeException unavailable){return AdaptiveStockSurfaceStructure.Plan.unknown();}

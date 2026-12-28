@@ -10,7 +10,11 @@ S=R/'src/main/resources/assets/riftstrata/sounds/badlands'
 src=json.loads((A/'integration.json').read_text())['areas']
 assert (O/'integration.json').read_bytes()==(A/'integration.json').read_bytes()
 names='approach gate window saloon alarm court cells chapel station mine bridge pit hall cache'.split()
-assert set(src)==set(names) and len(src)==14
+assert set(src)==set(names)|{'bank_vault'} and len(src)==15
+vault=src['bank_vault'];assert vault==dict(bounds_inclusive=[[84,37,83],[100,39,98]],
+    trigger_source='native:badlands_owned_unopened_bank_vault',spawn_tick=0,cues=[],edits=[],
+    spawn_feet=[dict(entity='riftstrata:ash_feather_hunter',block=[86,37,92]),
+                dict(entity='riftstrata:iron_mask_prisoner',block=[95,37,85])])
 sounds='wind bell chain creak drip step latch stone'.split()
 original=A/'devresources/assets/badlands_test/sounds'
 assert sorted(x.stem for x in S.glob('*.ogg'))==sorted(sounds)
@@ -21,7 +25,8 @@ watch=(A/'devpack/data/badlands_test/functions/watch.mcfunction').read_text()
 assert '109 99 121 minecraft:tripwire_hook[powered=true]'in watch
 assert '110 74 8 minecraft:chest unless data block 110 74 8 Items[3]'in watch
 all_edits=[];all_cues=[];all_sites=[]
-for n,e in src.items():
+for n in names:
+    e=src[n]
     assert watch.count('run function badlands_test:event/'+n+'\n')==1
     event=(A/f'devpack/data/badlands_test/functions/event/{n}.mcfunction').read_text()
     for c in e['cues']:
@@ -96,4 +101,9 @@ if '--integrated'in sys.argv:
     dispatch=(R/'src/main/java/dev/riftstrata/encounter/WorldEvents.java').read_text()
     assert dispatch.count('BadlandsProductionAtmosphere.tick(level)')==1
     assert dispatch.count('BadlandsProductionLateFeature.tick(level)')==1
-print('ATMOSPHERE_STATIC 14 areas,45 exact point cues,14 exact distinct edits,21 sites,8 original Ogg; model readiness +60/timeout/touched/two instances PASS; native interaction/audio/route/save not executed')
+# New native-only slot uses same original finite encounter timeline.
+bank=Slot(2)
+for w in range(70):bank.tick('bank_vault',w,lambda s,t:True,lambda s,t:'occupied'if s==0 and t==0 else 'spawned')
+assert bank.attempted==[(0,0,'occupied'),(1,0,'spawned'),(0,60,'spawned')]and bank.complete
+assert 'BANK_VAULT=14' in java and 'n.getBoolean("VaultAllowed")' in java and 'n.putBoolean("VaultAllowed",vaultAllowed)' in java
+print('ATMOSPHERE_STATIC 15 areas,45 old exact point cues,14 old exact edits,23 finite sites incl 2 bank native-only; original 21 model, new bank one +60 retry; native interaction/audio/route/save not executed')

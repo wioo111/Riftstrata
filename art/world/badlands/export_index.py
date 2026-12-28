@@ -43,6 +43,12 @@ def index():
                           spawn_tick=DELAY.get(key), cues=events,
                           edits=sorted(edits,key=lambda e:e['tick']),
                           spawn_feet=[dict(entity='riftstrata:'+m,block=xyz([x,z,y])) for m,x,z,y in spawns])
+    # Native-only bank defense. The historical devpack atmosphere and its
+    # original timeline are unchanged; production owns loaded/unopened guards.
+    areas['bank_vault'] = dict(bounds_inclusive=[[84,37,83],[100,39,98]],
+        trigger_source='native:badlands_owned_unopened_bank_vault',spawn_tick=0,cues=[],edits=[],
+        spawn_feet=[dict(entity='riftstrata:ash_feather_hunter',block=[86,37,92]),
+                    dict(entity='riftstrata:iron_mask_prisoner',block=[95,37,85])])
     return dict(schema=1,axes='local XYZ, no world offset',size=[W,H,D],ground_support_y=Y,
                 sandbox_only_y_offset=OFF,approach_feet=[91.5,35,198.5],
                 parts=parts,route_support_blocks={k:list(map(xyz,ps)) for k,ps in routes.items()},

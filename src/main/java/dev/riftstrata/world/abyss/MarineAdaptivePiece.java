@@ -378,6 +378,34 @@ public final class MarineAdaptivePiece extends PoolElementStructurePiece {
     static boolean nativeBed(BlockState s,BlockPos p){return (nativeTerrain(s)||s.is(Blocks.BEDROCK))&&!s.isAir()&&s.getFluidState().isEmpty()&&!(s.getBlock() instanceof FallingBlock)&&s.isCollisionShapeFullBlock(EmptyBlockGetter.INSTANCE,p)&&s.isFaceSturdy(EmptyBlockGetter.INSTANCE,p,Direction.UP);}
     public static boolean wetEquivalent(BlockState wanted,BlockState actual){return wanted.is(Blocks.WATER)&&actual.getFluidState().is(FluidTags.WATER)&&actual.getFluidState().isSource()&&(actual.is(Blocks.WATER)||actual.is(Blocks.BUBBLE_COLUMN)||actual.is(Blocks.SEAGRASS)||actual.is(Blocks.TALL_SEAGRASS)||actual.is(Blocks.KELP)||actual.is(Blocks.KELP_PLANT));}
 
+    /** Conservative possible stock geode intersection for a new wreck candidate only.
+     * The source template includes air and fluids; every added exit and full possible
+     * footing column is included. No live terrain read or historic writer change. */
+    NativeStructureProtection.Verdict wreckGeodeRelation(Structure.GenerationContext c,List<BoundingBox> envelopes){
+        if(role!=Role.WRECK||!asset.equals(LargeWreckStructure.ASSET)||!valid||envelopes.size()>169)return NativeStructureProtection.Verdict.UNKNOWN;
+        try{
+            var template=c.structureTemplateManager().get(asset).orElse(null);var r=template==null?null:rows(template);
+            if(r==null||!sourceMatches(template,role,asset))return NativeStructureProtection.Verdict.UNKNOWN;
+            var added=extra(r);var foundations=feet(r);int bottom=c.heightAccessor().getMinBuildHeight();
+            // The shared origin union depends on all possible writes staying within the authored XZ hull.
+            for(var p:added.keySet())if(!inXZ(authored,p))return NativeStructureProtection.Verdict.UNKNOWN;
+            for(var f:foundations)if(!inXZ(authored,f.floor()))return NativeStructureProtection.Verdict.UNKNOWN;
+            for(var box:envelopes){
+                if(!inXZOverlap(authored,box))continue;
+                if(box.maxY()>=authored.minY()&&box.minY()<=authored.maxY()){
+                    for(int p:r.packed()){
+                        int x=rowX(p),y=rowY(p),z=rowZ(p);
+                        if(x>=box.minX()&&x<=box.maxX()&&y>=box.minY()&&y<=box.maxY()&&z>=box.minZ()&&z<=box.maxZ())return NativeStructureProtection.Verdict.CONFLICT;
+                    }
+                }
+                for(var p:added.keySet())if(box.isInside(p))return NativeStructureProtection.Verdict.CONFLICT;
+                for(var f:foundations){var p=f.floor();
+                    if(inXZ(box,p)&&bottom<=box.maxY()&&((long)p.getY()-1)>=box.minY())return NativeStructureProtection.Verdict.CONFLICT;
+                }
+            }
+            return NativeStructureProtection.Verdict.CLEAR;
+        }catch(RuntimeException unavailable){return NativeStructureProtection.Verdict.UNKNOWN;}
+    }
     /** Actual stock relation: no noise-height terrain veto, only real conflicting authored or necessary foundation cells. */
     public NativeStructureProtection.Verdict relation(Structure.GenerationContext c,BoundingBox foreign){
         if(foreign.minY()>getBoundingBox().maxY()||!inXZOverlap(getBoundingBox(),foreign))return NativeStructureProtection.Verdict.CLEAR;

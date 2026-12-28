@@ -1089,11 +1089,30 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
     private static boolean sign(CompoundTag a,CompoundTag b){
         if(a.getBoolean("is_waxed")!=b.getBoolean("is_waxed"))return false;
         try{for(String face:List.of("front_text","back_text")){
+            // Legacy authored signs omit the back face. Native SignText saves its
+            // canonical empty default; prove that exact value, never ignore it.
+            if(face.equals("back_text")&&!a.contains(face)){
+                if(!b.contains(face,Tag.TAG_COMPOUND)||!defaultSignBack(b.getCompound(face)))return false;
+                continue;
+            }
             var x=a.getCompound(face);var y=b.getCompound(face);
             if(!(x.contains("color",Tag.TAG_STRING)?x.getString("color"):"black").equals(y.getString("color"))||x.getBoolean("has_glowing_text")!=y.getBoolean("has_glowing_text"))return false;
             var l=x.getList("messages",Tag.TAG_STRING);var r=y.getList("messages",Tag.TAG_STRING);if(l.size()!=4||r.size()!=4)return false;
             for(int i=0;i<4;i++){var s=net.minecraft.network.chat.Component.Serializer.fromJson(l.getString(i));var t=net.minecraft.network.chat.Component.Serializer.fromJson(r.getString(i));if(s==null||!s.equals(t))return false;}
         }}catch(RuntimeException invalid){return false;}return true;
+    }
+    private static boolean defaultSignBack(CompoundTag face){
+        if(!face.getAllKeys().equals(Set.of("messages","color","has_glowing_text"))
+                ||!face.contains("color",Tag.TAG_STRING)||!face.getString("color").equals("black")
+                ||!face.contains("has_glowing_text",Tag.TAG_BYTE)||face.getByte("has_glowing_text")!=0
+                ||!face.contains("messages",Tag.TAG_LIST))return false;
+        var messages=face.getList("messages",Tag.TAG_STRING);
+        if(messages.size()!=4)return false;
+        for(int i=0;i<4;i++){
+            var text=net.minecraft.network.chat.Component.Serializer.fromJson(messages.getString(i));
+            if(text==null||!text.equals(net.minecraft.network.chat.Component.empty()))return false;
+        }
+        return true;
     }
     static boolean equivalent(BlockState observed,BlockState expected){
         if(observed.getBlock()!=expected.getBlock())return false;

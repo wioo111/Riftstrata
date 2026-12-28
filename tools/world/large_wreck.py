@@ -346,9 +346,23 @@ def exit_cues(b):
       assert any(b.blocks.get(plus(p,d))==(abyss.state(W),None) for d in FACE)
       b.put(*p,material,**props)
 
+def connect_authored_fences(b):
+    # Use only the completed authored hull: native same dark-oak fence and the
+    # known full dark-oak plank face connect. Omitted cells remain unclaimed;
+    # no external terrain inference or new solids. Curved weather-deck posts
+    # and impact/central aisle gaps stay exactly isolated where authored.
+    dirs=(('north',(0,0,-1)),('east',(1,0,0)),('south',(0,0,1)),('west',(-1,0,0)))
+    for p,(state,nbt) in tuple(b.blocks.items()):
+      if state[0]!='minecraft:dark_oak_fence':continue
+      props=dict(state[1]);assert props.get('waterlogged')=='true' and nbt is None
+      for key,d in dirs:
+        neighbor=b.blocks.get(plus(p,d))
+        props[key]='true' if neighbor is not None and neighbor[0][0] in ('minecraft:dark_oak_fence','minecraft:dark_oak_planks') else 'false'
+      b.put(*p,'dark_oak_fence',**props)
+
 def generate():
     abyss.SIZE=SIZE;b=abyss.Build(localized_signs=True)
-    hull(b);hold_and_crew(b);captain(b);masts(b);returns(b);exterior(b);loot(b);structural_ribs(b);captain_camber(b);exit_cues(b);return b
+    hull(b);hold_and_crew(b);captain(b);masts(b);returns(b);exterior(b);loot(b);structural_ribs(b);captain_camber(b);exit_cues(b);connect_authored_fences(b);return b
 
 def item(name,lo=1,hi=None):
     hi=lo if hi is None else hi

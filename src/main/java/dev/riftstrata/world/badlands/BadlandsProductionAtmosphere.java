@@ -25,14 +25,15 @@ import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
-/** Original 14 point-audio and state chains, owned by the actual loaded native town instance.
+/** Original 14 point-audio and state chains plus an appended native-only bank defense, owned by the actual loaded native town instance.
  * No forced chunks, no ordinary world scan, no command placement and no speculative reward event.
  * Called once by the existing WorldEvents END phase. */
 @Mod.EventBusSubscriber(modid="riftstrata")
 public final class BadlandsProductionAtmosphere {
     private static final String KEY="riftstrata_badlands_production_atmosphere";
     private static final BlockPos CACHE=new BlockPos(110,10,8),ALARM=new BlockPos(109,35,121);
-    private static final List<String> NAMES=List.of("approach","gate","window","saloon","alarm","court","cells","chapel","station","mine","bridge","pit","hall","cache");
+    private static final List<String> NAMES=List.of("approach","gate","window","saloon","alarm","court","cells","chapel","station","mine","bridge","pit","hall","cache","bank_vault");
+    private static final int BANK_VAULT=14;
     private static final Set<String> SOUNDS=Set.of("wind","bell","chain","creak","drip","step","latch","stone");
     private static final int READY_WAIT=200;
     private static final org.slf4j.Logger LOG=com.mojang.logging.LogUtils.getLogger();
@@ -68,7 +69,7 @@ public final class BadlandsProductionAtmosphere {
                 if(count>4||(count>0)!=(spawn>=0))throw new IOException("spawn timeline");spawns+=count;
                 commit=Math.max(commit,spawn);last=Math.max(last,spawn);all.add(new Event(id,name,box,List.copyOf(point),List.copyOf(changes),spawn,count,commit,last));
             }
-            if(cues!=45||edits!=14||spawns!=21)throw new IOException("exact 14/45/14/21 source");
+            if(cues!=45||edits!=14||spawns!=23)throw new IOException("exact 15/45/14/23 source");
             events=List.copyOf(all);editBits=Map.copyOf(bits);
         }
     }
@@ -104,9 +105,9 @@ public final class BadlandsProductionAtmosphere {
         }
     }
     private static final class TownState {
-        final BadlandsProductionTown.Instance i;final Map<Integer,Slot> slots=new HashMap<>();int touched;boolean reward;
+        final BadlandsProductionTown.Instance i;final Map<Integer,Slot> slots=new HashMap<>();int touched;boolean reward;boolean vaultAllowed=true;
         TownState(BadlandsProductionTown.Instance i){this.i=i;}
-        CompoundTag save(){var n=i.save();n.putInt("Touched",touched);n.putBoolean("Reward",reward);var list=new ListTag();
+        CompoundTag save(){var n=i.save();n.putInt("Touched",touched);n.putBoolean("Reward",reward);n.putBoolean("VaultAllowed",vaultAllowed);var list=new ListTag();
             slots.entrySet().stream().sorted(Map.Entry.comparingByKey()).forEach(e->list.add(e.getValue().save(e.getKey())));n.put("Slots",list);return n;}
     }
     private static final class Data extends net.minecraft.world.level.saveddata.SavedData {
@@ -115,8 +116,11 @@ public final class BadlandsProductionAtmosphere {
             for(var raw:root.getList("Towns",Tag.TAG_COMPOUND)){
                 var n=(CompoundTag)raw;var i=BadlandsProductionTown.Instance.read(n);if(i.isEmpty())continue;
                 var s=new TownState(i.get());s.touched=n.getInt("Touched")&((1<<14)-1);s.reward=n.getBoolean("Reward");
+                // Old tracked towns have no marker; do not introduce late defenders.
+                // New towns persist permission even if the bank has not been visited.
+                s.vaultAllowed=n.getBoolean("VaultAllowed");
                 for(var row:n.getList("Slots",Tag.TAG_COMPOUND)){
-                    var tag=(CompoundTag)row;int id=tag.getInt("Id");if(id<0||id>=14||s.slots.containsKey(id))continue;
+                    var tag=(CompoundTag)row;int id=tag.getInt("Id");if(id<0||id>=NAMES.size()||id==BANK_VAULT&&!s.vaultAllowed||s.slots.containsKey(id))continue;
                     Slot slot=Slot.read(tag,Source.DEF.events.get(id));if(slot!=null)s.slots.put(id,slot);
                 }
                 d.towns.putIfAbsent(i.get().root().toLong(),s);
@@ -170,6 +174,8 @@ public final class BadlandsProductionAtmosphere {
     private static boolean trigger(Event e,ServerPlayer p,BadlandsProductionTown.Instance i,TownState s){
         if(!i.world(e.area()).intersects(p.getBoundingBox()))return false;
         if(e.name().equals("cache"))return s!=null&&s.reward;
+        if(e.id()==BANK_VAULT)return !(p instanceof net.minecraftforge.common.util.FakePlayer)&&(s==null||s.vaultAllowed)
+                &&BadlandsProductionEncounters.vaultState(p.serverLevel(),i)==BadlandsProductionEncounters.VaultState.UNTOUCHED;
         if(e.name().equals("alarm")){var q=i.world(ALARM);if(!owns(p.serverLevel(),i,q))return false;var b=p.serverLevel().getBlockState(q);return b.is(Blocks.TRIPWIRE_HOOK)&&b.getValue(TripWireHookBlock.POWERED);}
         if(e.name().equals("window"))return gaze(p,i);
         return true;

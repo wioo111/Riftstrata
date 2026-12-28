@@ -3931,6 +3931,42 @@
         }
       ],
       "spawn_feet": []
+    },
+    "bank_vault": {
+      "bounds_inclusive": [
+        [
+          84,
+          37,
+          83
+        ],
+        [
+          100,
+          39,
+          98
+        ]
+      ],
+      "trigger_source": "native:badlands_owned_unopened_bank_vault",
+      "spawn_tick": 0,
+      "cues": [],
+      "edits": [],
+      "spawn_feet": [
+        {
+          "entity": "riftstrata:ash_feather_hunter",
+          "block": [
+            86,
+            37,
+            92
+          ]
+        },
+        {
+          "entity": "riftstrata:iron_mask_prisoner",
+          "block": [
+            95,
+            37,
+            85
+          ]
+        }
+      ]
     }
   }
 }

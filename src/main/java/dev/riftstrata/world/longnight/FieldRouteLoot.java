@@ -12,6 +12,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.state.properties.ChestType;
 import dev.riftstrata.world.reshape.AdaptiveStockSurfaceStructure;
+import dev.riftstrata.world.reshape.AdaptiveSurfacePiece;
 import net.minecraftforge.common.util.FakePlayer;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.*;
@@ -48,7 +49,11 @@ final class FieldRouteLoot {
         Map.entry("riftstrata:chests/wilderness/hunter","lost_village"),
         Map.entry("riftstrata:chests/wilderness/reshape_mine_deep","ancient_waystation"),
         Map.entry("riftstrata:chests/wilderness/reshape_court_relic","far_rift_ring"),
-        Map.entry("riftstrata:chests/wilderness/reshape_court_crown","far_rift_ring"));
+        Map.entry("riftstrata:chests/wilderness/reshape_court_crown","far_rift_ring"),
+        Map.entry("minecraft:chests/desert_pyramid","wild_badlands_settlement"),
+        Map.entry("minecraft:chests/shipwreck_supply","deep_sea_trench"),
+        Map.entry("riftstrata:chests/facility/abandoned_farm","lost_village"),
+        Map.entry("riftstrata:chests/ancient/archive","ancient_waystation"));
     private FieldRouteLoot(){}
     private static final String CAMP="riftstrata:long_night/forest_hunting_camp";
     private static final String CAMP_HUNTER_TABLE="riftstrata:chests/wilderness/hunter";
@@ -73,6 +78,94 @@ final class FieldRouteLoot {
             .setValue(ChestBlock.TYPE,ChestType.SINGLE).setValue(ChestBlock.WATERLOGGED,false).rotate(p.getRotation());
         return local.getBlockState(at).equals(expected);
     }
+    // Four additional ordinary field-record sources. Authenticate the loaded
+    // native owner before the existing one-time loot-unpack/record path.
+    // Shared archive loot must never silently become a watchtower record.
+    private static boolean nativeDiscoverySource(ServerLevel level,LevelChunk local,BlockPos at,String table){
+        return switch(table){
+            case "minecraft:chests/desert_pyramid" -> nativeVanillaDiscovery(level,local,at,
+                "minecraft:desert_pyramid",net.minecraft.world.level.levelgen.structure.structures.DesertPyramidStructure.class,
+                "net.minecraft.world.level.levelgen.structure.structures.DesertPyramidPiece",true)==1;
+            case "minecraft:chests/shipwreck_supply" -> {
+                int ocean=nativeVanillaDiscovery(level,local,at,
+                    "minecraft:shipwreck",net.minecraft.world.level.levelgen.structure.structures.ShipwreckStructure.class,
+                    "net.minecraft.world.level.levelgen.structure.structures.ShipwreckPieces$ShipwreckPiece",false);
+                int beached=nativeVanillaDiscovery(level,local,at,
+                    "minecraft:shipwreck_beached",net.minecraft.world.level.levelgen.structure.structures.ShipwreckStructure.class,
+                    "net.minecraft.world.level.levelgen.structure.structures.ShipwreckPieces$ShipwreckPiece",false);
+                yield ocean>=0&&beached>=0&&ocean+beached==1;
+            }
+            case "riftstrata:chests/facility/abandoned_farm" -> nativeLandmarkBarrel(level,local,at,
+                "riftstrata:facility/abandoned_farm","riftstrata:facility/abandoned_farm","abandoned_farm",
+                dev.riftstrata.world.facilities.AbandonedFarmStructure.class,new BlockPos(3,2,15));
+            case "riftstrata:chests/ancient/archive" -> nativeLandmarkBarrel(level,local,at,
+                "riftstrata:ancient_watchtower","riftstrata:ancient/watchtower","watchtower",
+                dev.riftstrata.world.ancient.AncientWatchtowerStructure.class,new BlockPos(5,2,4));
+            default -> true;
+        };
+    }
+    // -1 unresolved/ambiguous, 0 known no local match, 1 exact unique match.
+    private static int nativeVanillaDiscovery(ServerLevel level,LevelChunk local,BlockPos at,String id,
+            Class<?> structureClass,String pieceClass,boolean pyramid){
+        if(!(local.getBlockEntity(at) instanceof ChestBlockEntity)||!local.getBlockState(at).is(Blocks.CHEST)
+                ||local.getBlockState(at).getValue(ChestBlock.TYPE)!=ChestType.SINGLE)return 0;
+        var type=level.registryAccess().registryOrThrow(Registries.STRUCTURE).get(new ResourceLocation(id));
+        if(type==null||type.getClass()!=structureClass)return -1;
+        var refs=local.getReferencesForStructure(type);if(refs.size()>4)return -1;
+        var roots=new java.util.HashSet<Long>();roots.add(local.getPos().toLong());
+        for(var it=refs.iterator();it.hasNext();)roots.add(it.nextLong());
+        int matches=0;
+        for(long root:roots){
+            var owner=level.getChunkSource().getChunkNow(ChunkPos.getX(root),ChunkPos.getZ(root));
+            if(owner==null)return -1;
+            var start=owner.getStartForStructure(type);
+            // A missing local start with no reference is known absence;
+            // a missing or inconsistent referenced start is unresolved, not absence.
+            if(start==null||!start.isValid()){
+                if(refs.contains(root))return -1;
+                continue;
+            }
+            if(start.getStructure()!=type||!start.getChunkPos().equals(owner.getPos())
+                    ||start.getPieces().size()!=1)return -1;
+            var piece=start.getPieces().get(0);if(!piece.getClass().getName().equals(pieceClass))return -1;
+            var b=piece.getBoundingBox();
+            // Native pyramid cellar chests are below the nominal surface box.
+            // Its fixed 21x21 root footprint and bounded cellar are the authored stock envelope.
+            boolean inside=pyramid?b.getXSpan()==21&&b.getZSpan()==21
+                &&b.minX()==owner.getPos().getMinBlockX()&&b.minZ()==owner.getPos().getMinBlockZ()
+                &&at.getX()>=b.minX()&&at.getX()<=b.maxX()&&at.getZ()>=b.minZ()&&at.getZ()<=b.maxZ()
+                &&at.getY()>=b.minY()-12&&at.getY()<=b.maxY():b.isInside(at);
+            if(inside&&++matches>1)return -1;
+        }
+        return matches;
+    }
+    private static boolean nativeLandmarkBarrel(ServerLevel level,LevelChunk local,BlockPos at,String id,
+            String asset,String family,Class<?> exactClass,BlockPos source){
+        if(!(local.getBlockEntity(at) instanceof BarrelBlockEntity))return false;
+        var type=level.registryAccess().registryOrThrow(Registries.STRUCTURE).get(new ResourceLocation(id));
+        if(type==null||type.getClass()!=exactClass)return false;
+        var refs=local.getReferencesForStructure(type);if(refs.size()>4)return false;
+        var roots=new java.util.HashSet<Long>();roots.add(local.getPos().toLong());
+        for(var it=refs.iterator();it.hasNext();)roots.add(it.nextLong());
+        int matches=0;
+        for(long root:roots){
+            var owner=level.getChunkSource().getChunkNow(ChunkPos.getX(root),ChunkPos.getZ(root));
+            if(owner==null)return false;
+            var start=owner.getStartForStructure(type);
+            if(start==null||!start.isValid()||start.getStructure()!=type||!start.getChunkPos().equals(owner.getPos())
+                    ||start.getPieces().size()!=1||!(start.getPieces().get(0) instanceof AdaptiveSurfacePiece p))continue;
+            if(!p.validSurface()||!p.rootChunk().equals(owner.getPos())||!id.equals(p.structureId())
+                    ||!asset.equals(p.templateId())||!family.equals(p.nativeFamily())||!p.authoredBox().isInside(at)
+                    ||!p.world(source).equals(at)||!p.loadedWitness(level,local))continue;
+            // Native unpack runs before opening finishes; only facing is structural,
+            // OPEN may reflect the genuine current viewer and must not block the record.
+            if(!local.getBlockState(at).is(Blocks.BARREL)
+                    ||local.getBlockState(at).getValue(net.minecraft.world.level.block.BarrelBlock.FACING)!=Direction.UP)continue;
+            if(++matches>1)return false;
+        }
+        return matches==1;
+    }
+
     private static final StackWalker FRAMES=StackWalker.getInstance(StackWalker.Option.RETAIN_CLASS_REFERENCE);
     private static final java.lang.invoke.MethodType FILL=java.lang.invoke.MethodType.methodType(void.class,
         net.minecraft.world.Container.class,net.minecraft.world.level.storage.loot.LootParams.class,long.class);
@@ -146,6 +239,7 @@ final class FieldRouteLoot {
                 ||player instanceof FakePlayer||!nativeCampChest(level,c,at)))return true;
         if((table.getPath().equals("chests/wilderness/reshape_mine_deep")||table.getPath().equals("chests/wilderness/reshape_court_relic")||table.getPath().equals("chests/wilderness/reshape_court_crown"))
                 &&!dev.riftstrata.world.wayfinding.Wayfinding.nativeDeepRecordSource(level,at,table))return true;
+        if(!nativeDiscoverySource(level,c,at,table.toString()))return true;
         var target=new ResourceLocation("riftstrata",name);
         // No permanent 'seen' flag or progress gate. A lost record can be found again at another place.
         if(loot.stream().anyMatch(stack->target.equals(VillageWayfinding.fieldTarget(stack))))return true;

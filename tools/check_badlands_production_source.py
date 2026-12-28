@@ -134,5 +134,5 @@ for k in range(4):
 forbidden=[(k,rot(70,255,k)) for k in (1,2)]
 assert all(any((q-112)//16==-9 for q in p)for _,p in forbidden)
 print('SOURCE_STATIC exact 127 parts; prior 2361613 production solids plus rear kitchen overlay',len(REAR_KITCHEN),'cells,',added,'additional solids; guest access removed',len(GUEST_ACCESS),'solids; visible/typed',exact_solids-trimmed,'hidden geology',trimmed,
-      '; 24 groups/102 route segments, 26 caches, 21 encounter feet, 14 edits; 4 rotations/native +/-8 bounds')
+      '; 24 groups/102 route segments, 26 caches, 23 encounter feet, 14 edits; 4 rotations/native +/-8 bounds')
 print('Native behavior, original authored routes, actual local support, protected old/stock interaction and cold survival remain to be tested.')

@@ -39,6 +39,21 @@
           "name": "riftstrata:mana_crystal"
         }
       ]
+    },
+    {
+      "rolls": 1,
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "name": "minecraft:written_book",
+          "functions": [
+            {
+              "function": "minecraft:set_nbt",
+              "tag": "{title:\"Wayfinding / \u5bfb\u8def\",author:\"Riftstrata\",resolved:1b,pages:[\"{\\\"translate\\\":\\\"riftstrata.wayfinding.field.purple_archive_record\\\",\\\"extra\\\":[{\\\"text\\\":\\\"\\\\n\\\\n\\\"},{\\\"translate\\\":\\\"riftstrata.wayfinding.clue.living_stone\\\"}]}\",\"{\\\"translate\\\":\\\"riftstrata.wayfinding.field.tip\\\"}\"],RiftstrataFieldClue:{v:1,target:\"riftstrata:crimson_nest\"}}"
+            }
+          ]
+        }
+      ]
     }
   ]
 }

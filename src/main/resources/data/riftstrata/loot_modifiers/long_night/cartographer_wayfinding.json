@@ -87,6 +87,22 @@
         {
           "condition": "forge:loot_table_id",
           "loot_table_id": "riftstrata:chests/wilderness/reshape_court_crown"
+        },
+        {
+          "condition": "forge:loot_table_id",
+          "loot_table_id": "minecraft:chests/desert_pyramid"
+        },
+        {
+          "condition": "forge:loot_table_id",
+          "loot_table_id": "minecraft:chests/shipwreck_supply"
+        },
+        {
+          "condition": "forge:loot_table_id",
+          "loot_table_id": "riftstrata:chests/facility/abandoned_farm"
+        },
+        {
+          "condition": "forge:loot_table_id",
+          "loot_table_id": "riftstrata:chests/ancient/archive"
         }
       ]
     }

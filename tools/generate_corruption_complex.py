@@ -534,6 +534,16 @@ TABLES={'refuge':pool([('minecraft:torch',10),('minecraft:bread',4),('riftstrata
  'old_ward':pool([('minecraft:golden_apple',1),('riftstrata:holy_salt_bottle',2)]),
  'root_gallery':pool([('minecraft:amethyst_shard',5),('minecraft:torch',6)]),
  'cistern':pool([('riftstrata:mana_crystal',1),('minecraft:bread',3)])}
+def archive_route_note():
+    # One finite original archive record; regular vanilla book reading and
+    # existing explicit field-route sensing own all later player interaction.
+    pages=[
+        json.dumps({'translate':'riftstrata.wayfinding.field.purple_archive_record','extra':[{'text':'\n\n'},{'translate':'riftstrata.wayfinding.clue.living_stone'}]},ensure_ascii=False,separators=(',',':')),
+        json.dumps({'translate':'riftstrata.wayfinding.field.tip'},ensure_ascii=False,separators=(',',':')),
+    ]
+    tag='{title:'+json.dumps('Wayfinding / 寻路',ensure_ascii=False)+',author:"Riftstrata",resolved:1b,pages:['+','.join(json.dumps(page,ensure_ascii=False) for page in pages)+'],RiftstrataFieldClue:{v:1,target:"riftstrata:crimson_nest"}}'
+    return {'rolls':1,'entries':[{'type':'minecraft:item','name':'minecraft:written_book','functions':[{'function':'minecraft:set_nbt','tag':tag}]}]}
+TABLES['archive']['pools'].append(archive_route_note())
 def main():
     a=argparse.ArgumentParser();a.add_argument('--write',action='store_true');args=a.parse_args()
     outputs={};reports=[]

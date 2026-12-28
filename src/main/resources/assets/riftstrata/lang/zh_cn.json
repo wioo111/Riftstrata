@@ -1577,6 +1577,8 @@
   "riftstrata.wayfinding.field.gate_closed": "空手打开栅栏门，沿红砂岩路进镇。",
   "riftstrata.wayfinding.field.gate_open": "穿过敞开的栅栏门，沿红砂岩路进镇。",
   "riftstrata.wayfinding.field.gate_uncertain": "通路未核实。留在干地，稍后再查。",
+  "riftstrata.wayfinding.field.badlands_route_incomplete": "路线尚未核实，请留在安全地面，靠近后重新查看。",
+  "riftstrata.wayfinding.field.badlands_route_blocked": "当前路线未能确认畅通，请留在安全地面。",
   "riftstrata.wayfinding.field.at_water_threshold": "已到%s的浮标。走静水道下潜，从钟底入内换气。",
   "riftstrata.wayfinding.field.trade_refresh": "旧图未收款。取回交易物品，关闭并重新打开交易，核对新图。",
   "riftstrata.wayfinding.field.no_charge": "未收款。%s",

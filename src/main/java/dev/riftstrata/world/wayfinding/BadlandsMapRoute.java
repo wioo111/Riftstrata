@@ -79,6 +79,77 @@ final class BadlandsMapRoute {
         return apron(level,plan,mode,local,town::world,town::world,
                 p->witnessed(level,town,p,chunks),Blocks.RED_SANDSTONE,Blocks.RED_SANDSTONE_STAIRS);
     }
+    /** Extra precision for a deliberate reading of an existing survey only.
+     * OPEN retains the exact old native predicate. A negative is BLOCKED only
+     * after all of the existing predicate's resident inputs are known.
+     * This never requests a chunk, primes a heightmap, or changes a map. */
+    enum Readiness { OPEN, INCOMPLETE, BLOCKED }
+    static @javax.annotation.Nullable Readiness heldReadiness(ServerLevel level,BlockPos entry,long expectedRoot,BlockPos actor){
+        if(!level.getServer().isSameThread()||!level.dimension().equals(net.minecraft.world.level.Level.OVERWORLD)
+                ||level.isOutsideBuildHeight(entry)||!level.getWorldBorder().isWithinBounds(entry)
+                ||Wayfinding.horizontalDistance(actor,entry)>80L*80L)return null;
+        var c=level.getChunkSource().getChunkNow(entry.getX()>>4,entry.getZ()>>4);
+        if(c==null)return Readiness.INCOMPLETE;
+        var town=BadlandsProductionTown.loadedInstance(level,c)
+                .filter(i->i.root().toLong()==expectedRoot&&i.entryFeet().equals(entry)&&i.valid()).orElse(null);
+        return town==null?Readiness.INCOMPLETE:readiness(level,town);
+    }
+    private static Readiness readiness(ServerLevel level,BadlandsProductionTown.Instance town){
+        if(open(level,town))return Readiness.OPEN;
+        // The exact authored ownership checks remain local; an absent root
+        // does not prevent loadedInstance from proving a valid saved witness.
+        var owned=new HashSet<ChunkPos>();
+        var other=new HashSet<ChunkPos>();
+        var height=new HashSet<ChunkPos>();
+        BlockPos local=new BlockPos(91,35,198);
+        for(int i=0;i<=ROAD.length();i++){
+            var p=town.world(local);
+            if(!town.outsideReserve(p))return Readiness.INCOMPLETE;
+            owned.add(new ChunkPos(p));
+            if(i<ROAD.length())local=ROAD.charAt(i)=='S'?local.south():local.west();
+        }
+        var plan=BadlandsAdaptiveApproach.plan(town);
+        for(var node:plan.nodes()){
+            var p=town.world(node.feet());
+            if(!town.outsideReserve(p))return Readiness.INCOMPLETE;
+            owned.add(new ChunkPos(p));
+            // The original ladder backing is a separate collision read and
+            // can cross the neighboring chunk boundary.
+            if(node.kind()==BadlandsAdaptiveApproach.Kind.LADDER)
+                other.add(new ChunkPos(p.relative(town.world(Direction.WEST).getOpposite())));
+        }
+        int mode=town.adaptiveApproachMode();
+        if(mode==BadlandsAdaptiveApproach.DRY||mode==BadlandsAdaptiveApproach.WATER){
+            if(plan.outside().isEmpty())return Readiness.INCOMPLETE;
+            other.add(new ChunkPos(town.world(plan.outside().get().feet())));
+        }else if(mode==BadlandsAdaptiveApproach.ENGINEERED_EXTENDED||mode==BadlandsAdaptiveApproach.ENGINEERED_SHORT){
+            if(plan.nodes().isEmpty()||!plan.outside().isEmpty())return Readiness.INCOMPLETE;
+            var gate=engineeredGate(town);
+            if(!plan.nodes().get(plan.nodes().size()-1).feet().equals(gate))return Readiness.INCOMPLETE;
+            var start=town.world(gate);var direction=town.world(Direction.SOUTH);
+            // dryExit reads seven consecutive columns and four landing side
+            // columns. Only their XZ determines the required native heightmaps.
+            for(int i=1;i<=7;i++){
+                var p=start.relative(direction,i);height.add(new ChunkPos(p));
+                if(i>=6){
+                    height.add(new ChunkPos(p.relative(direction.getCounterClockWise())));
+                    height.add(new ChunkPos(p.relative(direction.getClockWise())));
+                }
+            }
+        }else return Readiness.INCOMPLETE;
+        for(var q:owned){
+            var c=level.getChunkSource().getChunkNow(q.x,q.z);
+            if(c==null||BadlandsProductionTown.loadedInstance(level,c).filter(town::equals).isEmpty())
+                return Readiness.INCOMPLETE;
+        }
+        for(var q:other)if(level.getChunkSource().getChunkNow(q.x,q.z)==null)return Readiness.INCOMPLETE;
+        for(var q:height){
+            var c=level.getChunkSource().getChunkNow(q.x,q.z);
+            if(c==null||!c.hasPrimedHeightmap(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES))return Readiness.INCOMPLETE;
+        }
+        return Readiness.BLOCKED;
+    }
+
     /** Only after a verified threshold. Point at the foot of the cart, never through the side rails.
      * The seven diagonal steps need both corners clear on the outbound and return walk. */
     static @javax.annotation.Nullable BlockPos cartApproach(ServerLevel level,BlockPos gate){

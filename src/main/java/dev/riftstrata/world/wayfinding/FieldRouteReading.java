@@ -93,6 +93,21 @@ final class FieldRouteReading {
         }else if(r.status()==Wayfinding.Status.AREA){
             var clue=Component.translatable("riftstrata.summon_sensing.area",name);
             if(original)clue.append(" · ").append(Component.translatable("riftstrata.wayfinding.sign."+route.clue()));
+            // Explicit use of the exact original held survey only: retain its
+            // existing AREA anchor/status, never replace its identity or fee.
+            if(original&&held.is(Items.FILLED_MAP)&&"wild_badlands_settlement".equals(id.getPath())
+                    &&VillageWayfinding.isSurvey(held)&&r.surveyRoot()!=null){
+                var tag=held.getTagElement(VillageWayfinding.MAP_TAG);
+                if(tag!=null&&tag.getBoolean("sourceAnchor")&&tag.contains("root",Tag.TAG_LONG)
+                        &&tag.getLong("root")==r.surveyRoot().longValue()
+                        &&BlockPos.of(tag.getLong("anchor")).equals(r.position())){
+                    var ready=BadlandsMapRoute.heldReadiness(l,r.position(),r.surveyRoot(),player.blockPosition());
+                    if(ready==BadlandsMapRoute.Readiness.INCOMPLETE)
+                        clue.append(" · ").append(Component.translatable("riftstrata.wayfinding.field.badlands_route_incomplete"));
+                    else if(ready==BadlandsMapRoute.Readiness.BLOCKED)
+                        clue.append(" · ").append(Component.translatable("riftstrata.wayfinding.field.badlands_route_blocked"));
+                }
+            }
             DirectionCue.pointArea(player,r.position(),clue,ParticleTypes.END_ROD);
             Wayfinding.followArea(player,id,r.surveyRoot());
         }else if(!SummonSensing.traceApproach(player,id.getPath(),r.position()))

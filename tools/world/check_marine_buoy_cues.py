@@ -44,6 +44,7 @@ def intended():
         for y in (49,50):out[x,y,11]=state('stripped_spruce_log',axis='y')
         out[x,51,11]=state('sea_lantern');out[x,52,11]=state('stripped_spruce_log',axis='x')
     out[4,52,11]=state('stripped_spruce_log',axis='x')
+    out[4,48,14]=state('stripped_spruce_log',axis='x')
     for x in (2,6):out[x,48,16]=state('stripped_spruce_log',axis='x')
     for q,sides in { (2,49,15):'ns',(2,49,16):'ne',(3,49,16):'w',
                      (6,49,15):'ns',(6,49,16):'nw',(5,49,16):'e' }.items():
@@ -54,7 +55,7 @@ def intended():
     side={'color':'white','has_glowing_text':1,'messages':[json.dumps({'text':x},ensure_ascii=False,separators=(',',':')) for x in lines]}
     out[q]=('minecraft:spruce_wall_sign',{'facing':'west','waterlogged':'false'},
         {'id':'minecraft:sign','front_text':side,'back_text':side,'is_waxed':1})
-    assert len(out)==42
+    assert len(out)==43
     return out
 def intended_lower():
     # The newly approved bottom crossover is a separate exact delta, not
@@ -80,7 +81,7 @@ def lower_guards(before,after):
     assert all(after[13,y,20]==state('shroomlight')for y in (18,19))
 def guards(before,after,desired):
     # Former hard source mechanics and dynamic extra ownership stay exactly available.
-    old_top={(4,48,8),(4,48,9),(4,49,8),(4,50,8),(4,48,15),(4,48,14),(6,49,14),(2,52,14),(4,49,13)}
+    old_top={(4,48,8),(4,48,9),(4,49,8),(4,50,8),(4,48,15),(6,49,14),(2,52,14),(4,49,13)}
     ascent={(4,y,8)for y in range(36,49)}
     descent={(4,y,9)for y in range(37,49)}|{(x,37,z)for x in range(3,6)for z in range(10,13)}
     bell={(4,37,z)for z in range(9,14)}|{(4,y,13)for y in range(38,42)}
@@ -92,7 +93,8 @@ def guards(before,after,desired):
     assert all(after[4,y,8]==state('bubble_column',drag='false') and after[4,y,9][0]=='minecraft:water'for y in range(37,48))
     assert all(after[4,37,z][0]=='minecraft:water'for z in range(9,14))
     assert all(after[4,y,13][0]=='minecraft:air'for y in (40,41))
-    assert after[4,48,8][0]==after[4,48,9][0]=='minecraft:water' and (4,48,14)not in after
+    assert after[4,48,8][0]==after[4,48,9][0]=='minecraft:water' and after[4,48,14]==state('stripped_spruce_log',axis='x')
+    assert (4,48,14)not in before and all(after[4,48,z]==state('stripped_spruce_log',axis='x')for z in (12,13,14,15,16))
     # Contiguous walking fingers flank, never plug, the true wet opening.
     for x in (3,5):
         assert before[x,48,12][0]=='minecraft:spruce_planks'
@@ -177,7 +179,12 @@ def main():
         assert (ROOT/p).read_bytes()==guard_base(p)
     r=Path('src/main/java/dev/riftstrata/world/wayfinding/MarineEntranceRoute.java')
     assert (ROOT/r).read_bytes()==guard_base(r)
-    counts={m:old_native_points(getattr(a,'historical_'+m),m,wanted|intended_lower()[1])for m in OLD_PROOFS}
+    # f321 historical point evidence retains its original cue scope; the current
+    # b853 diagnosed central floor is separately required by source check and
+    # must receive fresh current native evidence, not inherit old f321 PASS.
+    historical_wanted={k:v for k,v in wanted.items() if k!=(4,48,14)}
+    assert set(wanted)-set(historical_wanted)=={(4,48,14)}
+    counts={m:old_native_points(getattr(a,'historical_'+m),m,historical_wanted|intended_lower()[1])for m in OLD_PROOFS}
     assert counts=={'physical':35,'cold':35}
-    print('PASS existing',allold-15,'source states+BE unchanged across3 aliases; precise 5 lower cells each; historical 34 exact interactions + protected cell each not touched; rotations/chunk residues',seam_proof(wanted|intended_lower()[1]),'negative controls 30; current protected writer source exact; new native/visibility/entry/oxygen pending.')
+    print('PASS existing',allold-15,'source states+BE unchanged across3 aliases; precise 5 lower cells each; historical 34 exact interactions + protected cell each not touched; rotations/chunk residues',seam_proof(wanted|intended_lower()[1]),'negative controls 30; old f321 cue scope only; b853 central floor requires fresh native; current protected writer source exact; new native/visibility/entry/oxygen pending.')
 if __name__=='__main__':main()

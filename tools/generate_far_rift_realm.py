@@ -510,6 +510,28 @@ def bridge(name,a,b,ya,yb):
    for lane in (-2,2):u=x-dz*lane;v=z+dx*lane;c.put(u,y+2,v,'dark_oak_fence',FENCE);c.lamp(u,y+3,v)
   if length>=20 and i in (length//2-1,length//2,length//2+1):
    for lane in (-3,3):u=x-dz*lane;v=z+dx*lane;c.path(u,y,v,'polished_blackstone_bricks');c.rail(u,y+1,v)
+ if name=='garden_watch':
+  # Existing three-block shoulder is a real detour around the snapped old
+  # west parapet. Keep the bridge frame and both island ports unchanged.
+  for z in (2,3,4):
+   for x in (-38,-37):
+    assert c.cells[(x,15,z)][0]=='cobbled_deepslate'
+    assert c.cells[(x,16,z)][0]==('dark_oak_planks' if x==-37 else 'polished_blackstone_bricks')
+    c.put(x,15,z,'air');c.put(x,16,z,'air')
+    # Retain two short anchored end rail fragments, with a missing middle.
+    assert c.cells[(x,17,z)][0]=='dark_oak_fence'
+    if x==-38 or z==3:c.put(x,17,z,'air')
+   for x in (-36,-33):
+    assert c.cells[(x,16,z)][0]=='dark_oak_planks'
+    assert c.cells[(x,17,z)][0]==('air' if x==-36 else 'dark_oak_fence')
+    if x==-36:c.rail(x,17,z)
+    else:c.put(x,17,z,'air')
+   # The east outer shoulder remains an actual supported guard.
+   assert c.cells[(-32,16,z)][0]=='polished_blackstone_bricks'
+   assert c.cells[(-32,17,z)][0]=='dark_oak_fence'
+   for x in (-35,-34,-33):
+    assert c.cells[(x,16,z)][0]=='dark_oak_planks'
+    assert all(c.cells[(x,y,z)][0]=='air'for y in (17,18,19))
  c.node('bridge_a',ax,ya+1,az);c.node('bridge_b',bx,yb+1,bz)
  return c
 

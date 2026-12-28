@@ -15,14 +15,14 @@
       "originalRows": 7658,
       "originalNonAirPreserved": 2593,
       "exactApprovedPadAirOverlays": 12,
-      "typedRows": 49216,
+      "typedRows": 50156,
       "reachableFeet": 4647,
       "originalCaches": 3,
       "newCaches": 8,
       "authoredResidents": 9,
       "asset": "rift_complex_0.nbt",
       "sourceSHA256": "bdae0e619e31111bd1ff10e88c01d72eb25315eb60ebc275e7c6d42f80bc4abc",
-      "assetSHA256": "84ed241dbc528d91debaaf7c1597c7fe03b3bb754257f6bb1fe8fb946d4d47fe"
+      "assetSHA256": "583465a49f1f4674185bc180433cf14528221f63b803209ad0ac9bfbca18dcf5"
     },
     {
       "size": [
@@ -38,14 +38,14 @@
       "originalRows": 7563,
       "originalNonAirPreserved": 2561,
       "exactApprovedPadAirOverlays": 12,
-      "typedRows": 49115,
+      "typedRows": 50043,
       "reachableFeet": 4654,
       "originalCaches": 3,
       "newCaches": 8,
       "authoredResidents": 9,
       "asset": "rift_complex_1.nbt",
       "sourceSHA256": "db5f4ac8c421da2ba75055171b9d12f1b19fe1f6e04734159d9f388df5758184",
-      "assetSHA256": "b98d2317265a2e0b126611e7598ba7d70de9e6d90c18c80f724996bcb2375c75"
+      "assetSHA256": "db08accfc9ab15a68cc555060fa60cc7cf596efbf2a3d1a0e393e0f41bf3f6a1"
     }
   ]
 }

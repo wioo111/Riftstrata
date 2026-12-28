@@ -566,6 +566,9 @@ def root_buoy_cues():
         states[x,51,11]=abyss.state(L)
         states[x,52,11]=abyss.state('stripped_spruce_log',axis='x')
     states[4,52,11]=abyss.state('stripped_spruce_log',axis='x')
+    # Close the real dry center-deck omission exposed by b853 ordinary W.
+    # Do not close the authored still-water opening at z=9..11.
+    states[4,48,14]=abyss.state('stripped_spruce_log',axis='x')
     for x in (2,6):states[x,48,16]=abyss.state('stripped_spruce_log',axis='x')
     for (x,z),sides in { (2,15):'ns',(2,16):'ne',(3,16):'w',
                          (6,15):'ns',(6,16):'nw',(5,16):'e' }.items():
@@ -579,7 +582,7 @@ def root_buoy_cues():
     lines=['蓝灯入口下潜','Blue arch ↓','暖灯·气泡返程','Warm bubbles ↑']
     text={'messages':abyss.seq(8,*[abyss.msg(line,True) for line in lines]),'color':abyss.strtag('white'),'has_glowing_text':abyss.byte(1)}
     be=abyss.tagmap({'id':abyss.strtag('minecraft:sign'),'front_text':abyss.tagmap(text),'back_text':abyss.tagmap(text),'is_waxed':abyss.byte(1)})
-    assert len(states)==42
+    assert len(states)==43
     return states,{q:be}
 
 def root_alias(root_id):

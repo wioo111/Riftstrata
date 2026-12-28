@@ -451,6 +451,39 @@ def template(raw,variant):
             assert near in new and new[near]==(state(expected,{}),None),(variant,near)
             assert p not in old and p not in new,(variant,p)
             put(p,'deepslate_bricks')
+    # The three exterior throats end before the actual junctions/entrances.
+    # Preserve all prior typed cells, including existing open chambers.
+    entries=([(60,z,1,0)for z in range(3,40)]+
+             [(x,42,0,1)for x in range(3,34)]+
+             [(x,42,0,1)for x in range(87,118)])
+    def existing(p):
+        if p in new:return new[p][0][b'Name'][1].decode()
+        if p in old:return pal[int_value(old[p][b'state'][1])][b'Name'][1].decode()
+        return None
+    def fresh(p,n):
+        assert p not in old and p not in new,p
+        put(p,n)
+    for x,z,dx,dz in entries:
+        for sign in (-1,1):
+            u,v=x+sign*2*dx,z+sign*2*dz
+            profile=[existing((u,y,v))for y in range(32,38)]
+            lamp=[None,'minecraft:polished_deepslate','minecraft:soul_lantern',None,None,None]
+            if profile not in ([None]*6,lamp):continue
+            # A complete wall ties laterally into both the floor base and roof.
+            for y,expect_name in ((32,'minecraft:tuff'),(33,'minecraft:cobbled_deepslate'),(37,'minecraft:deepslate')):
+                assert existing((x+sign*dx,y,z+sign*dz))==expect_name,(x,z,y)
+            distance=z if dx else x if x<36 else 120-x
+            for y in range(32,38):
+                if existing((u,y,v)) is not None:continue
+                material=('tuff' if y==32 else 'deepslate_bricks' if y in (33,37) else
+                          'riftstrata:corruption_rock' if distance>=23 and y in (35,36) and distance%7 in (2,3,4) else
+                          'cracked_deepslate_bricks' if y==35 and distance%9==5 else 'deepslate_bricks')
+                fresh((u,y,v),material)
+            if profile==lamp:
+                # Keep the original flame visible inside a supported side bay;
+                # guard its own outer face without replacing the lamp or aisle.
+                U,V=x+sign*3*dx,z+sign*3*dz
+                for y in range(32,38):fresh((U,y,V),'tuff' if y==32 else 'deepslate_bricks')
     rows.extend(row for p,row in old.items()if p not in replaced)
     for p,(b,be) in sorted(new.items(),key=lambda row:(row[0][1],row[0][0],row[0][2])):
         if b not in pal:pal.append(b)

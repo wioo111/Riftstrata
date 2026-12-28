@@ -8,14 +8,16 @@ BASE='105b0b2db169c100a8562aecf1e4825018e0366d3d8bc97f53acce9e264cf091'
 SIGN=(5,50,14);LOW=(4,49,13)
 ARCH={(3,49,11):'stripped_spruce_log',(3,50,11):'stripped_spruce_log',(3,51,11):'sea_lantern',(3,52,11):'stripped_spruce_log',(4,52,11):'stripped_spruce_log',(5,49,11):'stripped_spruce_log',(5,50,11):'stripped_spruce_log',(5,51,11):'sea_lantern',(5,52,11):'stripped_spruce_log'}
 RAIL={(2,48,16):'stripped_spruce_log',(6,48,16):'stripped_spruce_log',(2,49,15):'dark_oak_fence',(2,49,16):'dark_oak_fence',(3,49,16):'dark_oak_fence',(5,49,16):'dark_oak_fence',(6,49,16):'dark_oak_fence',(6,49,15):'dark_oak_fence'}
-ADDED=ARCH|RAIL
+FLOOR={(4,48,14):'stripped_spruce_log'}
+ADDED=ARCH|RAIL|FLOOR
 PATH=((4,49,15),(3,49,15),(3,49,14),(3,49,13),(3,49,12),(4,49,12),(4,49,11),(4,48,11),(4,48,10),(4,48,9))
+CENTER_PATH=tuple((4,49,z)for z in (16,15,14,13,12))
 PROTECTED={(x,y,z) for x in (3,4,5)for z in (7,8,9)for y in range(53)}|{(4,y,11)for y in (49,50,51)}|{(4,y,16)for y in (49,50,51)}|{(4,49,15),(4,50,15)}
 FENCE={(2,49,15):'ns',(2,49,16):'ne',(3,49,16):'w',(5,49,16):'e',(6,49,16):'nw',(6,49,15):'ns'}
 def blob(p):return subprocess.check_output(['git','show',BASE+':'+p.as_posix()],cwd=ROOT)
 def messages(row):return [[json.loads(x)['text']for x in row[2][face]['messages']]for face in ('front_text','back_text')]
 def prove(before,after):
- assert len(ADDED)==17 and not set(ADDED)&PROTECTED and set(after)-set(before)==set(ADDED) and set(before)<=set(after)
+ assert len(ADDED)==18 and not set(ADDED)&PROTECTED and set(after)-set(before)==set(ADDED) and set(before)<=set(after)
  assert {k for k in before if before[k]!=after[k]}=={SIGN} and before[SIGN][:2]==after[SIGN][:2] and before[SIGN][2]['is_waxed']==after[SIGN][2]['is_waxed']==1
  assert after[SIGN][2]['id']==before[SIGN][2]['id']=='minecraft:sign'
  assert all(after[SIGN][2][f]['has_glowing_text']==before[SIGN][2][f]['has_glowing_text']==1 and after[SIGN][2][f]['color']==before[SIGN][2][f]['color']=='white'for f in ('front_text','back_text'))
@@ -26,6 +28,8 @@ def prove(before,after):
   assert before[x,48,11]==state('stripped_spruce_log',axis='z') and after[x,48,11]==before[x,48,11]
   assert all(after[x,y,11]==state('stripped_spruce_log',axis='y')for y in (49,50)) and after[x,51,11]==state('sea_lantern') and after[x,52,11]==state('stripped_spruce_log',axis='x')
  assert after[4,52,11]==state('stripped_spruce_log',axis='x')
+ assert (4,48,14)not in before and all(after[4,48,z]==state('stripped_spruce_log',axis='x')for z in (12,13,14,15,16))
+ assert all((q==LOW and after[q]==before[q] and after[q][0]=='minecraft:spruce_sign' or after.get(q,state('air'))==state('air')) and after.get((q[0],q[1]+1,q[2]),state('air'))==state('air')for q in CENTER_PATH)
  for x in (2,6):assert before[x,48,15]==state('stripped_spruce_log',axis='x')and after[x,48,16]==state('stripped_spruce_log',axis='x')
  for q,sides in FENCE.items():
   x,y,z=q;assert after[q]==state('dark_oak_fence',waterlogged='false',**{side:'true' if ch in sides else 'false'for ch,side in zip('nesw',('north','east','south','west'))})
@@ -68,5 +72,5 @@ def main():
   raw=a.actual_route.read_bytes();assert hashlib.sha256(raw).hexdigest()=='aac552502a78e941f0f0abbb4401afc0dd523a5b5eeb29ec97926a005d46e399';r=json.loads(raw);assert len(r['route'])==296
   for row in r['route']:
    x,y,z=row['local'];assert not {(x,y,z),(x,y+1,z)}&set(ADDED);handled+=1
- print(json.dumps(dict(scope='Source only, exact R15 geometry/route/loot/BE and historical source guards; native/visibility/survival acceptance pending',base=BASE,variants=detail,priorRowsExactExceptOneSignPerAlias=allrows-3,additionsPerAlias=17,oldRouteVisitsPreserved=handled,negative=negative,rotationChunkResidueChecks=seam_proof(ADDED),legacyHistoricalGeometryGuards=True,centralRearAlternateOpen=True,sourceNoNewAir=True),sort_keys=True,indent=2))
+ print(json.dumps(dict(scope='Source only, exact R15 geometry/route/loot/BE and historical source guards; native/visibility/survival acceptance pending',base=BASE,variants=detail,priorRowsExactExceptOneSignPerAlias=allrows-3,additionsPerAlias=18,oldRouteVisitsPreserved=handled,negative=negative,rotationChunkResidueChecks=seam_proof(ADDED),legacyHistoricalGeometryGuards=True,centralRearAlternateOpen=True,sourceNoNewAir=True),sort_keys=True,indent=2))
 if __name__=='__main__':main()

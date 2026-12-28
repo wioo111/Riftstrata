@@ -333,9 +333,22 @@ def captain_camber(b):
     assert all(b.blocks[p]==v for p,v in before.items())
     assert not (excluded & (b.blocks.keys()-before.keys()))
 
+def exit_cues(b):
+    # Preserve the actual water lanes and the hull frame. A cold salvaged
+    # lens at the reef strike and a warm cabin light at the stern escape
+    # are local cues, not an artificial illumination of the entire wreck.
+    for p,material,props,port in (
+      ((33,14,31),L,{},(38,14,31)),
+      ((75,13,5),A,{},(76,9,4)),
+    ):
+      assert b.blocks[p]==(abyss.state('spruce_planks'),None)
+      assert b.blocks[port]==(abyss.state(W),None)
+      assert any(b.blocks.get(plus(p,d))==(abyss.state(W),None) for d in FACE)
+      b.put(*p,material,**props)
+
 def generate():
     abyss.SIZE=SIZE;b=abyss.Build(localized_signs=True)
-    hull(b);hold_and_crew(b);captain(b);masts(b);returns(b);exterior(b);loot(b);structural_ribs(b);captain_camber(b);return b
+    hull(b);hold_and_crew(b);captain(b);masts(b);returns(b);exterior(b);loot(b);structural_ribs(b);captain_camber(b);exit_cues(b);return b
 
 def item(name,lo=1,hi=None):
     hi=lo if hi is None else hi

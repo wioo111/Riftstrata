@@ -479,6 +479,44 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
         private final Structure.GenerationContext context;
         private final Map<Long,BitSet> columns=new HashMap<>();
         private final Map<Long,List<SurfaceRoute.Cell>> routeColumns=new HashMap<>();
+        // Lazy immutable rigid source intervals only on columns actually
+        // touched by a known stock box. Deliberately separate from native
+        // footing/route profile, which must be rebuilt for every candidate.
+        private record MineYInterval(int low,int high){}
+        private final Map<Long,List<MineYInterval>> mineRigidIntervals=new HashMap<>();
+        private List<MineYInterval> rigidIntervals(int x,int z){
+            long k=key(x,z);var cached=mineRigidIntervals.get(k);if(cached!=null)return cached;
+            var rows=sourceColumn(source,x,z);if(rows==null||rows.isEmpty())return List.of();
+            var intervals=new ArrayList<MineYInterval>();int lo=rows.get(0).local().getY(),hi=lo;
+            for(int i=1;i<rows.size();i++){
+                int y=rows.get(i).local().getY();
+                if(y==hi+1)hi=y;else{intervals.add(new MineYInterval(lo,hi));lo=hi=y;}
+            }
+            intervals.add(new MineYInterval(lo,hi));var immutable=List.copyOf(intervals);mineRigidIntervals.put(k,immutable);return immutable;
+        }
+        /** Excludes only origins where an actual immutable authored row,
+         * including authored AIR, intersects a known native stock box.
+         * Remaining origins are not cleared: actual routes, native footing
+         * contacts, higher priority and all stock must still pass admission. */
+        Optional<BitSet> mineRigidForbiddenOrigins(List<BoundingBox> stock,int lowOrigin,int highOrigin){
+            if(!family.mineComplex()||source==null||unavailable||lowOrigin>highOrigin||highOrigin-lowOrigin>17||stock.size()>4096)return Optional.empty();
+            var result=new BitSet(highOrigin-lowOrigin+1);long visits=0;var b=getBoundingBox();
+            for(var foreign:stock){
+                int x0=Math.max(b.minX(),foreign.minX()),x1=Math.min(b.maxX(),foreign.maxX());
+                int z0=Math.max(b.minZ(),foreign.minZ()),z1=Math.min(b.maxZ(),foreign.maxZ());
+                if(x0>x1||z0>z1)continue;
+                for(int x=x0;x<=x1;x++)for(int z=z0;z<=z1;z++){
+                    if(++visits>1000000)return Optional.empty();
+                    for(var interval:rigidIntervals(x,z)){
+                        int lo=Math.max(lowOrigin,foreign.minY()-interval.high());
+                        int hi=Math.min(highOrigin,foreign.maxY()-interval.low());
+                        if(lo<=hi)result.set(lo-lowOrigin,hi-lowOrigin+1);
+                    }
+                    if(result.cardinality()==highOrigin-lowOrigin+1)return Optional.of(result);
+                }
+            }
+            return Optional.of(result);
+        }
         private final Geometry source;
         private final Map<Long,List<BlockPos>> microColumns=new HashMap<>();
         private final Map<Long,BlockPos> floatingFloors=new HashMap<>();

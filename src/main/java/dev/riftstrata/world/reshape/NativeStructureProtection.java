@@ -215,6 +215,23 @@ public final class NativeStructureProtection {
             this.c=c;this.state=state;var active=ACTIVE.get();memo=active!=null&&active.same(c,state)?active:new Memo(c,state);
         }
         public ChunkGeneratorStructureState state(){return state;}
+        /** Read only native stock boxes already resolved in this admission memo.
+         * No registry query, stock generation, LRU touch or new survey.
+         * Restrict to the stationary stock sets used by this Mine guard. */
+        Optional<List<BoundingBox>> cachedMineStockBoxes(Set<String> stockIds,BoundingBox search){
+            var out=new ArrayList<BoundingBox>();
+            for(var entry:memo.starts.entrySet()){
+                if(!stockIds.contains(entry.getKey().set().toString()))continue;
+                var start=entry.getValue();
+                if(start.verdict()!=Verdict.CLEAR||start.relocatedOcean())return Optional.empty();
+                for(var box:start.boxes()){
+                    if(box.maxX()<search.minX()||box.minX()>search.maxX()||box.maxZ()<search.minZ()||box.minZ()>search.maxZ())continue;
+                    if(out.size()>=4096)return Optional.empty();
+                    out.add(new BoundingBox(box.minX(),box.minY(),box.minZ(),box.maxX(),box.maxY(),box.maxZ()));
+                }
+            }
+            return Optional.of(List.copyOf(out));
+        }
         /** Explicit stock only. A mod or an altered unknown type cannot
          * recursively be guessed into absence by this helper. */
         private Start stock(StructureSet set,ChunkPos root){

@@ -305,7 +305,7 @@ public final class BadlandsProductionTown extends Structure {
     public static NativePlan nativePlan(GenerationContext c,ChunkGeneratorStructureState confined){
         if(!hostEligible(c))return new NativePlan(Verdict.CONFLICT,Optional.empty(),List.of(),q->Verdict.CLEAR);
         var terrain=new TerrainMemo(c);
-        NativeStructureProtection.Survey survey=null;boolean outpostConflict=false;
+        NativeStructureProtection.Survey survey=null;boolean outpostConflict=false,pyramidConflict=false;
         var datums=new LinkedHashMap<Offset,BlockPos>();
         int min=c.heightAccessor().getMinBuildHeight(),max=c.heightAccessor().getMaxBuildHeight()-1;
         for(var offset:ORIGINS){
@@ -330,6 +330,7 @@ public final class BadlandsProductionTown extends Structure {
                         "ocean_monuments","shipwrecks","ocean_ruins","buried_treasures")){
                         result=survey.checkStock("minecraft:"+family,search,8,relation::apply);
                         if(result==Verdict.CONFLICT&&family.equals("pillager_outposts")&&relation.coreConflict)outpostConflict=true;
+                        if(result==Verdict.CONFLICT&&family.equals("desert_pyramids")&&relation.coreConflict)pyramidConflict=true;
                         if(result!=Verdict.CLEAR)break;
                     }
                     if(result==Verdict.UNKNOWN)return new NativePlan(result,Optional.empty(),List.of(),q->Verdict.UNKNOWN);
@@ -348,7 +349,9 @@ public final class BadlandsProductionTown extends Structure {
             if(offset.equals(ORIGINS.get(0))&&(!considered||!hadConflict))
                 return new NativePlan(Verdict.UNKNOWN,Optional.empty(),List.of(),q->Verdict.UNKNOWN);
         }
-        if(outpostConflict&&survey!=null)return scenicPlan(c,terrain,survey,datums);
+        // Retain the original outpost path and priority unchanged.
+        if(outpostConflict&&survey!=null)return scenicPlan(c,terrain,survey,datums,false);
+        if(pyramidConflict&&survey!=null)return scenicPlan(c,terrain,survey,datums,true);
         return new NativePlan(Verdict.CONFLICT,Optional.empty(),List.of(),q->Verdict.CLEAR);
     }
     private static List<BoundingBox> logicalBoxes(Instance i){
@@ -359,7 +362,7 @@ public final class BadlandsProductionTown extends Structure {
     private record ScenicCandidate(Candidate candidate,SceneryReserve.Rect reserve){}
     /** Only after all ordinary same-root geometry had definite conflicts. Full actual stock envelopes are reserved,
      * never selectively ignored. Direct approaches first, then least scenic columns and original route grade. */
-    private static NativePlan scenicPlan(GenerationContext c,TerrainMemo terrain,NativeStructureProtection.Survey survey,Map<Offset,BlockPos> datums){
+    private static NativePlan scenicPlan(GenerationContext c,TerrainMemo terrain,NativeStructureProtection.Survey survey,Map<Offset,BlockPos> datums,boolean desertPyramid){
         int min=c.heightAccessor().getMinBuildHeight(),max=c.heightAccessor().getMaxBuildHeight()-1;
         var envelopes=new HashMap<Offset,List<BoundingBox>>();var allowed=new HashMap<SceneryReserve.Rect,Boolean>();
         for(var stage:ApproachStage.values()){
@@ -369,7 +372,7 @@ public final class BadlandsProductionTown extends Structure {
                 var stock=envelopes.get(offset);
                 if(stock==null){
                     var o=datums.get(offset);var search=new BoundingBox(o.getX()-32,min,o.getZ()-32,o.getX()+255,max,o.getZ()+255);
-                    var result=survey.outpostEnvelopes(search,8);
+                    var result=desertPyramid?survey.desertPyramidColumns(search,8):survey.outpostEnvelopes(search,8);
                     if(result.verdict()!=Verdict.CLEAR)return new NativePlan(Verdict.UNKNOWN,Optional.empty(),List.of(),q->Verdict.UNKNOWN);
                     stock=result.boxes();envelopes.put(offset,stock);
                 }
@@ -393,7 +396,10 @@ public final class BadlandsProductionTown extends Structure {
                 for(String family:List.of("villages","pillager_outposts","ruined_portals","mineshafts","strongholds",
                     "desert_pyramids","jungle_temples","swamp_huts","igloos","trail_ruins","ancient_cities","woodland_mansions",
                     "ocean_monuments","shipwrecks","ocean_ruins","buried_treasures")){
-                    result=survey.checkStock("minecraft:"+family,search,8,relation::apply);if(result!=Verdict.CLEAR)break;
+                    result=desertPyramid&&family.equals("desert_pyramids")
+                        ?survey.checkDesertPyramidColumns(search,8,relation::apply)
+                        :survey.checkStock("minecraft:"+family,search,8,relation::apply);
+                    if(result!=Verdict.CLEAR)break;
                 }
                 if(result==Verdict.UNKNOWN)return new NativePlan(result,Optional.empty(),List.of(),q->Verdict.UNKNOWN);
                 if(result==Verdict.CONFLICT)continue;

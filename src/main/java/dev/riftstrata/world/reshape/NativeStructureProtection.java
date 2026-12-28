@@ -20,10 +20,10 @@ import net.minecraft.world.level.levelgen.structure.placement.*;
 public final class NativeStructureProtection {
     private NativeStructureProtection(){}
     public enum Verdict { CLEAR, CONFLICT, UNKNOWN }
-    public record Start(Verdict verdict,List<BoundingBox> boxes,boolean relocatedOcean,BoundingBox outpostEnvelope) {
+    public record Start(Verdict verdict,List<BoundingBox> boxes,boolean relocatedOcean,BoundingBox outpostEnvelope,BoundingBox desertPyramidColumns) {
         public Start { boxes=List.copyOf(boxes); }
-        public static Start empty(){return new Start(Verdict.CLEAR,List.of(),false,null);}
-        public static Start unknown(){return new Start(Verdict.UNKNOWN,List.of(),false,null);}
+        public static Start empty(){return new Start(Verdict.CLEAR,List.of(),false,null,null);}
+        public static Start unknown(){return new Start(Verdict.UNKNOWN,List.of(),false,null,null);}
     }
     public static List<StructureSet.StructureSelectionEntry> nativeMemberOrder(StructureSet set,long seed,ChunkPos root){
         var remaining=new ArrayList<>(set.structures());
@@ -256,7 +256,22 @@ public final class NativeStructureProtection {
                             outpost=new BoundingBox(b.minX(),b.minY(),b.minZ(),b.maxX(),b.maxY(),b.maxZ());
                         }catch(RuntimeException unavailable){/* Original stock boxes still remain exact; only scenery adaptation unavailable. */}
                     }
-                    return boxes.isEmpty()?Start.unknown():new Start(Verdict.CLEAR,boxes,relocated,outpost);
+                    // Exact vanilla desert pyramid has a 21x21 fixed local footprint. Its native
+                    // postProcess moves only Y; cellar and archaeology remain inside that XZ.
+                    // Reserve the whole column because detached Y is not its final terrain Y.
+                    BoundingBox pyramid=null;
+                    if(id.equals("minecraft:desert_pyramid")
+                            &&other.getClass()==net.minecraft.world.level.levelgen.structure.structures.DesertPyramidStructure.class
+                            &&other.terrainAdaptation()==TerrainAdjustment.NONE
+                            &&start.getPieces().size()==1&&boxes.size()==1
+                            &&start.getPieces().get(0).getClass()==net.minecraft.world.level.levelgen.structure.structures.DesertPyramidPiece.class){
+                        var b=boxes.get(0);
+                        if(b.getXSpan()==21&&b.getZSpan()==21&&b.getYSpan()==15
+                                &&b.minX()==root.getMinBlockX()&&b.minZ()==root.getMinBlockZ())
+                            pyramid=new BoundingBox(b.minX(),c.heightAccessor().getMinBuildHeight(),b.minZ(),
+                                b.maxX(),c.heightAccessor().getMaxBuildHeight()-1,b.maxZ());
+                    }
+                    return boxes.isEmpty()?Start.unknown():new Start(Verdict.CLEAR,boxes,relocated,outpost,pyramid);
                 }
                 return Start.empty();
             }catch(RuntimeException unavailable){return Start.unknown();}
@@ -307,6 +322,44 @@ public final class NativeStructureProtection {
                 }
                 return new OutpostEnvelopes(Verdict.CLEAR,boxes);
             }catch(RuntimeException unavailable){return new OutpostEnvelopes(Verdict.UNKNOWN,List.of());}
+        }
+        /** Exact known vanilla pyramid, including every possible final Y, for the
+         * own nonfunctional scenic adaptation only. Actual native order, start,
+         * root and memo remain identical. Unknown family/replacement is not clear. */
+        public OutpostEnvelopes desertPyramidColumns(BoundingBox search,int reach){
+            var key=new ResourceLocation("minecraft:desert_pyramids");
+            try{
+                var set=c.registryAccess().registryOrThrow(Registries.STRUCTURE_SET).get(key);
+                if(set==null||set.structures().size()!=1||set.structures().get(0).weight()!=1)return new OutpostEnvelopes(Verdict.UNKNOWN,List.of());
+                var entry=set.structures().get(0).structure();
+                if(entry.unwrapKey().isEmpty()||!entry.unwrapKey().get().location().equals(new ResourceLocation("minecraft:desert_pyramid"))
+                        ||entry.value().getClass()!=net.minecraft.world.level.levelgen.structure.structures.DesertPyramidStructure.class
+                        ||entry.value().terrainAdaptation()!=TerrainAdjustment.NONE)return new OutpostEnvelopes(Verdict.UNKNOWN,List.of());
+                if(c.biomeSource().possibleBiomes().stream().noneMatch(entry.value().biomes()::contains))
+                    return new OutpostEnvelopes(Verdict.CLEAR,List.of());
+                var roots=roots(set,search,reach);if(roots==null)return new OutpostEnvelopes(Verdict.UNKNOWN,List.of());
+                var boxes=new ArrayList<BoundingBox>();
+                for(var root:roots){
+                    var k=new Key(key,root.toLong());var start=memo.starts.get(k);
+                    if(start==null){start=stock(set,root);if(start.verdict()!=Verdict.UNKNOWN)memo.starts.put(k,start);}
+                    if(start.verdict()!=Verdict.CLEAR)return new OutpostEnvelopes(start.verdict(),List.of());
+                    if(start.boxes().isEmpty())continue;
+                    if(start.desertPyramidColumns()==null)return new OutpostEnvelopes(Verdict.UNKNOWN,List.of());
+                    boxes.add(start.desertPyramidColumns());
+                }
+                return new OutpostEnvelopes(Verdict.CLEAR,List.copyOf(boxes));
+            }catch(RuntimeException unavailable){return new OutpostEnvelopes(Verdict.UNKNOWN,List.of());}
+        }
+        /** Full vertical check only for a certified pyramid scenic plan. */
+        public Verdict checkDesertPyramidColumns(BoundingBox search,int reach,Function<BoundingBox,Verdict> relation){
+            var result=desertPyramidColumns(search,reach);
+            if(result.verdict()!=Verdict.CLEAR)return result.verdict();
+            try{
+                for(var box:result.boxes()){
+                    var v=Objects.requireNonNull(relation.apply(box));if(v!=Verdict.CLEAR)return v;
+                }
+                return Verdict.CLEAR;
+            }catch(RuntimeException unavailable){return Verdict.UNKNOWN;}
         }
         public Verdict checkStock(String id,BoundingBox search,int reach,Function<BoundingBox,Verdict> relation){
             return checkStock(id,search,reach,relation,false);

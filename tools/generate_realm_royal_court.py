@@ -128,6 +128,30 @@ def rotunda():
  for x,z in ((-10,-45),(34,-25)):
   for y in range(32,35):m.put(x,y,z,'cracked_stone_bricks')
   m.put(x+1,32,z,'cobblestone');m.put(x,32,z+1,'mossy_stone_bricks')
+ # A carved royal crown repeatedly identifies the institution, not a
+ # generic decorative stripe. Each high relief is firmly bonded to the
+ # actual masonry over the existing four-high doorway.
+ crest={36:(-1,0,1),37:(-2,-1,0,1,2),38:(-3,-2,-1,0,1,2,3)}
+ for cx,cz,dx,dz,damaged in ((12,-20,0,1,False),(41,-35,1,0,False),(-17,-35,-1,0,True)):
+  for y,lanes in crest.items():
+   for lane in lanes:
+    x,z=cx-dz*lane,cz+dx*lane
+    backing=(x+dx,y,z+dz)
+    assert m.cells[backing][0] in ('stone_bricks','chiseled_stone_bricks')
+    assert m.cells[(x,y,z)][0]=='air'
+    if damaged and (y,lane)==(38,-3):
+     # The missing outer tooth leaves its original bearing stone exposed.
+     continue
+    n=('cut_copper' if y==38 and lane in (-3,0,3) or y==36 and lane==0 else
+       'oxidized_cut_copper' if y==37 and lane in (-1,1) else 'chiseled_polished_blackstone')
+    m.put(x,y,z,n)
+  # Actual projecting depth is authored as a second attached
+  # crest course; the entire four-high door below stays exactly clear.
+  for y,lane in ((37,0),(38,0)):
+   x,z=cx-dz*lane,cz+dx*lane
+   assert m.cells[(x-dx,y,z-dz)][0]=='air'
+   assert m.cells[x,y,z][0] in ('chiseled_polished_blackstone','cut_copper')
+   m.put(x-dx,y,z-dz,'cut_copper'if y==38 else 'chiseled_polished_blackstone')
  m.cache('processional offering reserve',-9,32,-37,'supplies');m.cache('ritual archive chest',33,32,-37,'archive')
  native(m,'court_guard',12,32,-35);native(m,'lost_sentinel',3,32,-29)
  m.node('north stair mouth',12,32,-52);m.node('south old tower',12,32,-19);m.node('west barracks',-18,32,-35);m.node('east archivum',42,32,-35)
@@ -172,6 +196,23 @@ def barracks():
     m.put(rackX,32,z,'dark_oak_planks');m.put(rackX,33,z,'iron_bars',{'north':'false','south':'false','east':'false','west':'false','waterlogged':'false'})
    # real low iron-clad rack for shields, separate guaranteed armory loot.
    m.put(rackX,34,z1-1,'cut_copper')
+ # Re-purpose three otherwise identical rooms without changing their
+ # walls, doors, weapon racks or formal loot. The original bunk locations
+ # become a claimable bed, a real repair bench, and a lookout's map desk.
+ def bunk(x,z,a,ap,b,bp):
+  for zz,n,props in ((z,a,ap),(z+1,b,bp)):
+   assert m.cells[x,31,zz][0]=='stone_bricks'
+   assert m.cells[x,32,zz]==('dark_oak_planks',{},None)
+   assert m.cells[x,33,zz][0]=='dark_oak_stairs' and m.cells[x,33,zz][2] is None
+   assert m.cells[x,34,zz]==('air',{},None)
+   m.put(x,32,zz,n,props);m.put(x,33,zz,'air')
+ # Same paired native vanilla bed states as the existing village generator.
+ # No fabricated block-entity data: native BedBlock creates both parts.
+ bunk(-62,-47,'white_bed',{'facing':'south','occupied':'false','part':'foot'},
+              'white_bed',{'facing':'south','occupied':'false','part':'head'})
+ bunk(-62,-38,'chipped_anvil',{'facing':'south'},
+              'grindstone',{'face':'floor','facing':'north'})
+ bunk(-38,-38,'cartography_table',{},'crafting_table',{})
  # Gate watch booths have a visible center choke and protected side
  # inspection alcoves; 3-wide player corridor preserved all the way.
  for x0,x1 in ((-57,-53),(-47,-43)):

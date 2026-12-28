@@ -317,7 +317,7 @@ public final class CrimsonHunter extends Monster implements GeoEntity {
                     if(victim instanceof Player player) {
                         // Exactly the original player contact, shield and damage contract.
                         hit=RayFlight.strike(CrimsonHunter.this,player,hull,position().subtract(before),
-                            (float)getAttributeValue(Attributes.ATTACK_DAMAGE)+3F);
+                            (float)getAttributeValue(Attributes.ATTACK_DAMAGE)+4F);
                     } else if(ordinaryPrey(victim) && hasLineOfSight(victim)) {
                         // Same original swept contact and native damage source, no fake prey drops.
                         victim.hurt(damageSources().mobAttack(CrimsonHunter.this),(float)getAttributeValue(Attributes.ATTACK_DAMAGE));

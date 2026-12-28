@@ -577,7 +577,7 @@ public final class MarineAdaptivePiece extends PoolElementStructurePiece {
         int copper=0,geode=0;
         for(var e:expected.entrySet()){
             var p=e.getKey();var old=proto.getBlockState(p);
-            boolean owned=writable.isInside(p)&&!protectedAt(protection,p)&&!old.hasBlockEntity()&&proto.getBlockEntity(p)==null;
+            boolean owned=writable.isInside(p)&&region.ensureCanWrite(p)&&!protectedAt(protection,p)&&!old.hasBlockEntity()&&proto.getBlockEntity(p)==null;
             boolean ordinary=old.equals(e.getValue())||nativeTerrain(old);
             // At this point prep contains only the extra routes, not raw
             // authored rows nor future foundations. Never apply the narrow
@@ -597,7 +597,7 @@ public final class MarineAdaptivePiece extends PoolElementStructurePiece {
                 var p=new BlockPos(floor.getX(),y,floor.getZ());var old=proto.getBlockState(p);
                 if(protectedAt(protection,p)||old.hasBlockEntity()||proto.getBlockEntity(p)!=null){hold(chunk,"protected foundation",p);return;}
                 if(nativeBed(old,p)){rooted=true;contact=y;originalBed=old;break;}
-                if(!writable.isInside(p)||!nativeTerrain(old)||expected.containsKey(p)){hold(chunk,"foundation ownership",p);return;}
+                if(!writable.isInside(p)||!region.ensureCanWrite(p)||!nativeTerrain(old)||expected.containsKey(p)){hold(chunk,"foundation ownership",p);return;}
                 run.add(p);
             }
             if(!rooted){hold(chunk,"no native bed",floor);return;}
@@ -605,8 +605,12 @@ public final class MarineAdaptivePiece extends PoolElementStructurePiece {
             for(int i=run.size()-1;i>=0;i--){var p=run.get(i);prep.put(p,f.fill());expected.put(p,f.fill());supports++;}
         }
         // Complete preflight before first mutation; masonry/foundations before water/air.
-        for(var e:prep.entrySet())if(e.getValue().getFluidState().isEmpty()&&!e.getValue().isAir())region.setBlock(e.getKey(),e.getValue(),2);
-        for(var e:prep.entrySet())if(!e.getValue().getFluidState().isEmpty()||e.getValue().isAir())region.setBlock(e.getKey(),e.getValue(),2);
+        for(var e:prep.entrySet())if(e.getValue().getFluidState().isEmpty()&&!e.getValue().isAir()){
+            if(!region.setBlock(e.getKey(),e.getValue(),2)&&!proto.getBlockState(e.getKey()).equals(e.getValue())){hold(chunk,"prep solid write rejected",e.getKey());return;}
+        }
+        for(var e:prep.entrySet())if(!e.getValue().getFluidState().isEmpty()||e.getValue().isAir()){
+            if(!region.setBlock(e.getKey(),e.getValue(),2)){var actual=proto.getBlockState(e.getKey());if(!actual.equals(e.getValue())&&!wetEquivalent(e.getValue(),actual)){hold(chunk,"prep wet write rejected",e.getKey());return;}}
+        }
         // Native template places exact source BEs/entities only inside supplied writable area; no cross-edge shape writes.
         if(!body.isEmpty()){
             var settings=new StructurePlaceSettings().setRotation(getRotation()).setMirror(Mirror.NONE).setBoundingBox(writable).setKnownShape(true).setKeepLiquids(false).setFinalizeEntities(true);

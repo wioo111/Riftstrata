@@ -136,7 +136,7 @@ public final class AbyssStalker extends WaterAnimal implements Enemy, GeoEntity 
 
     public static AttributeSupplier.Builder attributes() {
         return Mob.createMobAttributes().add(Attributes.MAX_HEALTH, 20).add(Attributes.MOVEMENT_SPEED, .24)
-            .add(Attributes.ATTACK_DAMAGE, 7);
+            .add(Attributes.ATTACK_DAMAGE, 8);
     }
 
     public static boolean canSpawn(EntityType<AbyssStalker> type, ServerLevelAccessor level,

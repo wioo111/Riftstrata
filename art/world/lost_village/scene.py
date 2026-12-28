@@ -822,6 +822,16 @@ for x in range(96,101):
     assert g(x,y+4,z)=='stone_bricks'
     cell(x,y+4,z,'spruce_log:axis=x')
 
+# Three low soul lamps hang in the old east-return ceiling, above
+# all three originally clear head cells. Retain its rough stone roof and
+# continuous solid buried support; these small lights mark successive rises.
+for z in (42,35,32):
+    y=14+43-z
+    assert g(99,y+4,z)=='stone_bricks' and g(99,y+5,z)=='dirt'
+    assert all(g(x,y+4,z)=='stone_bricks'for x in (98,100))
+    assert all(g(x,y+h,z)=='air'for x in (98,99,100)for h in (1,2,3))
+    light(99,y+4,z,hanging=True,soul=True)
+
 # The ridge was authored before the houses, beams, stone foundations and
 # storage blocks. A grass skin immediately beneath an opaque full cube is
 # now buried soil, not living exposed turf. Keep the same volume, masks and

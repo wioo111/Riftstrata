@@ -883,7 +883,7 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
         var shape=getBoundingBox();var geom=geometry().orElse(null);if(geom==null){hold(chunk,"source absent",getPosition());return;}
         var tileColumns=localColumns(geom,chunk);
         java.util.function.Predicate<BlockPos> inside=p->new ChunkPos(p).equals(chunk)&&p.getY()>=min&&p.getY()<=max&&writable.isInside(p)
-            &&p.getX()>=shape.minX()&&p.getX()<=shape.maxX()&&p.getZ()>=shape.minZ()&&p.getZ()<=shape.maxZ()&&region.getBlockEntity(p)==null&&foreign.stream().noneMatch(b->b.isInside(p));
+            &&region.ensureCanWrite(p)&&p.getX()>=shape.minX()&&p.getX()<=shape.maxX()&&p.getZ()>=shape.minZ()&&p.getZ()<=shape.maxZ()&&region.getBlockEntity(p)==null&&foreign.stream().noneMatch(b->b.isInside(p));
         int sourceRows=0;for(var col:tileColumns)sourceRows+=col.size();
         var expected=new LinkedHashMap<BlockPos,Source>(Math.max(16,(int)(sourceRows/.75F)+1));var terrain=new LinkedHashMap<BlockPos,BlockState>();var contacts=new HashSet<BlockPos>();var forbidden=new HashSet<BlockPos>();
         for(var p:geom.voids())forbidden.add(world(p));
@@ -963,31 +963,46 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
                     ||(sourceColumn(geom,pair.getX(),pair.getZ())==null&&!tops.containsKey(key(pair.getX(),pair.getZ())))
                     ||!allowed.test(pair)||!add(terrain,pair,Blocks.AIR.defaultBlockState())){hold(chunk,"native paired plant outside owned footprint",q);return;}
         }
-        var ordered=new ArrayList<>(terrain.entrySet());ordered.sort(Comparator.<Map.Entry<BlockPos,BlockState>>comparingInt(e->full(e.getValue(),region,e.getKey())?0:1).thenComparingInt(e->e.getKey().getY()));
-        for(var row:ordered)if(!region.setBlock(row.getKey(),row.getValue(),2)&&!region.getBlockState(row.getKey()).equals(row.getValue())){hold(chunk,"terrain write rejected",row.getKey());return;}
+        // Resolve the exact native source placement sequence before the first prep write.
+        // No region/chunk snapshot and no recovery attempt after a native template starts.
+        record PendingSource(StructureTemplate template,BlockPos origin,String refusal) {}
+        var pending=new ArrayList<PendingSource>();
+        StructurePlaceSettings settings=null;
         if(!expected.isEmpty()){
-            var source=manager.get(new ResourceLocation(family.templateId())).orElseThrow();var clip=new BoundingBox(chunk.getMinBlockX(),writable.minY(),chunk.getMinBlockZ(),chunk.getMaxBlockX(),writable.maxY(),chunk.getMaxBlockZ());
-            var settings=new StructurePlaceSettings().setRotation(getRotation()).setRotationPivot(BlockPos.ZERO).setBoundingBox(clip)
+            var source=manager.get(new ResourceLocation(family.templateId()));
+            if(source.isEmpty()){hold(chunk,"source absent at prewrite",getPosition());return;}
+            var clip=new BoundingBox(chunk.getMinBlockX(),writable.minY(),chunk.getMinBlockZ(),chunk.getMaxBlockX(),writable.maxY(),chunk.getMaxBlockZ());
+            settings=new StructurePlaceSettings().setRotation(getRotation()).setRotationPivot(BlockPos.ZERO).setBoundingBox(clip)
                     .setIgnoreEntities(!residentAdmission).setFinalizeEntities(true).setKeepLiquids(false).setKnownShape(true);
             if(family.village)settings.addProcessor(dev.riftstrata.world.longnight.VillageFrameAnchor.stockProcessor());
             if(family.waystation())settings.addProcessor(JigsawReplacementProcessor.INSTANCE);
-            if(intersectsXZ(authored,chunk)&&!source.placeInWorld(region,getPosition(),getPosition(),settings,random,2)){hold(chunk,"source placement refused",getPosition());return;}
+            if(intersectsXZ(authored,chunk))pending.add(new PendingSource(source.get(),getPosition(),"source placement refused"));
             for(var child:children)if(intersectsXZ(child.bounds(getPosition(),getRotation()),chunk)){
-                var template=manager.get(new ResourceLocation(child.asset())).orElseThrow();var origin=world(child.offset());
-                if(!template.placeInWorld(region,origin,origin,settings,random,2)){hold(chunk,"waystation source child refused",origin);return;}
+                var template=manager.get(new ResourceLocation(child.asset()));var origin=world(child.offset());
+                if(template.isEmpty()){hold(chunk,"source part absent at prewrite",origin);return;}
+                pending.add(new PendingSource(template.get(),origin,"waystation source child refused"));
             }
             for(var wing:wings)if(intersectsXZ(wing.bounds(getPosition(),getRotation()),chunk)){
-                var template=manager.get(new ResourceLocation(wing.asset())).orElseThrow();var origin=world(wing.offset());
-                if(!template.placeInWorld(region,origin,origin,settings,random,2)){hold(chunk,"floating realm source wing refused",origin);return;}
+                var template=manager.get(new ResourceLocation(wing.asset()));var origin=world(wing.offset());
+                if(template.isEmpty()){hold(chunk,"source part absent at prewrite",origin);return;}
+                pending.add(new PendingSource(template.get(),origin,"floating realm source wing refused"));
             }
             for(var wing:mineWings)if(intersectsXZ(wing.bounds(getPosition(),getRotation()),chunk)){
-                var template=manager.get(new ResourceLocation(wing.asset())).orElseThrow();var origin=world(wing.offset());
-                if(!template.placeInWorld(region,origin,origin,settings,random,2)){hold(chunk,"mine network source wing refused",origin);return;}
+                var template=manager.get(new ResourceLocation(wing.asset()));var origin=world(wing.offset());
+                if(template.isEmpty()){hold(chunk,"source part absent at prewrite",origin);return;}
+                pending.add(new PendingSource(template.get(),origin,"mine network source wing refused"));
             }
             for(var wing:royalWings)if(intersectsXZ(wing.bounds(getPosition(),getRotation()),chunk)){
-                var template=manager.get(new ResourceLocation(wing.asset())).orElseThrow();var origin=world(wing.offset());
-                if(!template.placeInWorld(region,origin,origin,settings,random,2)){hold(chunk,"royal court source wing refused",origin);return;}
+                var template=manager.get(new ResourceLocation(wing.asset()));var origin=world(wing.offset());
+                if(template.isEmpty()){hold(chunk,"source part absent at prewrite",origin);return;}
+                pending.add(new PendingSource(template.get(),origin,"royal court source wing refused"));
             }
+            if(geometry().orElse(null)!=geom){hold(chunk,"source identity changed at prewrite",getPosition());return;}
+        }
+        var ordered=new ArrayList<>(terrain.entrySet());ordered.sort(Comparator.<Map.Entry<BlockPos,BlockState>>comparingInt(e->full(e.getValue(),region,e.getKey())?0:1).thenComparingInt(e->e.getKey().getY()));
+        for(var row:ordered)if(!region.setBlock(row.getKey(),row.getValue(),2)&&!region.getBlockState(row.getKey()).equals(row.getValue())){hold(chunk,"terrain write rejected",row.getKey());return;}
+        for(var placement:pending)if(!placement.template().placeInWorld(region,placement.origin(),placement.origin(),settings,random,2)){
+            hold(chunk,placement.refusal(),placement.origin());return;
         }
         for(var row:terrain.entrySet())if(!expected.containsKey(row.getKey())&&!equivalent(region.getBlockState(row.getKey()),row.getValue())){hold(chunk,"terrain readback",row.getKey());return;}
         for(var row:expected.entrySet()){

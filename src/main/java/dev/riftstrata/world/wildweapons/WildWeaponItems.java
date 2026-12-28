@@ -82,6 +82,11 @@ final class WildWeaponItems {
             var targets = server.getEntitiesOfClass(Mob.class, caster.getBoundingBox().inflate(RANGE), mob -> {
                 var offset = mob.getBoundingBox().getCenter().subtract(eye);
                 return WildWeaponCombat.eligible(mob) && mob.getBbWidth() <= 1.1f && mob.getBbHeight() <= 2.2f
+                    // Exact stock Shulker discards velocity changes; fully resistant
+                    // mobs receive zero pull. Neither should consume a target slot or mana.
+                    && !(mob.getType() == net.minecraft.world.entity.EntityType.SHULKER
+                        && mob.getClass() == net.minecraft.world.entity.monster.Shulker.class)
+                    && mob.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.KNOCKBACK_RESISTANCE) < 1d
                     && !mob.isAlliedTo(caster) && !mob.isPassenger() && !mob.isVehicle()
                     && offset.lengthSqr() <= RANGE * RANGE && offset.lengthSqr() > 2.25
                     && aim.dot(offset.normalize()) >= .62 && caster.hasLineOfSight(mob);

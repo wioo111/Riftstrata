@@ -59,7 +59,12 @@ final class BloodSacMineHabitat {
         return false;
     }
     private static boolean inside(StructureStart start,BlockPos at){
-        for(var piece:start.getPieces())if(piece.getBoundingBox().isInside(at))return true;
+        for(var piece:start.getPieces())if(piece instanceof dev.riftstrata.world.reshape.AdaptiveSurfacePiece adaptive){
+            // Malformed stored adaptive layouts must never fall through to BB.
+            if(!adaptive.validSurface())continue;
+            if(adaptive.modularMine()){if(adaptive.modularMineInterior(at))return true;}
+            else if(piece.getBoundingBox().isInside(at))return true;
+        }else if(piece.getBoundingBox().isInside(at))return true;
         return false;
     }
 }

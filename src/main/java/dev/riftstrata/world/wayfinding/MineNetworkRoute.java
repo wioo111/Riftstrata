@@ -20,7 +20,7 @@ final class MineNetworkRoute {
     static final int[][] SORT_WORK={{-35,-56},{-35,-46},{-34,-46},{-34,-40},{-37,-40}};
     static final int[][] RAIL_WORK={{50,-56},{50,-54},{49,-54},{49,-41},{39,-41},{39,-40},{38,-40}};
     static @Nullable WayfindingTargets.FieldInteraction cue(ServerLevel level,AdaptiveSurfacePiece p,BlockPos door,BlockPos player){
-        if(!source(p.nativeFamily(),p.templateId())||!MineNetworkWing.exact(p.mineWings(),p.nativeFamily().equals("mine_complex_w")?0:1))return null;
+        if(!source(p.nativeFamily(),p.templateId())||!p.validMineNetwork())return null;
         boolean west=p.world(AREA_MARK).equals(door);
         if(!west&&!p.world(new BlockPos(50,17,-56)).equals(door))return null;
         var outside=p.world(west?new BlockPos(-35,8,-57):new BlockPos(50,16,-57));
@@ -50,7 +50,7 @@ final class MineNetworkRoute {
     }
     static @Nullable BlockPos mouth(ServerLevel l,AdaptiveSurfacePiece p,SurfaceRoute r){
         if(!source(p.nativeFamily(),p.templateId())||!r.external()||r.forward()!=p.getRotation().rotate(Direction.NORTH))return null;
-        boolean west=p.nativeFamily().equals("mine_complex_w");if(!MineNetworkWing.exact(p.mineWings(),west?0:1))return null;
+        boolean west=p.nativeFamily().equals("mine_complex_w");if(!p.validMineNetwork())return null;
         boolean sorting=r.start().equals(p.world(new BlockPos(-35,8,-57)));
         if(!sorting&&!r.start().equals(p.world(new BlockPos(50,16,-57))))return null;
         int height=sorting?9:17;var run=new MineNetworkRoute(l,p);var route=sorting?SORT:RAIL;

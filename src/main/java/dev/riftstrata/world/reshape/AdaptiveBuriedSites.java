@@ -64,6 +64,10 @@ public final class AdaptiveBuriedSites {
             var survey=confined==null?NativeStructureProtection.begin(c):NativeStructureProtection.begin(c,confined);
             var result=reserveWithSurvey(original,family,survey);
             if(result.status()!=AdaptiveStockSurfaceStructure.Status.ABSENT)return result;
+            // Record exact stationary memo geometry monotonically for a later
+            // modular fallback. No native query or change to legacy rigid
+            // success/admission, even if the modular-only proof is unavailable.
+            var modularKnown=new MineModularAdmission.Known();boolean modularAvailable=modularKnown.collect(survey,MINE_VERTICAL_STOCK,c.chunkPos()).isPresent();
             // Geometry-directed translation only within the same native root.
             // Keep the original exact attempt first. Native host height, arm,
             // rotation, routes, supports and all stock/higher guards remain.
@@ -89,6 +93,7 @@ public final class AdaptiveBuriedSites {
             biomeByQuart.put(new BlockPos(QuartPos.fromBlock(host.getX()),QuartPos.fromBlock(host.getY()),QuartPos.fromBlock(host.getZ())),true);
             BitSet previousForbidden=null;int previousIndex=mineIndex(0,originalY,0,lowOrigin,highOrigin);long[] remaining={1000000};
             for(int attempt=0;attempt<MINE_GEOMETRY_ALTERNATIVES;attempt++){
+                if(modularAvailable)modularAvailable=modularKnown.collect(survey,MINE_VERTICAL_STOCK,c.chunkPos()).isPresent();
                 var stock=survey.cachedMineStockBoxes(MINE_VERTICAL_STOCK,cachedSearch);
                 if(stock.isEmpty())return AdaptiveStockSurfaceStructure.Plan.unknown();
                 var forbiddenOpt=original.protection().mineRigidForbiddenTransforms(stock.get(),lowOrigin,highOrigin,enabledOffsets,remaining);
@@ -113,7 +118,7 @@ public final class AdaptiveBuriedSites {
                     }
                     if(eligible){selected=t;break;}
                 }
-                if(selected==null)return AdaptiveStockSurfaceStructure.Plan.absent();
+                if(selected==null){if(!modularAvailable)return AdaptiveStockSurfaceStructure.Plan.unknown();return modularMine(c,source,host,family,mineWings,survey,modularKnown,biomeByQuart,MINE_GEOMETRY_ALTERNATIVES-attempt);}
                 int dx=selected.dx(),dy=selected.y()-originalY,dz=selected.dz();
                 var movedHost=host.offset(dx,dy,dz);var origin=source.getPosition().offset(dx,dy,dz);
                 var element=source.getElement();var turn=source.getRotation();
@@ -130,6 +135,27 @@ public final class AdaptiveBuriedSites {
             }
             return AdaptiveStockSurfaceStructure.Plan.absent();
         }catch(RuntimeException unavailable){return AdaptiveStockSurfaceStructure.Plan.unknown();}
+    }
+    /** Only reached after an actual rigid conflict and its deterministic
+     * finite domain yielded no eligible transform. At most the unspent
+     * original strict alternatives, same memo, fixed root/arm/turn. */
+    private static AdaptiveStockSurfaceStructure.Plan modularMine(Structure.GenerationContext c,PoolElementStructurePiece source,BlockPos host,
+            AdaptiveSurfacePiece.Family family,List<MineNetworkWing> canonical,NativeStructureProtection.Survey survey,MineModularAdmission.Known known,Map<BlockPos,Boolean> biomeByQuart,int remaining){
+        if(remaining<1||remaining>MINE_GEOMETRY_ALTERNATIVES)return AdaptiveStockSurfaceStructure.Plan.unknown();
+        for(int attempt=0;attempt<remaining;attempt++){
+            var selected=MineModularAdmission.propose(c,source,host,family,canonical,known,biomeByQuart);
+            if(selected.status()!=MineCavityPlanner.Status.PROPOSED)return selected.status()==MineCavityPlanner.Status.UNKNOWN?AdaptiveStockSurfaceStructure.Plan.unknown():AdaptiveStockSurfaceStructure.Plan.absent();
+            var moved=selected.source();var layout=selected.layout();var routes=new ArrayList<SurfaceRoute>();
+            for(var port:family.ports()){var p=moved.getPosition().offset(net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate.transform(port.local(),Mirror.NONE,moved.getRotation(),BlockPos.ZERO));routes.add(SurfaceRoute.adapt(c,p,moved.getRotation().rotate(port.direction())));}
+            var piece=new AdaptiveSurfacePiece(c.structureTemplateManager(),moved,c.chunkPos(),family,routes,List.of(),List.of(),layout.wings(),List.of(),layout);
+            var plan=AdaptiveStockSurfaceStructure.Plan.complete(c,selected.host(),piece);var proof=plan.protection().modularPreflight();
+            if(proof!=NativeStructureProtection.Verdict.CLEAR)return proof==NativeStructureProtection.Verdict.UNKNOWN?AdaptiveStockSurfaceStructure.Plan.unknown():AdaptiveStockSurfaceStructure.Plan.absent();
+            var result=reserveWithSurvey(plan,family,survey);if(result.status()!=AdaptiveStockSurfaceStructure.Status.ABSENT)return result;
+            if(attempt+1>=remaining)return AdaptiveStockSurfaceStructure.Plan.absent();
+            var added=known.collect(survey,MINE_VERTICAL_STOCK,c.chunkPos());if(added.isEmpty())return AdaptiveStockSurfaceStructure.Plan.unknown();
+            var hit=plan.protection().modularRigidHit(added.get());if(hit.isEmpty())return AdaptiveStockSurfaceStructure.Plan.unknown();if(!hit.get())return AdaptiveStockSurfaceStructure.Plan.absent();
+        }
+        return AdaptiveStockSurfaceStructure.Plan.absent();
     }
     private static AdaptiveStockSurfaceStructure.Plan minePlan(Structure.GenerationContext c,PoolElementStructurePiece source,BlockPos host,
             AdaptiveSurfacePiece.Family family,List<MineNetworkWing> mineWings){

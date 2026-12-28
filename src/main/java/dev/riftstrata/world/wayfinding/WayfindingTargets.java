@@ -942,7 +942,7 @@ final class WayfindingTargets {
             var r=chunks.getChunkNow(ChunkPos.getX(key),ChunkPos.getZ(key));if(r==null)continue;
             var st=r.getStartForStructure(type);if(st==null||!st.isValid()||!st.getChunkPos().equals(r.getPos()))continue;
             var p=modernSurface(l,t,st);
-            if(p==null||!MineNetworkRoute.source(p.nativeFamily(),p.templateId())||!dev.riftstrata.world.reshape.MineNetworkWing.exact(p.mineWings(),p.nativeFamily().equals("mine_complex_w")?0:1))continue;
+            if(p==null||!MineNetworkRoute.source(p.nativeFamily(),p.templateId())||!p.validMineNetwork())continue;
             if((p.world(MineNetworkRoute.AREA_MARK).equals(door)||p.world(new BlockPos(50,17,-56)).equals(door))
                     &&p.world(new BlockPos(12,1,8)).equals(source))return true;
         }
@@ -972,7 +972,7 @@ final class WayfindingTargets {
             var p=modernSurface(l,spec,start);if(p==null)continue;
             if(mine){
                 if(!MineNetworkRoute.source(p.nativeFamily(),p.templateId())
-                        ||!dev.riftstrata.world.reshape.MineNetworkWing.exact(p.mineWings(),p.nativeFamily().equals("mine_complex_w")?0:1))continue;
+                        ||!p.validMineNetwork())continue;
             }else if(!RoyalCourtRoute.source(p.nativeFamily(),p.templateId())
                         ||!dev.riftstrata.world.reshape.RoyalCourtWing.exact(p.royalWings())
                         ||!dev.riftstrata.world.reshape.WaystationChild.exact(p.waystationChildren()))continue;
@@ -980,7 +980,8 @@ final class WayfindingTargets {
             // The new crown table belongs only to the central sanctuary barrel.
             // Legacy unopened central barrels retain the original relic table and route note.
             if(crown){if(p.world(COURT_RECORDS.get(0)).equals(at))return true;continue;}
-            for(var expected:mine?MINE_RECORDS:COURT_RECORDS)if(p.world(expected).equals(at))return true;
+            if(mine){for(var expected:MINE_RECORDS){var moved=p.mineSelectedLocal("riftstrata:reshape/mine/southeast_deep_chamber",expected);if(moved.isPresent()&&p.world(moved.get()).equals(at))return true;}}
+            else for(var expected:COURT_RECORDS)if(p.world(expected).equals(at))return true;
         }
         return false;
     }

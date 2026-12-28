@@ -929,7 +929,7 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
         if(mineLayout!=null){
             // Exact same combined per-column floor order as detached profile.
             // Every future special (including AIR) is already reserved in terrain.
-            var floors=new TreeSet<BlockPos>(Comparator.comparingInt(BlockPos::getX).thenComparingInt(BlockPos::getZ).thenComparingInt(BlockPos::getY));
+            var floors=new TreeSet<BlockPos>(Comparator.comparingInt((BlockPos p)->p.getX()).thenComparingInt(p->p.getZ()).thenComparingInt(p->p.getY()));
             for(var part:geom.parts())for(var col:localColumns(part,chunk)){var row=col.get(0);if(full(row.state(),EmptyBlockGetter.INSTANCE,row.local()))floors.add(world(row.local()));}
             for(var row:special.values())if(row.foundation())floors.add(row.pos());
             for(var floor:floors)if(!support(region,floor.below(),min,allowed,foreign,terrain,expected,stone,contacts)){hold(chunk,"no modular mine room footing",floor);return;}

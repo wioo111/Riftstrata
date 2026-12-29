@@ -1,7 +1,12 @@
 package dev.riftstrata.world.farrift;
 
 import dev.riftstrata.Riftstrata;
+import java.util.ArrayDeque;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.function.Function;
 import net.minecraft.core.BlockPos;
@@ -26,12 +31,15 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LeverBlock;
 import net.minecraft.world.level.block.FaceAttachedHorizontalDirectionalBlock;
 import net.minecraft.world.level.block.state.properties.AttachFace;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.util.FakePlayer;
@@ -665,9 +673,7 @@ public final class FarRiftPortal {
         if (phase.equals("return")) {
             var axis = frameAxis(level, target);
             if (axis.isPresent() && repaired(level, target, axis.get())) {
-                BlockPos stand = BlockPos.of(data.getLong("stand"));
-                if (stand.distSqr(target) <= 100 && isSafe(level, stand)) landing = Optional.of(stand);
-                if (landing.isEmpty()) landing = findLanding(level, target, 4);
+                landing = pairedLanding(level, target, axis.get(), data, age);
             }
         } else {
             landing = findLanding(level, target, ReturnRoute.spawnPhase(phase) ? 10 : 5);
@@ -858,15 +864,145 @@ public final class FarRiftPortal {
         return chunk == null ? null : chunk.getBlockState(p);
     }
 
+    private static boolean safeFloor(BlockGetter level, BlockPos floorPos, BlockState floor) {
+        return floor.getFluidState().isEmpty() && floor.isFaceSturdy(level, floorPos, Direction.UP)
+            && !floor.is(Blocks.MAGMA_BLOCK) && !floor.is(Blocks.CACTUS)
+            && !floor.is(Blocks.CAMPFIRE) && !floor.is(Blocks.SOUL_CAMPFIRE);
+    }
+
     static boolean isSafe(ServerLevel level, BlockPos at) {
         var feet = existing(level, at);
         var head = existing(level, at.above());
         var floorPos = at.below();
         var floor = existing(level, floorPos);
         return feet != null && feet.isAir() && head != null && head.isAir() && floor != null
-            && floor.getFluidState().isEmpty() && floor.isFaceSturdy(level, floorPos, Direction.UP)
-            && !floor.is(Blocks.MAGMA_BLOCK) && !floor.is(Blocks.CACTUS)
-            && !floor.is(Blocks.CAMPFIRE) && !floor.is(Blocks.SOUL_CAMPFIRE);
+            && safeFloor(level, floorPos, floor);
+    }
+
+    private enum LandingStatus { SAFE, UNSAFE, UNKNOWN }
+    private static final int RETURN_STAND_WAIT = 40;
+    private static final int RETURN_APRON_RADIUS = 4;
+    private static final int RETURN_APRON_STEPS = 4;
+    private static final Direction[] APRON_DIRECTIONS = {Direction.EAST, Direction.WEST, Direction.SOUTH, Direction.NORTH};
+    private static final int[] APRON_OFFSETS = {0, -1, 1};
+    private static final int[] APRON_SIGNS = {1, -1};
+
+    /** One local sample only; a native support shape must not ask the live
+     * level for an unloaded neighbour. Unknown reads are memoized as null,
+     * and an unavailable context can never establish a safe support face. */
+    private static final class ReturnReadView implements BlockGetter {
+        private final ServerLevel level;
+        private final BlockPos center;
+        private final int radius;
+        private final Map<BlockPos,BlockState> blocks;
+        private boolean unknown;
+
+        ReturnReadView(ServerLevel level, BlockPos center, int radius, Map<BlockPos,BlockState> blocks) {
+            this.level = level; this.center = center; this.radius = radius; this.blocks = blocks;
+        }
+
+        BlockState read(BlockPos at) {
+            if (Math.max(Math.abs(at.getX()-center.getX()), Math.abs(at.getZ()-center.getZ())) > radius
+                    || Math.abs(at.getY()-center.getY()) > 2) return null;
+            if (!blocks.containsKey(at)) blocks.put(at.immutable(), existing(level, at));
+            return blocks.get(at);
+        }
+        void beginProbe() { unknown = false; }
+        boolean unknown() { return unknown; }
+        @Override public BlockState getBlockState(BlockPos at) {
+            var state = read(at);
+            if (state != null) return state;
+            unknown = true;
+            return Blocks.AIR.defaultBlockState();
+        }
+        @Override public FluidState getFluidState(BlockPos at) { return getBlockState(at).getFluidState(); }
+        @Override public BlockEntity getBlockEntity(BlockPos at) {
+            // No support proof can depend on a missing/non-read block entity.
+            unknown = true;
+            return null;
+        }
+        @Override public int getHeight() { return level.getHeight(); }
+        @Override public int getMinBuildHeight() { return level.getMinBuildHeight(); }
+    }
+
+    private static LandingStatus returnStatus(ServerLevel level, ReturnReadView view, BlockPos at) {
+        BlockPos headPos = at.above(), floorPos = at.below();
+        if (level.isOutsideBuildHeight(at) || level.isOutsideBuildHeight(headPos)
+                || level.isOutsideBuildHeight(floorPos) || !level.getWorldBorder().isWithinBounds(at))
+            return LandingStatus.UNSAFE;
+        var feet = view.read(at); var head = view.read(headPos); var floor = view.read(floorPos);
+        if (feet == null || head == null || floor == null) return LandingStatus.UNKNOWN;
+        if (!feet.isAir() || !head.isAir() || !floor.getFluidState().isEmpty()
+                || floor.is(Blocks.MAGMA_BLOCK) || floor.is(Blocks.CACTUS)
+                || floor.is(Blocks.CAMPFIRE) || floor.is(Blocks.SOUL_CAMPFIRE)) return LandingStatus.UNSAFE;
+        view.beginProbe();
+        boolean supported = safeFloor(view, floorPos, floor);
+        return view.unknown() ? LandingStatus.UNKNOWN : supported ? LandingStatus.SAFE : LandingStatus.UNSAFE;
+    }
+
+    /** Only a return authenticated to the original repaired ring uses this
+     * path. A neighbouring saved stand can be naturally unloaded on tick 5;
+     * do not confuse that with damage and take the ring's roof height instead. */
+    private static Optional<BlockPos> pairedLanding(ServerLevel level, BlockPos gate, Direction.Axis axis,
+            CompoundTag travel, int age) {
+        if (!travel.contains("pair", Tag.TAG_BYTE) || !travel.getBoolean("pair")
+                || !travel.contains("gate", Tag.TAG_LONG) || !travel.contains("target", Tag.TAG_LONG)
+                || travel.getLong("gate") != gate.asLong() || travel.getLong("target") != gate.asLong())
+            return Optional.empty();
+        // Shared only for this sample. The two views retain distinct fixed
+        // spatial domains (near the saved stand, then the local ring apron).
+        Map<BlockPos,BlockState> reads = new HashMap<>();
+        if (travel.contains("stand", Tag.TAG_LONG)) {
+            BlockPos stand = BlockPos.of(travel.getLong("stand"));
+            if (stand.distSqr(gate) <= 100) {
+                LandingStatus status = returnStatus(level, new ReturnReadView(level, stand, 1, reads), stand);
+                if (status == LandingStatus.SAFE) return Optional.of(stand);
+                if (status == LandingStatus.UNKNOWN && age < RETURN_STAND_WAIT) return Optional.empty();
+            }
+        }
+        return findReturnApron(level, gate, axis, reads);
+    }
+
+    private record ApronNode(BlockPos feet, BlockPos landing, int steps) {}
+
+    /** Search only the repaired aperture's front/back and a 9x9x3 foot
+     * domain. A landing has a non-injurious connected local exit beyond the
+     * ring (two to four ordinary steps, turns or one-block rise/descent with
+     * clearance). Unknown cells are not walkable. Never use a heightmap roof. */
+    private static Optional<BlockPos> findReturnApron(ServerLevel level, BlockPos gate, Direction.Axis axis,
+            Map<BlockPos,BlockState> reads) {
+        if (axis != Direction.Axis.X && axis != Direction.Axis.Z) return Optional.empty();
+        var view = new ReturnReadView(level, gate, RETURN_APRON_RADIUS, reads);
+        Map<BlockPos,LandingStatus> status = new HashMap<>();
+        var queue = new ArrayDeque<ApronNode>();
+        Set<BlockPos> visited = new HashSet<>();
+        Function<BlockPos,Boolean> safe = at -> status.computeIfAbsent(at, p -> returnStatus(level, view, p)) == LandingStatus.SAFE;
+        for (int dy : APRON_OFFSETS) for (int sign : APRON_SIGNS) for (int side : APRON_OFFSETS) {
+            BlockPos at = axis == Direction.Axis.X ? gate.offset(side,dy,sign) : gate.offset(sign,dy,side);
+            if (safe.apply(at) && visited.add(at)) queue.addLast(new ApronNode(at,at,0));
+        }
+        while (!queue.isEmpty()) {
+            ApronNode node = queue.removeFirst(); BlockPos at = node.feet();
+            if (apronDistance(gate, at) >= 3 && node.steps() >= 2) return Optional.of(node.landing());
+            if (node.steps() == RETURN_APRON_STEPS) continue;
+            for (Direction direction : APRON_DIRECTIONS) for (int dy : APRON_OFFSETS) {
+                BlockPos next = at.relative(direction).offset(0,dy,0);
+                if (visited.contains(next) || apronDistance(gate, next) > RETURN_APRON_RADIUS
+                        || Math.abs(next.getY()-gate.getY()) > 1 || !safe.apply(next)) continue;
+                // Feet/head and support are already safe at both ends. A jump
+                // up needs extra clearance at the old column; a descent needs
+                // the old-height head clear in the new column. Never drop >1.
+                BlockState clearance = dy < 0 ? view.read(next.above(2)) : dy > 0 ? view.read(at.above(2)) : null;
+                if (dy != 0 && (clearance == null || !clearance.isAir())) continue;
+                visited.add(next);
+                queue.addLast(new ApronNode(next,node.landing(),node.steps()+1));
+            }
+        }
+        return Optional.empty();
+    }
+
+    private static int apronDistance(BlockPos a, BlockPos b) {
+        return Math.max(Math.abs(a.getX()-b.getX()), Math.abs(a.getZ()-b.getZ()));
     }
 
     static Optional<BlockPos> findLanding(ServerLevel level, BlockPos center, int radius) {

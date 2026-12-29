@@ -610,6 +610,16 @@ def root_alias(root_id):
     # The original two shafts, separator and base blocks remain intact.
     warm_bottom={(13,18,20),(13,19,20)}
     for q in warm_bottom:path[q]=abyss.state(S)
+    # First air bell's bottom opening lies between the original warm west
+    # edge and cool east edge. Continue its warm rim across the existing
+    # solid rear lip and opposite edge; a swimmer coming from the blue cable
+    # sees the actual opening below, not another indistinguishable wall.
+    # Reuse already authored full blocks; all six upward water cells remain.
+    mouth_rear={(x,38,15) for x in (3,4,5)}
+    mouth_east={(6,38,z) for z in (13,14)}
+    mouth_rim=mouth_rear|mouth_east
+    for q in mouth_rim:
+        path[q]=abyss.state(S)
     for x in (14,16):
       path[x,15,21]=abyss.state(D)
       path[x,16,21]=abyss.state('soul_sand' if x==14 else 'magma_block')
@@ -629,13 +639,14 @@ def root_alias(root_id):
           extra.append(abyss.payload(10,entry))
         if q in occupied:
           old=occupied[q];prior=keys[number(old['state'][1])][0]
-          assert q in cut|warm_bottom and 'nbt' not in old and (prior in {'minecraft:tuff','minecraft:cobbled_deepslate','minecraft:deepslate_tiles'} if q in cut else prior=='minecraft:cobbled_deepslate'),(root_id,q,prior)
+          expected_prior={'minecraft:tuff','minecraft:cobbled_deepslate','minecraft:deepslate_tiles'} if q in cut else {'minecraft:cobbled_deepslate'} if q in warm_bottom else {'minecraft:prismarine_bricks'} if q in mouth_rear else {'minecraft:sea_lantern'} if q in mouth_east else set()
+          assert prior in expected_prior and 'nbt' not in old,(root_id,q,prior)
           end=old['state'][3];changes.append((end-4,end,number_to_bytes(keys.index(k))));changed.add(q)
         else:
           entry={'pos':abyss.seq(3,*q),'state':abyss.integer(keys.index(k))}
           if q in new_bes:entry['nbt']=new_bes[q]
           added.append(abyss.payload(10,entry))
-    assert changed==cut|warm_bottom,(root_id,changed^(cut|warm_bottom))
+    assert changed==cut|warm_bottom|mouth_rim,(root_id,changed^(cut|warm_bottom|mouth_rim))
     for field,count,values in (('palette',len(pal),extra),('blocks',len(rows),added)):
       at,new=put_state(raw,field,count+len(values));changes.extend(((at,at+4,new),(t[field][3],t[field][3],b''.join(values))))
     out=replace(raw,changes);q=parse_spans(out)
@@ -646,7 +657,7 @@ def root_alias(root_id):
        if field=='blocks' and tuple(map(number,a['pos'][1])) in changed:continue
        assert span(raw,a)==span(out,b)
     (R/(root_id+'_route.nbt')).write_bytes(gzip.compress(out,compresslevel=9,mtime=0))
-    print(root_id,'original rows kept',len(rows)-len(changed),'exact crossover rock cuts',len(cut),'warm lower markers',len(warm_bottom),'new rows',len(added))
+    print(root_id,'original rows kept',len(rows)-len(changed),'exact crossover rock cuts',len(cut),'warm lower markers',len(warm_bottom),'bell mouth markers',len(mouth_rim),'new rows',len(added))
 def number_to_bytes(i):return i.to_bytes(4,'big',signed=True)
 if __name__=='__main__':
     for i in range(5):

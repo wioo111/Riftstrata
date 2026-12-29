@@ -352,12 +352,52 @@ final class MineGradeSolver {
         if(preferred.isEmpty())return ordinary;
         preferred.addAll(later);return preferred.toArray(Rotation[]::new);
     }
+    private record AlignedAxis(int value,long distance){}
+    /** Bounded world-axis preference for a complete shaft plus two typed
+     * collars. Every extra candidate is charged to the original Work and
+     * ordinary tryChoice/ContinuationBudget. Never rejects an old dry choice. */
+    private List<AlignedAxis> alignedAxis(int coordinate,int desired,int extentLow,int extentHigh,int domainLow,int domainHigh){
+        var out=new ArrayList<AlignedAxis>();long tile=Math.floorDiv((long)coordinate+desired+extentLow,16L);
+        for(int i=-1;i<=1;i++){work.op();long k=tile+i;long lo=Math.max((long)domainLow,16*k-coordinate-extentLow),hi=Math.min((long)domainHigh,16*k+15-coordinate-extentHigh);
+            if(lo<=hi){long at=Math.max(lo,Math.min(hi,(long)desired));out.add(new AlignedAxis(Math.toIntExact(at),Math.abs(at-desired)));}}
+        out.sort(Comparator.comparingLong(AlignedAxis::distance).thenComparingInt(AlignedAxis::value));
+        return out.subList(0,Math.min(2,out.size()));
+    }
+    private List<Point> alignedShaftPreferences(Group group,Rotation turn,Box dom,List<Guide> guides){
+        // Only the single, already constrained incoming upper/lower shaft
+        // guide receives this preference. The existing two-guide joint
+        // terminal shaft ordering, all other groups and fallback stay intact.
+        if((group!=Group.GRADE_UP&&group!=Group.GRADE_DOWN)||guides.size()!=1)return List.of();
+        var guide=guides.get(0);if(!guide.incoming()||guide.sn()!=guide.en())return List.of();
+        int h=group==Group.GRADE_UP?profile.upper:profile.lower;boolean east=group==Group.GRADE_UP?profile.upperEast:profile.lowerEast;
+        var expanded=transform(MineShaftConservation.drainEnvelope(h,east),turn.getRotated(global));
+        var domain=transform(dom,global);var local=gap(guide.desired(),guide.sn(),MineConnectorPlanner.turnGapPreference());if(local.y()<dom.y0()||local.y()>dom.y1())return List.of();
+        var target=rotate(local,global);var dir=rotate(p(DIR[guide.sn()][0],0,DIR[guide.sn()][1]),global);var xs=alignedAxis(origin.getX(),target.x(),expanded.x0(),expanded.x1(),domain.x0(),domain.x1());
+        var zs=alignedAxis(origin.getZ(),target.z(),expanded.z0(),expanded.z1(),domain.z0(),domain.z1());var out=new LinkedHashSet<Point>();
+        for(var x:xs)for(var z:zs){work.op();var center=p(x.value(),target.y(),z.value());
+            for(int step=0;step<=1;step++){work.op();var q=add(center,p(dir.x()*step,0,dir.z()*step));
+                if(!domain.contains(q))continue;long loX=(long)origin.getX()+q.x()+expanded.x0(),hiX=(long)origin.getX()+q.x()+expanded.x1(),loZ=(long)origin.getZ()+q.z()+expanded.z0(),hiZ=(long)origin.getZ()+q.z()+expanded.z1();
+                if(Math.floorDiv(loX,16L)!=Math.floorDiv(hiX,16L)||Math.floorDiv(loZ,16L)!=Math.floorDiv(hiZ,16L))continue;
+                var candidate=rotate(q,MineModularLayout.inverse(global));if(dom.contains(candidate)&&gradeGuideFeasible(guide,candidate))out.add(candidate);
+            }}
+        var list=new ArrayList<>(out);list.sort(Comparator.comparingLong((Point q)->q.distance(local)).thenComparingInt(Point::x).thenComparingInt(Point::z));return List.copyOf(list);
+    }
     private MineGradeLayout visit(int depth){
-        var order=profile.railPort==0?ORDER:BYPASS_ORDER;if(depth==order.size())return finish();var group=order.get(depth);var seen=new LinkedHashSet<Choice>();
+        var order=profile.railPort==0?ORDER:BYPASS_ORDER;if(depth==order.size())return finish();var group=order.get(depth);var seen=new LinkedHashSet<Choice>();int alignedOffered=0;
         for(var turn:visitTurns(group)){
             
             var roster=parts(arm,profile,group,turn);var dom=domain(group,roster,legal,origin.getY());if(dom==null)continue;var guides=guides(group,turn,edges(profile),placed,work);if(guides.isEmpty())continue;
             var occ=new ArrayList<Box>(stock);occ.addAll(bodies);var cavity=new MineGradeCavity(roster,occ,dom,List.of(),work);
+            // Exact positive-only preference, bounded to at most eight per
+            // single guide. Original ordinary candidates follow unchanged.
+            if(alignedOffered<2)for(var candidate:alignedShaftPreferences(group,turn,dom,guides)){
+                // Reserve at most two of the original twelve representatives
+                // across turns for alignment, not eight extra representatives.
+                if(alignedOffered>=2||seen.size()>=MAX_REPRESENTATIVES-2)break;
+                work.op();var exact=new Box(candidate.x(),candidate.y(),candidate.z(),candidate.x(),candidate.y(),candidate.z());
+                var q=cavity.nearestWithin(candidate,Set.of(),List.of(exact)).orElse(null);if(q==null||seen.contains(new Choice(q,turn)))continue;
+                alignedOffered++;var got=offer(group,q,turn,roster,depth,seen);if(got!=null)return got;
+            }
             boolean sameGrade=guides.stream().map(g->g.desired().y()).distinct().count()==1;
             if(!sameGrade&&group==Group.GRADE_DOWN&&guides.size()==2){
                 var got=unequalLowerJoint(group,turn,roster,depth,seen,guides,dom,cavity);if(got!=null)return got;

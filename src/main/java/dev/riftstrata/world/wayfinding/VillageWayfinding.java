@@ -72,7 +72,7 @@ public final class VillageWayfinding {
         var real=chart(level,origin,target);
         if(real.isPresent()){var c=real.get();return Optional.of(new MerchantChart(c.route(),c.anchor(),null));}
         if(!WayfindingTargets.isSurveyTarget(target))return Optional.empty();
-        var r=Wayfinding.cachedSaleArea(level,origin,target);
+        var r=Wayfinding.cachedMerchantSaleArea(level,origin,target);
         if(r==null||!Wayfinding.saleAnchor(level,target,r.surveyRoot(),r.position()))return Optional.empty();
         return Optional.of(new MerchantChart(ROUTES.get(target),r.position(),r.surveyRoot()));
     }

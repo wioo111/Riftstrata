@@ -52,6 +52,7 @@ public final class Wayfinding {
     private static final int STORED_OUTER_RING_TICKS = 2400;
     private static final long MAX_WORK_NANOS = 750_000L, AREA_RECHECK = Long.MIN_VALUE;
     private static final int POSITIVE_TICKS = 600, AREA_TICKS = 1600, MISS_TICKS = 120, FOLLOW_TICKS = 24_000;
+    public static final int MERCHANT_REFRESH_TICKS = 4800;
     private static final Map<ServerLevel, State> LEVELS = new WeakHashMap<>();
     private static final java.util.concurrent.atomic.AtomicLong SURVEY_EPOCH=new java.util.concurrent.atomic.AtomicLong();
     private static volatile boolean surveyReady;
@@ -485,7 +486,7 @@ public final class Wayfinding {
                 if (matches == null) continue;
                 for (var key:matches) {
                     var previous=state.answers.get(key);
-                    if (previous != null && previous.until() > now)
+                    if (previous != null && (previous.until() > now || merchantAreaGrace(previous,now)))
                         state.answers.put(key,new Cached(previous.result(),AREA_RECHECK));
                 }
             }
@@ -1040,6 +1041,36 @@ public final class Wayfinding {
         var r=cached.result();
         return r.status()==Status.AREA&&r.surveyRoot()!=null&&exactSaleArea(level,target,r)?r:null;
     }
+    // A sale-only grace ends at the existing merchant refresh duration from
+    // the exact result's publication (AREA expiry already includes AREA_TICKS).
+    // The ordinary navigation TTL is unchanged. A neighbouring FULL arrival
+    // marks the same AREA_RECHECK sentinel throughout this extended window.
+    private static boolean merchantAreaGrace(@Nullable Cached cached,long now){
+        if(cached==null||cached.until()<0||cached.until()>now
+                ||cached.result().status()!=Status.AREA||cached.result().surveyRoot()==null)return false;
+        return now-cached.until()<MERCHANT_REFRESH_TICKS-AREA_TICKS;
+    }
+
+    /** Reuse only a same-epoch exact native root during the bounded merchant
+     * grace. Do not survey or resurrect an active or near-load recheck.
+     * The merchant must still call saleAnchor at preview, issuance and checkout. */
+    @Nullable static Result cachedMerchantSaleArea(ServerLevel level,BlockPos origin,ResourceLocation target){
+        if(!level.getServer().isSameThread()||!surveyReady||!Level.OVERWORLD.equals(level.dimension()))return null;
+        var state=LEVELS.get(level);
+        if(state==null||state.surveyEpoch!=SURVEY_EPOCH.get())return null;
+        var current=cachedSaleArea(level,origin,target);
+        if(current!=null)return current;
+        var key=Key.forOrigin(target,origin);
+        var cached=state.answers.get(key);
+        if(!merchantAreaGrace(cached,level.getGameTime())||state.active.containsKey(key))return null;
+        var r=cached.result();
+        if(!level.dimension().equals(r.dimension())||!withinRange(origin,r.position())
+                ||!r.position().equals(state.currentSaleRoots.get(new SaleRoot(target,r.surveyRoot())))
+                ||!exactSaleArea(level,target,r))return null;
+        // The original caller independently revalidates native saleAnchor.
+        return r;
+    }
+
     private static boolean exactSaleArea(ServerLevel level,ResourceLocation target,Result r){
         return WayfindingTargets.exactSaleEvidence(WayfindingTargets.get(target),r.evidence())
                 &&!isInvalidated(level,target,r.position());

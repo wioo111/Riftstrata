@@ -41,7 +41,7 @@ public final class VillageWaypointTrades {
     private static final ResourceLocation CRYSTAL = id("crystal_cavern");
     private static final ResourceLocation RING = id("far_rift_ring");
     private static final String OFFER_FLAG = "riftstrata:wayfinding_offer_issued";
-    private static final int MAX_QUEUED = 24, WARM_EVERY = 40, REFRESH_DELAY = 4800;
+    private static final int MAX_QUEUED = 24, WARM_EVERY = 40, REFRESH_DELAY = Wayfinding.MERCHANT_REFRESH_TICKS;
     // Six N1 jobs may each use 121 loaded checks plus 26 placement steps.
     // Retain a refused job long enough to outlast the real shared work budget.
     private static final int WARM_RETRY_WINDOW = 2400;

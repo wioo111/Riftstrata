@@ -34,6 +34,25 @@ final class MineConnectorPlanner {
         for(int side:new int[]{-GUARD_SIDE,GUARD_SIDE})for(int y=0;y<=2;y++)if(!free(lane(p,d,side,y),legal,blocked,b))return false;
         return true;
     }
+    /** One immutable grade-positive invocation only. Section directions
+     * differing only by sign cover the exact same 21 cells. An exception
+     * leaves no entry; overflow falls through to the original full proof. */
+    static final class SectionMemo {
+        private record Key(Point point,int axis){}
+        private final Box legal;
+        private final Predicate<Point> blocked;
+        private final ContinuationBudget budget;
+        private final Map<Key,Boolean> facts=new HashMap<>();
+        SectionMemo(Box legal,Predicate<Point> blocked,ContinuationBudget budget){
+            this.legal=Objects.requireNonNull(legal);this.blocked=Objects.requireNonNull(blocked);this.budget=Objects.requireNonNull(budget);
+        }
+        private boolean clear(Point p,int d){
+            budget.op();var key=new Key(p,d>>1);Boolean known=facts.get(key);if(known!=null)return known;
+            boolean valid=section(p,d,legal,blocked,budget);
+            if(facts.size()<MAX_ROUTE_CELLS)facts.put(key,valid);
+            return valid;
+        }
+    }
     private static boolean add(Map<Point,Cell> out,Point p,Kind kind,boolean foundation,Box legal,Predicate<Point> blocked,ContinuationBudget b){
         b.op();if(out.size()>=MAX_ROUTE_CELLS||!legal.contains(p)||blocked.test(p))return false;
         var old=out.get(p);if(old!=null)return old.kind==kind&&old.foundation==foundation;
@@ -43,6 +62,10 @@ final class MineConnectorPlanner {
      * endpoint writes, on-turn slope, vertical jump, duplicate center, or
      * floor/head/shell contradiction. Native support remains unverified. */
     static Optional<Route> cells(List<Point> feet,int startNormal,int endNormal,Box legal,Predicate<Point> blocked,ContinuationBudget budget){
+        return cells(feet,startNormal,endNormal,legal,blocked,budget,null);
+    }
+    static Optional<Route> cells(List<Point> feet,int startNormal,int endNormal,Box legal,Predicate<Point> blocked,ContinuationBudget budget,SectionMemo proof){
+        if(proof!=null&&(proof.legal!=legal||proof.blocked!=blocked||proof.budget!=budget))throw new IllegalArgumentException("section proof scope");
         if(feet.size()<2||feet.size()>MAX_PATH+1||startNormal<0||startNormal>3||endNormal<0||endNormal>3||new HashSet<>(feet).size()!=feet.size())return Optional.empty();
         for(var p:feet){budget.op();if(!legal.contains(p))return Optional.empty();}
         int n=feet.size();int[] dirs=new int[n-1],slopes=new int[n-1];
@@ -59,7 +82,7 @@ final class MineConnectorPlanner {
             if(slopes[i]<0){Kind next=stair(dirs[i]^1);if(floor!=Kind.FLOOR&&floor!=next)return Optional.empty();floor=next;}
             int[] axes=dirs[i-1]==dirs[i]?new int[]{dirs[i]}:new int[]{dirs[i-1],dirs[i]};
             for(int d:axes){
-                if(!section(at,d,legal,blocked,budget))return Optional.empty();
+                if(!(proof==null?section(at,d,legal,blocked,budget):proof.clear(at,d)))return Optional.empty();
                 for(int side=-1;side<=1;side++){
                     if(!add(out,lane(at,d,side,-1),floor,true,legal,blocked,budget))return Optional.empty();
                     for(int y=0;y<=2;y++)if(!add(out,lane(at,d,side,y),Kind.AIR,false,legal,blocked,budget))return Optional.empty();

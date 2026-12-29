@@ -5,6 +5,7 @@ import re
 import sys
 from zipfile import ZipFile
 from locale_source import read_locales, apply_contextual_copy, LANGUAGES
+from check_contextual_copy_polish import placeholder_signature, assert_placeholder_contract
 ROOT=Path(__file__).resolve().parent.parent
 JAVA=ROOT/'src/main/java/dev/riftstrata'
 def raw(path): return (JAVA/path).read_text(encoding='utf8')
@@ -30,11 +31,12 @@ for lang in LANGUAGES:
  assert all(texts[lang].get(key)==value for key,value in expected.items()),lang
 other={}
 apply_contextual_copy(other,'en_us')
-args=re.compile(r'%(?:\d+\$)?[sdif]')
+assert_placeholder_contract()
 expected={}
 apply_contextual_copy(expected,'zh_cn')
 assert expected.keys()==other.keys()
-assert all(args.findall(v)==args.findall(other[k]) for k,v in expected.items())
+for key, value in expected.items():
+    assert placeholder_signature(value)==placeholder_signature(other[key]), key
 sky=raw('SkyLure.java')
 sky_keys=set(re.findall(r'"(riftstrata\.lure\.[a-z_]+)"',sky))
 sky_keys.update('riftstrata.lure.'+suffix for suffix in re.findall(r'problem="([a-z_]+)"',sky))

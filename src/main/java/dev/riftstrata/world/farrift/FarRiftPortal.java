@@ -9,6 +9,7 @@ import net.minecraft.core.Holder;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundSoundPacket;
 import net.minecraft.core.particles.ParticleTypes;
@@ -35,6 +36,8 @@ import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.util.FakePlayer;
 import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.entity.living.LivingFallEvent;
+import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.level.BlockEvent;
 import net.minecraftforge.eventbus.api.Event;
 import net.minecraftforge.eventbus.api.EventPriority;
@@ -58,6 +61,120 @@ public final class FarRiftPortal {
     private static final WeakHashMap<ServerPlayer,Long> INSPECTION_CUES = new WeakHashMap<>();
     private static final WeakHashMap<ServerPlayer,Long> REPAIR_CUES = new WeakHashMap<>();
     private static final WeakHashMap<ServerPlayer,Long> RELAY_CUES = new WeakHashMap<>();
+
+    // A one-use lease is issued only by this portal's actual envelope teleport.
+    // Server-owned, per real actor/session, never persisted or granted by item use alone.
+    private record TransitFall(ServerLevel destination, CompoundTag route, int tick, boolean used) {}
+    private static final WeakHashMap<ServerPlayer,TransitFall> TRANSIT_FALLS = new WeakHashMap<>();
+
+    private static boolean transitActor(ServerPlayer p) {
+        var server = p.serverLevel().getServer();
+        return server.isSameThread() && p.isAlive() && !p.isRemoved() && !p.isSpectator()
+            && !p.isPassenger() && !p.isSleeping() && !(p instanceof FakePlayer)
+            && p.connection != null && p.connection.isAcceptingMessages()
+            && server.getPlayerList().getPlayer(p.getUUID()) == p;
+    }
+
+    private static boolean savedPoint(ServerLevel level, CompoundTag travel, String key) {
+        if (level == null || !travel.contains(key, Tag.TAG_LONG)) return false;
+        BlockPos at = BlockPos.of(travel.getLong(key));
+        // Historical safe points can outlive a border change; only the actual
+        // pending destination must satisfy the current border below.
+        return !level.isOutsideBuildHeight(at);
+    }
+
+    // Only the four actual portal dispatches qualify. No chunk acquisition or
+    // block reads; the original preflight has already proved the safe source.
+    private static boolean transitRoute(ServerLevel dest, CompoundTag travel) {
+        if (!travel.contains("pending", Tag.TAG_BYTE) || !travel.getBoolean("pending")
+                || !travel.contains("phase", Tag.TAG_STRING) || !travel.contains("target", Tag.TAG_LONG)
+                || !travel.contains("wait_ticks", Tag.TAG_INT) || travel.getInt("wait_ticks") < 0
+                || !travel.contains("source_dimension", Tag.TAG_STRING)) return false;
+        var server = dest.getServer();
+        var overworld = server.overworld();
+        var far = server.getLevel(DIMENSION);
+        String phase = travel.getString("phase");
+        boolean enter = phase.equals("enter");
+        if (enter ? dest != far : dest != overworld) return false;
+        ServerLevel source = enter ? overworld : far;
+        if (source == null || !travel.getString("source_dimension").equals(source.dimension().location().toString())
+                || !savedPoint(source, travel, "source_safe") || !savedPoint(overworld, travel, "safe_overworld")) return false;
+        BlockPos target = BlockPos.of(travel.getLong("target"));
+        if (!dest.getWorldBorder().isWithinBounds(target)) return false;
+        if (enter) return target.equals(ISLAND_CENTER) && travel.contains("pair", Tag.TAG_BYTE)
+            && travel.getBoolean("pair") && savedPoint(overworld, travel, "gate")
+            && savedPoint(overworld, travel, "stand") && travel.getLong("stand") == travel.getLong("source_safe");
+        if (phase.equals("return")) return travel.contains("pair", Tag.TAG_BYTE) && travel.getBoolean("pair")
+            && savedPoint(overworld, travel, "gate") && travel.getLong("target") == travel.getLong("gate");
+        if (phase.equals("spawn")) return travel.getLong("target") == travel.getLong("safe_overworld");
+        return phase.equals(KEYLESS_SPAWN) && travel.getLong("target") == travel.getLong("safe_overworld")
+            && travel.contains("pair", Tag.TAG_BYTE) && ReturnRoute.relayPaired(travel)
+            && savedPoint(overworld, travel, "gate") && savedPoint(overworld, travel, "stand")
+            && savedPoint(far, travel, "rift_departure");
+    }
+
+    private static CompoundTag transitIdentity(CompoundTag data) {
+        var route = data.copy();
+        route.remove("wait_ticks"); // the only field advanced while waiting
+        return route;
+    }
+
+    private static boolean armTransitFall(ServerPlayer p, ServerLevel dest, CompoundTag data) {
+        if (!p.serverLevel().getServer().isSameThread()) return false;
+        TRANSIT_FALLS.remove(p);
+        if (!transitActor(p) || !transitRoute(dest, data)) return false;
+        TRANSIT_FALLS.put(p, new TransitFall(dest, transitIdentity(data), dest.getServer().getTickCount(), false));
+        return true;
+    }
+
+    /** Movement packets can land the transferred actor between PlayerTick END
+     * resets. Silence only the fall caused by this exact one-use envelope lease.
+     * The next normal landing/recovery still uses the existing portal proof. */
+    @SubscribeEvent(priority=EventPriority.HIGHEST)
+    public static void transitFall(LivingFallEvent event) {
+        if (!(event.getEntity() instanceof ServerPlayer p) || !transitActor(p)) return;
+        var lease = TRANSIT_FALLS.get(p);
+        if (lease == null || lease.used() || lease.destination() != p.serverLevel()) return;
+        var level = p.serverLevel();
+        int elapsed = level.getServer().getTickCount() - lease.tick();
+        if (elapsed < 0 || elapsed > FarRiftLandingClock.LANDING_LIMIT) return;
+        var data = p.getPersistentData().getCompound(ROOT);
+        if (!transitRoute(level, data) || !lease.route().equals(transitIdentity(data))) return;
+        BlockPos target = BlockPos.of(data.getLong("target"));
+        double x = p.getX(), y = p.getY(), z = p.getZ();
+        int envelope = level.getMaxBuildHeight() + 20;
+        float distance = event.getDistance();
+        if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z)
+                || Math.abs(x - (target.getX() + .5)) > 1 || Math.abs(z - (target.getZ() + .5)) > 1
+                || y < level.getMinBuildHeight() || y > envelope + 2
+                || !Float.isFinite(distance) || distance <= 0 || distance > envelope - level.getMinBuildHeight() + 2) return;
+        TRANSIT_FALLS.put(p, new TransitFall(level, lease.route(), lease.tick(), true));
+        p.fallDistance = 0;
+        event.setCanceled(true);
+    }
+
+    @SubscribeEvent
+    public static void transitLogin(PlayerEvent.PlayerLoggedInEvent event) {
+        if (!(event.getEntity() instanceof ServerPlayer p) || !transitActor(p)
+                || !p.getPersistentData().contains(ROOT, Tag.TAG_COMPOUND)) return;
+        var data = p.getPersistentData().getCompound(ROOT);
+        if (!data.getBoolean("pending")) return;
+        var level = p.serverLevel();
+        // Cold/rejoin pending has no live lease. Establish the same verified
+        // envelope immediately on the authenticated connection, before END ticks.
+        if (!armTransitFall(p, level, data)) return;
+        BlockPos target = BlockPos.of(data.getLong("target"));
+        p.setDeltaMovement(Vec3.ZERO);
+        p.fallDistance = 0;
+        p.connection.teleport(target.getX() + .5, level.getMaxBuildHeight() + 20,
+            target.getZ() + .5, p.getYRot(), p.getXRot());
+    }
+
+    @SubscribeEvent
+    public static void transitLogout(PlayerEvent.PlayerLoggedOutEvent event) {
+        if (event.getEntity() instanceof ServerPlayer p && p.serverLevel().getServer().isSameThread())
+            TRANSIT_FALLS.remove(p);
+    }
 
     private FarRiftPortal() {}
 
@@ -493,8 +610,10 @@ public final class FarRiftPortal {
         data.putLong("target", target.asLong());
         data.putInt("wait_ticks", 0);
         carrier.put(ROOT, data);
+        armTransitFall(player, dest, data);
         player.teleportTo(dest, target.getX() + .5, high, target.getZ() + .5, player.getYRot(), player.getXRot());
         if (!player.serverLevel().dimension().equals(dest.dimension())) {
+            TRANSIT_FALLS.remove(player);
             if (previous == null) carrier.remove(ROOT); else carrier.put(ROOT, previous);
             tell(player, "unavailable");
             return;
@@ -508,6 +627,7 @@ public final class FarRiftPortal {
     public static void onPlayerTick(TickEvent.PlayerTickEvent event) {
         if (event.phase != TickEvent.Phase.END || !(event.player instanceof ServerPlayer p)) return;
         if (!p.getPersistentData().contains(ROOT, 10) || !state(p).getBoolean("pending")) {
+            TRANSIT_FALLS.remove(p);
             updraft(p);
             FarRiftWayfinding.followSavedDeparture(p);
             return;
@@ -517,6 +637,7 @@ public final class FarRiftPortal {
         String phase = data.getString("phase");
         if (!p.isAlive() || (!phase.equals("enter") && !level.dimension().equals(Level.OVERWORLD))
                 || (phase.equals("enter") && !level.dimension().equals(DIMENSION))) {
+            TRANSIT_FALLS.remove(p);
             data.remove("pending"); // e.g. a respawn or teleport from another mod
             return;
         }
@@ -528,9 +649,16 @@ public final class FarRiftPortal {
 
         double x = target.getX() + .5, z = target.getZ() + .5;
         int envelope = level.getMaxBuildHeight() + 20;
-        if (p.getY() < envelope - 3 || p.getY() > envelope + 2
-                || Math.abs(p.getX()-x) > 1 || Math.abs(p.getZ()-z) > 1)
+        boolean recenter = p.getY() < envelope - 3 || p.getY() > envelope + 2
+            || Math.abs(p.getX()-x) > 1 || Math.abs(p.getZ()-z) > 1;
+        // A saved pending transit has no persisted lease. Re-establish its
+        // verified envelope once on the new real connection, not on ordinary ticks.
+        if (recenter) {
+            armTransitFall(p, level, data);
             p.connection.teleport(x, envelope, z, p.getYRot(), p.getXRot());
+        } else if (!TRANSIT_FALLS.containsKey(p) && armTransitFall(p, level, data)) {
+            p.connection.teleport(x, envelope, z, p.getYRot(), p.getXRot());
+        }
 
         if (!FarRiftLandingClock.sample(age)) return;
         Optional<BlockPos> landing = Optional.empty();
@@ -546,6 +674,7 @@ public final class FarRiftPortal {
         }
         if (landing.isPresent()) {
             var at = landing.get();
+            TRANSIT_FALLS.remove(p);
             data.remove("pending");
             if (!ReturnRoute.keepsPair(phase)) data.putBoolean("pair", false);
             if (phase.equals("enter")) data.putLong("rift_departure", at.asLong());
@@ -569,6 +698,19 @@ public final class FarRiftPortal {
             }
         } else if (FarRiftLandingClock.recover(age)) {
             recover(p, level, data, age);
+            // If both previously safe places were erased, the original recovery
+            // keeps the actor in the holding envelope. Re-establish one bounded
+            // fall lease only on that existing failed-recovery window and actual
+            // teleport, never by extending a timer on ordinary player ticks.
+            if (p.serverLevel() == level && data.getBoolean("pending")) {
+                var lease = TRANSIT_FALLS.get(p);
+                if ((lease == null || lease.used() || lease.tick() != level.getServer().getTickCount())
+                        && armTransitFall(p, level, data)) {
+                    p.setDeltaMovement(Vec3.ZERO);
+                    p.fallDistance = 0;
+                    p.connection.teleport(x, envelope, z, p.getYRot(), p.getXRot());
+                }
+            }
         }
     }
 
@@ -600,6 +742,7 @@ public final class FarRiftPortal {
         BlockPos at = home.get();
         p.teleportTo(target, at.getX()+.5, at.getY(), at.getZ()+.5, p.getYRot(), p.getXRot());
         if (p.serverLevel().dimension().equals(target.dimension())) {
+            TRANSIT_FALLS.remove(p);
             data.remove("pending");
             if (target.dimension().equals(Level.OVERWORLD)) {
                 var phase = data.getString("phase");

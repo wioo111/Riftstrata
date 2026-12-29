@@ -13,18 +13,20 @@ import net.minecraft.world.level.levelgen.structure.Structure;
 /** One exact authored mouth, with deterministic terrain-adapted stairs,
  * backed climb, or wet landing. Never reject a root for ordinary relief. */
 public record SurfaceRoute(BlockPos start,Direction forward,int endGrade,int length,int sea,Mode mode) {
-    public enum Mode { DRY, WET, OWNED_LANDING, RETAINED_DRY }
+    public enum Mode { DRY, WET, OWNED_LANDING, RETAINED_DRY, RETAINED_DRY_COURT }
     public record Cell(BlockPos pos,BlockState state,boolean foundation){}
     private static final BlockState STONE=Blocks.COBBLESTONE.defaultBlockState(),AIR=Blocks.AIR.defaultBlockState();
     public SurfaceRoute{
         start=start.immutable();
         if(forward==null||!forward.getAxis().isHorizontal()||(length!=16&&length!=24)||mode==null
                 ||start.getY()<-63||start.getY()>315||endGrade<-63||endGrade>315||sea<-63||sea>315
-                ||mode==Mode.RETAINED_DRY&&(start.getY()-endGrade<=length-2||endGrade>311))throw new IllegalArgumentException("route bounds");
+                ||retaining(mode)&&(start.getY()-endGrade<=length-2||endGrade>311))throw new IllegalArgumentException("route bounds");
     }
     public BlockPos at(int along,int across,int y){return start.relative(forward,along).relative(forward.getClockWise(),across).atY(y);}
     public BlockPos outside(){return mode==Mode.WET?at(length+1,0,sea-1):at(length,0,endGrade+1);}
     public boolean external(){return mode!=Mode.OWNED_LANDING;}
+    private static boolean retaining(Mode mode){return mode==Mode.RETAINED_DRY||mode==Mode.RETAINED_DRY_COURT;}
+    public boolean retainedDry(){return retaining(mode);}
     public static int exposedWaterTop(Structure.GenerationContext c,BlockPos p){
         var g=c.chunkGenerator();int sea=g.getSeaLevel();int top=g.getBaseHeight(p.getX(),p.getZ(),Heightmap.Types.WORLD_SURFACE_WG,c.heightAccessor(),c.randomState())-1;
         if(top<sea)return sea-1;
@@ -57,11 +59,12 @@ public record SurfaceRoute(BlockPos start,Direction forward,int endGrade,int len
     }
     /** A steep descending Court approach uses a covered retaining passage
      * instead of carving an open shaft through all adjacent aquifer strata.
-     * Existing serialized DRY routes keep exactly their former geometry. */
+     * Existing serialized DRY and RETAINED_DRY routes keep exactly their
+     * former states and digest; new Court-only mode selects masonry relief. */
     public static SurfaceRoute adaptCourt(Structure.GenerationContext c,BlockPos start,Direction forward){
         var route=adapt(c,start,forward);
         if(route.mode()==Mode.DRY&&start.getY()-route.endGrade()>route.length()-2&&route.endGrade()<=311)
-            return new SurfaceRoute(start,forward,route.endGrade(),route.length(),route.sea(),Mode.RETAINED_DRY);
+            return new SurfaceRoute(start,forward,route.endGrade(),route.length(),route.sea(),Mode.RETAINED_DRY_COURT);
         return route;
     }
     /** In the independent floating dimension a true nearby land handoff
@@ -81,6 +84,22 @@ public record SurfaceRoute(BlockPos start,Direction forward,int endGrade,int len
             put(cells,at(row,side,y),floor,true);
             for(int h=1;h<=3;h++)put(cells,at(row,side,y+h),AIR,false);
         }
+    }
+    /** Court-only masonry on the already-owned full side/cap rows. The
+     * original sill, foundation, ladders, floors and all air stay exact.
+     * The outer lintel and continuous ribs continue the actual Court palette
+     * of pale pillars, carved stone and copper, using no new occupied cell. */
+    private boolean courtRib(int row){return row==6||(length-1-row)%4==0;}
+    private BlockState retainingWall(int row,int height){
+        if(mode!=Mode.RETAINED_DRY_COURT)return STONE;
+        if(courtRib(row))return (height==1||height==4?Blocks.CHISELED_STONE_BRICKS:Blocks.CALCITE).defaultBlockState();
+        return (height==1?Blocks.POLISHED_DEEPSLATE:Blocks.STONE_BRICKS).defaultBlockState();
+    }
+    private BlockState retainingCap(int row,int side){
+        if(mode!=Mode.RETAINED_DRY_COURT)return STONE;
+        // A stable copper mark must not weather into a false typed-route failure.
+        if(row==length-1&&side==0)return Blocks.WAXED_CUT_COPPER.defaultBlockState();
+        return (courtRib(row)?Blocks.CHISELED_STONE_BRICKS:Blocks.STONE_BRICKS).defaultBlockState();
     }
     public List<Cell> cells(){
         var out=new LinkedHashMap<BlockPos,Cell>();int from=start.getY(),delta=endGrade-from;
@@ -105,7 +124,7 @@ public record SurfaceRoute(BlockPos start,Direction forward,int endGrade,int len
             }
             for(int row=6;row<length;row++)platform(out,row,endGrade,STONE);
         }
-        if(mode==Mode.RETAINED_DRY){
+        if(retainedDry()){
             // Retain the complete three-wide passage. Two grounded side walls
             // and a four-block-high cap close the formerly over-excavated
             // volume. The last row has a one-block dry threshold; the exit
@@ -113,10 +132,10 @@ public record SurfaceRoute(BlockPos start,Direction forward,int endGrade,int len
             for(int row=6;row<length;row++){
                 for(int side:new int[]{-2,2}){
                     put(out,at(row,side,endGrade),STONE,true);
-                    for(int h=1;h<=4;h++)put(out,at(row,side,endGrade+h),STONE,false);
+                    for(int h=1;h<=4;h++)put(out,at(row,side,endGrade+h),retainingWall(row,h),false);
                 }
                 for(int side=-1;side<=1;side++){
-                    put(out,at(row,side,endGrade+4),STONE,false);
+                    put(out,at(row,side,endGrade+4),retainingCap(row,side),false);
                     if(row==length-1){
                         var sill=at(row,side,endGrade+1);var prior=out.get(sill);
                         if(prior==null||!prior.state().isAir()||prior.foundation())throw new IllegalArgumentException("retained route sill");

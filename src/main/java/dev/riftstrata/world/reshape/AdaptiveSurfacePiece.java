@@ -337,7 +337,7 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
             var ports=portsFor(f,layout);if(list.size()!=ports.size())return Optional.empty();var routes=new ArrayList<SurfaceRoute>();
             for(int i=0;i<list.size();i++){var route=SurfaceRoute.load(list.getCompound(i));var port=ports.get(i);
                 var p=origin.offset(StructureTemplate.transform(port.local(),Mirror.NONE,turn,BlockPos.ZERO));
-                if(!route.start().equals(p)||route.forward()!=turn.rotate(port.direction())||route.mode()==SurfaceRoute.Mode.RETAINED_DRY&&!f.royalCourt())return Optional.empty();routes.add(route);}
+                if(!route.start().equals(p)||route.forward()!=turn.rotate(port.direction())||route.retainedDry()&&!f.royalCourt())return Optional.empty();routes.add(route);}
             var far=origin.offset(StructureTemplate.transform(new BlockPos(f.size.getX()-1,f.size.getY()-1,f.size.getZ()-1),Mirror.NONE,turn,BlockPos.ZERO));
             var children=f.waystation()?WaystationChild.load(tag).orElseThrow():List.<WaystationChild>of();if(!f.waystation()&&tag.contains("SurfaceChildren"))return Optional.empty();
             var wings=f.realm()?FloatingDistrictWing.load(tag).orElseThrow():List.<FloatingDistrictWing>of();if(!f.realm()&&tag.contains("SurfaceWings"))return Optional.empty();
@@ -518,7 +518,7 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
         var a=world(BlockPos.ZERO);var b=world(new BlockPos(family.size.getX()-1,family.size.getY()-1,family.size.getZ()-1));
         var expected=BoundingBox.fromCorners(a,b);if(!Arrays.equals(array(expected),array(authored)))return false;
         for(int i=0;i<routes.size();i++){var p=portsFor(family,mineLayout).get(i);var route=routes.get(i);
-            if(!route.start().equals(world(p.local()))||route.forward()!=getRotation().rotate(p.direction())||route.mode()==SurfaceRoute.Mode.RETAINED_DRY&&!family.royalCourt())return false;}
+            if(!route.start().equals(world(p.local()))||route.forward()!=getRotation().rotate(p.direction())||route.retainedDry()&&!family.royalCourt())return false;}
         var bound=whole(authored,routes,family,getPosition(),getRotation(),children,wings,mineWings,royalWings,mineLayout);
         return Math.max(Math.max(Math.abs((bound.minX()>>4)-root.x),Math.abs((bound.maxX()>>4)-root.x)),
                 Math.max(Math.abs((bound.minZ()>>4)-root.z),Math.abs((bound.maxZ()>>4)-root.z)))<=8;

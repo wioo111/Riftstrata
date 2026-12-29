@@ -102,7 +102,32 @@ if gradeFile.is_file():
  grade=gradeFile.read_text();layout=(R/'src/main/java/dev/riftstrata/world/reshape/MineModularLayout.java').read_text()
  assert 'static final int VERSION=3' in grade and 'static final int VERSION=1;static final int LOW_ROOF_VERSION=2' in layout
  assert all(t in grade for t in ('Point actual(Point source){return add(origin,rotate(sub(source,canonical),turn));}','Point selectedCore(Point p){var role=p.x()<10?"core_west":"core_east";return selected(role,p);}','poses.get(Group.EAST).turn()!=Rotation.NONE','part("core_west","riftstrata:ancient/expansion_mine_grade_west_"+arm,Group.ROOT,ZERO,p(10,11,23),poses)','part("core_east",GRADE+"core_east_"+arm,Group.EAST,p(10,0,0),p(9,11,23),poses)','port(Group.SORTING,sortingMouth-56,8,-19,2)','port(Group.ROOT,50,16,-57,3)'))
- gen,proof=gradeGenerator.derive(lambda n:(R/n).read_bytes());assert len(gen)==38 and all((R/n).read_bytes()==b for n,b in gen.items())
+ gen,proof=gradeGenerator.derive(lambda n:(R/n).read_bytes())
+ # Exact original 38 grade assets plus only four R34 cumulative rail variants.
+ legacy={f'ancient/expansion_mine_grade_west_{arm}' for arm in (0,1)}
+ legacy|={G+f'{role}_{arm}' for role,arm in product(('core_east','front'),(0,1))}
+ legacy|={G+f'{side}_skin_{z:02d}' for side,z in product(('west','east'),(*range(6,17),20))}
+ legacy|={G+n for n in ('western_sorting_hall','western_sorting_hall_mouth_17','western_sorting_hall_mouth_26','north_lift_head')}
+ legacy|={G+f'shaft_{h}_{bottom}' for h,bottom in product((18,28),('east','south'))}
+ bypass={
+  G+'rail_gallery_sealed':('reshape/mine/rail_gallery',{(x,y,z) for x,y,z in product((1,2,3),(2,3,4),(0,10))},'minecraft:air','minecraft:deepslate_bricks'),
+  G+'north_lift_head_rail_bypass':(G+'north_lift_head',{(20,y,z) for y,z in product((1,2,3),(12,13,14))},'minecraft:deepslate_bricks','minecraft:air'),
+ }
+ for x in (40,60):
+  bypass[G+f'northeast_rail_platform_rail_bypass_{x}']=('reshape/mine/northeast_rail_platform',{(q,y,36)for q,y in product((x-31,x-30,x-29),(3,4,5))},'minecraft:deepslate_bricks','minecraft:air')
+ assert len(legacy)==38 and len(bypass)==4 and not legacy&bypass.keys()
+ assert set(gen)=={base+n+'.nbt' for n in legacy|bypass.keys()} and all((R/n).read_bytes()==b for n,b in gen.items())
+ # New variant geometry only: exact named plane cells, preserve all other
+ # typed states, actors, loot and functional positions. No old gate removed.
+ bypassProof={}
+ for name,(original,expected,before,after) in bypass.items():
+  bs,bc,ba=asset(original);ns,nc,na=asset(name)
+  assert bs==ns and bc.keys()==nc.keys() and ba==na and loot(bc)==loot(nc) and important(bc)==important(nc)
+  changed={k for k in bc if bc[k]!=nc[k]}
+  polished={(9,3,36)} if name.endswith('_40') else {(x,y,36) for x,y in product((29,30,31),(4,5))} if name.endswith('_60') else set()
+  assert polished<=expected
+  assert changed==expected and all(bc[k]==({'Name':'minecraft:polished_deepslate' if k in polished else before},None)and nc[k]==({'Name':after},None)for k in changed)
+  bypassProof[name]={'changedPlainWallCells':len(changed),'actors':len(na),'lootCaches':len(loot(nc)),'exactOtherStates':True}
  lowAssets={};gradeVariants={};cases=0;shifted=0;clipCases=0;functionalPositionCases=0;sortingPortCases=0
  for arm in (0,1):
   orig=f'ancient/expansion_mine_{arm}';low=f'ancient/expansion_mine_low_{arm}';west=f'ancient/expansion_mine_grade_west_{arm}';east=G+f'core_east_{arm}'
@@ -179,5 +204,5 @@ if gradeFile.is_file():
  for arm,seam,uh,lh,mouth,ue,le in product((0,1),seams,(18,28),(18,28),(13,17,26),(False,True),(False,True)):
   assert all((D/'structures'/f'{name}.nbt').is_file()for name in (f'ancient/expansion_mine_grade_west_{arm}',G+f'core_east_{arm}',G+f'west_skin_{seam:02d}',G+f'east_skin_{seam:02d}',G+f'shaft_{uh}_{"east" if ue else "south"}',G+f'shaft_{lh}_{"east" if le else "south"}',G+'western_sorting_hall'+(''if mouth==13 else f'_mouth_{mouth}')))
   profiles+=1
- result['grade']={'scope':'static V3 authored resource and selected-local-coordinate additions; no native generation claim','gradeVariants':gradeVariants,'gradeAssets':len(gen),'lowAssets':lowAssets,'authorProfileCases':profiles,'selectedApertureRotationClipCases':cases,'translatedOldPositionMismatchCases':shifted,'crossChunkClipCases':clipCases,'functionalPositionCases':functionalPositionCases,'sortingPortCases':sortingPortCases,'allLegacyAssetChecksRetained':True}
+ result['grade']={'scope':'static V3 authored resource and selected-local-coordinate additions; no native generation claim','gradeVariants':gradeVariants,'gradeAssets':len(gen),'legacyGradeAssets':len(legacy),'railBypassVariants':bypassProof,'lowAssets':lowAssets,'authorProfileCases':profiles,'selectedApertureRotationClipCases':cases,'translatedOldPositionMismatchCases':shifted,'crossChunkClipCases':clipCases,'functionalPositionCases':functionalPositionCases,'sortingPortCases':sortingPortCases,'allLegacyAssetChecksRetained':True}
 print(json.dumps(result,indent=2))

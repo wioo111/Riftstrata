@@ -97,14 +97,33 @@ def verify():
     assert re.search(r"IRIS\(25,\s*160,\s*160\)", spell)
     assert "spell == Spell.IRIS && caster.isCrouching()" in spell
     assert "PlayerProgression.castCost(stack, spell.cost)" in spell
-    assert spell.count("PlayerProgression.cast(caster, stack, spell.cost, spell.cooldown)") == 1
+    # Projectile staff uses a separate settlement path following native entity
+    # admission (68eb648c); Wing/Iris stay on the original path. Check each
+    # independently and retain the no-double-spend/wear contract.
+    native_use = spell.split("public InteractionResultHolder<ItemStack> use(", 1)[1].split("private static String wingRefusal", 1)[0]
+    bolt_guard = spell.split("private InteractionResultHolder<ItemStack> useBolt(", 1)[1].split("private boolean validBoltContext", 1)[0]
+    bolt = spell.split("private boolean settleBolt(", 1)[1]
+    cast_call = "PlayerProgression.cast(caster, stack, spell.cost, spell.cooldown)"
+    assert spell.count(cast_call) == 2 and native_use.count(cast_call) == bolt.count(cast_call) == 1
+    assert native_use.index("return useBolt(world, caster, hand, stack)") < native_use.index(cast_call)
+    assert "if (damages() && player instanceof ServerPlayer caster)" in native_use
+    assert "case AMETHYST, STARLIGHT -> throw new IllegalStateException" in native_use
+    assert bolt_guard.count("settleBolt(world, caster, hand, stack)") == 1
+    assert "if (!ACTIVE_BOLT_CASTS.add(id))" in bolt_guard and "ACTIVE_BOLT_CASTS.remove(id)" in bolt_guard
+    assert bolt.count("level.addFreshEntity(bolt)") == 1
+    assert bolt.index("level.addFreshEntity(bolt)") < bolt.index(cast_call) < bolt.index("settled = true;") < bolt.index("stack.hurtAndBreak(1")
+    assert bolt.count("!validBoltContext(world, level, caster, hand, stack, snapshot)") == 3
+    assert bolt.count("!checkBoltMana(caster, stack)") == 3
+    assert bolt.count("!registeredBolt(level, caster, bolt)") == 2
+    assert "if (!settled && !bolt.isRemoved()) bolt.discard();" in bolt
     night = spell.split("if (nightVision)", 1)[1].split("} else {", 1)[0]
     assert not re.search(r"cast\(|[Cc]onsumeMana", night)
     assert "MobEffects.NIGHT_VISION" in night and "existing.isInfiniteDuration()" in night
     assert "caster.getCooldowns().addCooldown(this, NIGHT_VISION_COOLDOWN)" in night
     assert spell.index("isOnCooldown(this)") < spell.index("if (nightVision)")
-    assert spell.count("stack.hurtAndBreak(1") == 1
-    assert spell.index("} else {", spell.index("if (nightVision)")) < spell.index("stack.hurtAndBreak(1")
+    assert spell.count("stack.hurtAndBreak(1") == 2
+    assert native_use.count("stack.hurtAndBreak(1") == bolt.count("stack.hurtAndBreak(1") == 1
+    assert native_use.index("} else {", native_use.index("if (nightVision)")) < native_use.index("stack.hurtAndBreak(1")
     # #261 changed PlayerProgression insufficient-mana feedback intentionally.
     # Verify the current life/mana limits and real consumption contract, and
     # retain the exact archived unchanged classes that were not redesigned.
@@ -124,11 +143,27 @@ def verify():
     prior = normalized(git("show", f"{trace_pin}^:{rel}"))
     clipped = normalized(git("show", f"{trace_pin}:{rel}"))
     assert original == prior, "Rimeblade #65 preimage must equal the original archived source"
-    assert normalized(p.read_bytes()) == clipped, "Rimeblade must equal the reviewed #65 source"
+    # #334 intentionally improves the Rimeblade attack attribute and cone
+    # damage. Pin the two specific literals to the named rebalancing commit,
+    # then invert exactly those edits to verify that #65 collision/visual
+    # contract and the original remaining behavior are still unchanged.
+    balance_pin = "4d9c648893e025fddc4c0bb89dedfa5eb9757ea45543398a819ba78ac48b2cd7"
+    assert normalized(git("show", f"{balance_pin}^:{rel}")) == clipped
+    balanced = normalized(git("show", f"{balance_pin}:{rel}"))
+    assert normalized(p.read_bytes()) == balanced, "Rimeblade differs from the reviewed source balance candidate"
+    expected_changes = (
+        (b"super(Tiers.DIAMOND,4,-2.5f", b"super(Tiers.DIAMOND,5,-2.5f"),
+        (b"ProgressionContent.spellDamage(player, stack, 10) : 7;", b"ProgressionContent.spellDamage(player, stack, 12) : 8;"),
+    )
+    expected = clipped
+    for before, after in expected_changes:
+        assert expected.count(before) == 1 and expected.count(after) == 0
+        expected = expected.replace(before, after)
+    assert balanced == expected
 
-    # Independently invert ONLY the approved presentation change. This keeps
-    # damage cone/LOS, damage values, mana, cooldowns, wear, sounds and all
-    # remaining source precisely pinned to the original contract.
+    # Independently invert ONLY the prior approved presentation change, after
+    # isolating the two later numeric edits. Cone/LOS, mana, cooldowns, wear,
+    # sounds and all other source remain pinned to the original contract.
     old_trace = b"""            for (int i=1; i<=reach; i++) {
                 var pos = player.getEyePosition().add(aim.scale(i));
 """

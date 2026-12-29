@@ -1436,7 +1436,7 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
         // Only after the original complete shell/ring readback may we perform
         // each original deferred AIR write, exactly once, and its dry readback.
         if(drainProcessor!=null){
-            var sorted=new ArrayList<>(deferredAir);sorted.sort(Comparator.comparingInt(BlockPos::getY).thenComparingInt(BlockPos::getX).thenComparingInt(BlockPos::getZ));
+            var sorted=new ArrayList<>(deferredAir);sorted.sort(Comparator.<BlockPos>comparingInt(BlockPos::getY).thenComparingInt(BlockPos::getX).thenComparingInt(BlockPos::getZ));
             for(var p:sorted){region.setBlock(p,Blocks.AIR.defaultBlockState(),2);if(!region.getBlockState(p).equals(Blocks.AIR.defaultBlockState())){hold(chunk,"shaft drain AIR readback",p);return;}}
             LOG.info("RIFTSTRATA_MINE_SHAFT_DRAIN root={} chunk={} rows={} digest={}",root,chunk,deferredAir.size(),mineLayout.digest());
         }

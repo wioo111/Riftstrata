@@ -20,8 +20,16 @@ import net.minecraft.world.level.levelgen.structure.placement.*;
 public final class NativeStructureProtection {
     private NativeStructureProtection(){}
     public enum Verdict { CLEAR, CONFLICT, UNKNOWN }
-    public record Start(Verdict verdict,List<BoundingBox> boxes,boolean relocatedOcean,BoundingBox outpostEnvelope,BoundingBox desertPyramidColumns) {
-        public Start { boxes=List.copyOf(boxes); }
+    public record Start(Verdict verdict,List<BoundingBox> boxes,boolean relocatedOcean,BoundingBox outpostEnvelope,BoundingBox desertPyramidColumns,
+                        Optional<List<BoundingBox>> mineExtensions) {
+        public Start { boxes=List.copyOf(boxes);mineExtensions=mineExtensions.map(List::copyOf); }
+        public Start(Verdict verdict,List<BoundingBox> boxes,boolean relocatedOcean,BoundingBox outpostEnvelope,BoundingBox desertPyramidColumns){
+            this(verdict,boxes,relocatedOcean,outpostEnvelope,desertPyramidColumns,Optional.of(List.of()));
+        }
+        Optional<List<BoundingBox>> mineBoxes(){
+            if(mineExtensions.isEmpty())return Optional.empty();
+            var out=new ArrayList<>(boxes);out.addAll(mineExtensions.get());return Optional.of(List.copyOf(out));
+        }
         public static Start empty(){return new Start(Verdict.CLEAR,List.of(),false,null,null);}
         public static Start unknown(){return new Start(Verdict.UNKNOWN,List.of(),false,null,null);}
     }
@@ -224,13 +232,52 @@ public final class NativeStructureProtection {
                 if(!stockIds.contains(entry.getKey().set().toString()))continue;
                 var start=entry.getValue();
                 if(start.verdict()!=Verdict.CLEAR||start.relocatedOcean())return Optional.empty();
-                for(var box:start.boxes()){
+                var protectedBoxes=start.mineBoxes();if(protectedBoxes.isEmpty())return Optional.empty();
+                for(var box:protectedBoxes.get()){
                     if(box.maxX()<search.minX()||box.minX()>search.maxX()||box.maxZ()<search.minZ()||box.minZ()>search.maxZ())continue;
                     if(out.size()>=4096)return Optional.empty();
                     out.add(new BoundingBox(box.minX(),box.minY(),box.minZ(),box.maxX(),box.maxY(),box.maxZ()));
                 }
             }
             return Optional.of(List.copyOf(out));
+        }
+        /** Complete stationary stock memo for the modular Mine's exact
+         * possible XZ writer envelope. Only the existing bounded native root
+         * enumeration and stock() are used. No live chunk/load, relation
+         * early return, or new attempt budget. A complete snapshot is
+         * returned only if all exact keys fit the existing LRU and all
+         * native Starts are resolved; strict final reserve remains mandatory. */
+        Optional<List<BoundingBox>> completeMineStockBoxes(Map<String,Integer> reaches,BoundingBox search){
+            try{
+                if(reaches.isEmpty()||reaches.size()>9)return Optional.empty();
+                var sets=c.registryAccess().registryOrThrow(Registries.STRUCTURE_SET);
+                var all=new LinkedHashMap<Key,StructureSet>();
+                for(var entry:new TreeMap<>(reaches).entrySet()){
+                    var id=new ResourceLocation(entry.getKey());if(!id.getNamespace().equals("minecraft"))return Optional.empty();
+                    var set=sets.get(id);if(set==null)return Optional.empty();
+                    if(set.structures().stream().noneMatch(e->c.biomeSource().possibleBiomes().stream().anyMatch(e.structure().value().biomes()::contains)))continue;
+                    var possible=roots(set,search,entry.getValue());if(possible==null)return Optional.empty();
+                    for(var root:possible){
+                        var k=new Key(id,root.toLong());if(!all.containsKey(k)){if(all.size()>=256)return Optional.empty();all.put(k,set);}
+                    }
+                }
+                var out=new ArrayList<BoundingBox>();
+                for(var entry:all.entrySet()){
+                    var k=entry.getKey();var start=memo.starts.get(k);
+                    if(start==null){start=stock(entry.getValue(),new ChunkPos(k.root()));if(start.verdict()!=Verdict.UNKNOWN)memo.starts.put(k,start);}
+                    if(start.verdict()!=Verdict.CLEAR||start.relocatedOcean())return Optional.empty();
+                    var protectedBoxes=start.mineBoxes();if(protectedBoxes.isEmpty())return Optional.empty();
+                    for(var box:protectedBoxes.get()){
+                        if(box.maxX()<search.minX()||box.minX()>search.maxX()||box.maxZ()<search.minZ()||box.minZ()>search.maxZ())continue;
+                        if(out.size()>=4096)return Optional.empty();
+                        out.add(new BoundingBox(box.minX(),box.minY(),box.minZ(),box.maxX(),box.maxY(),box.maxZ()));
+                    }
+                }
+                // All relevant keys were touched on this existing thread.
+                // Verify no unexpected nested activity/eviction hid any key.
+                if(!memo.starts.keySet().containsAll(all.keySet()))return Optional.empty();
+                return Optional.of(List.copyOf(out));
+            }catch(RuntimeException unavailable){return Optional.empty();}
         }
         /** Explicit stock only. A mod or an altered unknown type cannot
          * recursively be guessed into absence by this helper. */
@@ -288,7 +335,10 @@ public final class NativeStructureProtection {
                             pyramid=new BoundingBox(b.minX(),c.heightAccessor().getMinBuildHeight(),b.minZ(),
                                 b.maxX(),c.heightAccessor().getMaxBuildHeight()-1,b.maxZ());
                     }
-                    return boxes.isEmpty()?Start.unknown():new Start(Verdict.CLEAR,boxes,relocated,outpost,pyramid);
+                    var mineExtensions=MineNativeWriteEnvelope.isMineshaft(id)
+                            ?MineNativeWriteEnvelope.extra(start,c.heightAccessor().getMinBuildHeight(),c.heightAccessor().getMaxBuildHeight()-1)
+                            :Optional.<List<BoundingBox>>of(List.of());
+                    return boxes.isEmpty()?Start.unknown():new Start(Verdict.CLEAR,boxes,relocated,outpost,pyramid,mineExtensions);
                 }
                 return Start.empty();
             }catch(RuntimeException unavailable){return Start.unknown();}
@@ -379,7 +429,11 @@ public final class NativeStructureProtection {
             }catch(RuntimeException unavailable){return Verdict.UNKNOWN;}
         }
         public Verdict checkStock(String id,BoundingBox search,int reach,Function<BoundingBox,Verdict> relation){
-            return checkStock(id,search,reach,relation,false);
+            return checkStock(id,search,reach,relation,false,false);
+        }
+        /** Mine alone reserves known native writes beyond native child boxes. */
+        public Verdict checkMineStock(String id,BoundingBox search,int reach,Function<BoundingBox,Verdict> relation){
+            return checkStock(id,search,reach,relation,false,true);
         }
         /** A marine writer must conservatively avoid the genuine exact
          * horizontal native template footprint of those two mobile stock
@@ -387,9 +441,9 @@ public final class NativeStructureProtection {
          * Ordinary stationary stock and other callers retain the exact 3D
          * detached relation. Never broaden a guessed/unsupported stock class. */
         public Verdict checkMarineStock(String id,BoundingBox search,int reach,Function<BoundingBox,Verdict> relation){
-            return checkStock(id,search,reach,relation,id.equals("minecraft:ocean_ruins")||id.equals("minecraft:shipwrecks"));
+            return checkStock(id,search,reach,relation,id.equals("minecraft:ocean_ruins")||id.equals("minecraft:shipwrecks"),false);
         }
-        private Verdict checkStock(String id,BoundingBox search,int reach,Function<BoundingBox,Verdict> relation,boolean mobileOcean){
+        private Verdict checkStock(String id,BoundingBox search,int reach,Function<BoundingBox,Verdict> relation,boolean mobileOcean,boolean mine){
             var key=new ResourceLocation(id);
             if(!key.getNamespace().equals("minecraft"))return Verdict.UNKNOWN;
             try{
@@ -403,7 +457,9 @@ public final class NativeStructureProtection {
                     if(start==null){start=stock(set,root);if(start.verdict()!=Verdict.UNKNOWN)memo.starts.put(k,start);}
                     if(start.verdict()!=Verdict.CLEAR)return start.verdict();
                     if(mobileOcean&&!start.boxes().isEmpty()&&!start.relocatedOcean())return Verdict.UNKNOWN;
-                    for(var box:start.boxes()){
+                    var protectedBoxes=mine?start.mineBoxes():Optional.of(start.boxes());
+                    if(protectedBoxes.isEmpty())return Verdict.UNKNOWN;
+                    for(var box:protectedBoxes.get()){
                         // Reservation only: no vertical piece extent or terrain
                         // write is expanded. Exact XZ catches all possible
                         // relocated authored/return/footing intersections.

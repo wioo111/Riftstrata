@@ -21,7 +21,15 @@ final class MineNetworkRoute {
     static final int[][] RAIL_WORK={{50,-56},{50,-54},{49,-54},{49,-41},{39,-41},{39,-40},{38,-40}};
     static @Nullable WayfindingTargets.FieldInteraction cue(ServerLevel level,AdaptiveSurfacePiece p,BlockPos door,BlockPos player){
         if(!source(p.nativeFamily(),p.templateId())||!p.validMineNetwork())return null;
-        boolean west=p.world(AREA_MARK).equals(door);
+        if(p.gradeMine()&&p.world(p.mineAreaLocal()).equals(door)){
+            var approach=p.approaches().get(0);if(!approach.external()||!WayfindingTargets.adaptiveRouteOpen(level,p,approach))return null;
+            var run=new MineNetworkRoute(level,p);var entry=p.mineAreaLocal();if(!run.step(entry.getX(),entry.getY(),entry.getZ()))return null;var gate=new WayfindingTargets.FieldInteraction("mine.sorting_gate",door);
+            if(player.distSqr(door)>36||!run.gradeWitness(true))return gate;
+            var work=p.mineGradeSortingWork().map(p::world).orElse(null);if(work==null)return gate;var state=run.read(work);var c=run.chunks.get(new ChunkPos(work).toLong());
+            if(state==null||!state.is(Blocks.BLAST_FURNACE)||state.getValue(AbstractFurnaceBlock.FACING)!=p.mineGradeSortingTurn().rotate(Direction.SOUTH)||c==null||!(c.getBlockEntity(work) instanceof net.minecraft.world.level.block.entity.BlastFurnaceBlockEntity))return gate;
+            return new WayfindingTargets.FieldInteraction("mine.sorting_furnace",work);
+        }
+        boolean west=p.world(AREA_MARK).equals(door)&&!p.gradeMine();
         if(!west&&!p.world(new BlockPos(50,17,-56)).equals(door))return null;
         var outside=p.world(west?new BlockPos(-35,8,-57):new BlockPos(50,16,-57));
         boolean open=false;for(var approach:p.approaches()){
@@ -46,16 +54,27 @@ final class MineNetworkRoute {
     private MineNetworkRoute(ServerLevel level,AdaptiveSurfacePiece p){this.level=level;piece=p;}
     static boolean source(String family,String asset){
         return "mine_complex_w".equals(family)&&"riftstrata:ancient/expansion_mine_0".equals(asset)
-            ||"mine_complex_e".equals(family)&&"riftstrata:ancient/expansion_mine_1".equals(asset);
+            ||"mine_complex_e".equals(family)&&"riftstrata:ancient/expansion_mine_1".equals(asset)
+            ||"mine_low_w".equals(family)&&"riftstrata:ancient/expansion_mine_low_0".equals(asset)
+            ||"mine_low_e".equals(family)&&"riftstrata:ancient/expansion_mine_low_1".equals(asset)
+            ||"mine_grade_w".equals(family)&&"riftstrata:ancient/expansion_mine_grade_west_0".equals(asset)
+            ||"mine_grade_e".equals(family)&&"riftstrata:ancient/expansion_mine_grade_west_1".equals(asset);
     }
     static @Nullable BlockPos mouth(ServerLevel l,AdaptiveSurfacePiece p,SurfaceRoute r){
-        if(!source(p.nativeFamily(),p.templateId())||!r.external()||r.forward()!=p.getRotation().rotate(Direction.NORTH))return null;
-        boolean west=p.nativeFamily().equals("mine_complex_w");if(!p.validMineNetwork())return null;
-        boolean sorting=r.start().equals(p.world(new BlockPos(-35,8,-57)));
+        if(!source(p.nativeFamily(),p.templateId())||!r.external())return null;
+        if(p.gradeMine()&&r.equals(p.approaches().get(0))){var run=new MineNetworkRoute(l,p);return run.gradeWitness(false)?p.world(p.mineAreaLocal()):null;}
+        if(r.forward()!=p.getRotation().rotate(Direction.NORTH))return null;
+        boolean west=p.nativeFamily().equals("mine_complex_w")||p.nativeFamily().equals("mine_low_w")||p.gradeMine();if(!p.validMineNetwork())return null;
+        boolean sorting=!p.gradeMine()&&r.start().equals(p.world(new BlockPos(-35,8,-57)));
         if(!sorting&&!r.start().equals(p.world(new BlockPos(50,16,-57))))return null;
         int height=sorting?9:17;var run=new MineNetworkRoute(l,p);var route=sorting?SORT:RAIL;
         if(!run.walk(height,route)||!run.ladder(sorting?10:16)||!run.walk(1,west?BASE_W:BASE_E))return null;
         return p.world(new BlockPos(route[0][0],height,route[0][1]));
+    }
+    private boolean gradeWitness(boolean work){
+        var witness=piece.gradeSortingWitness(work).orElse(null);if(witness==null||witness.isEmpty())return false;
+        for(var row:witness.entrySet())if(!AdaptiveSurfacePiece.minePathState(read(row.getKey()),row.getValue()))return false;
+        return true;
     }
     private @Nullable BlockState read(BlockPos p){
         if(level.isOutsideBuildHeight(p)||!level.getWorldBorder().isWithinBounds(p))return null;

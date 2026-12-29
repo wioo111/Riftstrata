@@ -9,8 +9,9 @@ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemp
 
 /** Exact modular underground network retaining the original native mine source,
  * arm, two historical mouths and the west approved optional side aperture. */
-public record MineNetworkWing(String asset,BlockPos offset,Vec3i size){
-    public MineNetworkWing{offset=offset.immutable();}
+public record MineNetworkWing(String asset,BlockPos offset,Vec3i size,Rotation localTurn){
+    public MineNetworkWing(String asset,BlockPos offset,Vec3i size){this(asset,offset,size,Rotation.NONE);}
+    public MineNetworkWing{offset=offset.immutable();Objects.requireNonNull(localTurn);}
     private static final MineNetworkWing FRONT_0=new MineNetworkWing("riftstrata:reshape/mine/front_0",new BlockPos(6,-1,-12),new Vec3i(7,6,12));
     private static final MineNetworkWing FRONT_1=new MineNetworkWing("riftstrata:reshape/mine/front_1",new BlockPos(8,-1,-12),new Vec3i(7,6,12));
     private static final MineNetworkWing SIDE=new MineNetworkWing("riftstrata:reshape/mine/old_side",new BlockPos(19,-1,13),new Vec3i(11,6,5));
@@ -50,7 +51,7 @@ public record MineNetworkWing(String asset,BlockPos offset,Vec3i size){
     public static boolean exact(List<MineNetworkWing> wings,int arm){return canonical(arm).equals(wings);}
     public static int residentCount(){return RESIDENTS.size();}
     public static String residentId(BlockPos feet){return RESIDENTS.get(feet);}
-    public BoundingBox bounds(BlockPos root,Rotation turn){var a=root.offset(StructureTemplate.transform(offset,Mirror.NONE,turn,BlockPos.ZERO));var b=root.offset(StructureTemplate.transform(offset.offset(size.getX()-1,size.getY()-1,size.getZ()-1),Mirror.NONE,turn,BlockPos.ZERO));return BoundingBox.fromCorners(a,b);}
+    public BoundingBox bounds(BlockPos root,Rotation turn){var a=root.offset(StructureTemplate.transform(offset,Mirror.NONE,turn,BlockPos.ZERO));var far=StructureTemplate.transform(new BlockPos(size.getX()-1,size.getY()-1,size.getZ()-1),Mirror.NONE,localTurn,BlockPos.ZERO);var b=root.offset(StructureTemplate.transform(offset.offset(far),Mirror.NONE,turn,BlockPos.ZERO));return BoundingBox.fromCorners(a,b);}
     static ListTag save(List<MineNetworkWing> wings){var out=new ListTag();for(var child:wings)out.add(StringTag.valueOf(child.asset));return out;}
     static Optional<List<MineNetworkWing>> load(CompoundTag tag,int arm){if(!tag.contains("SurfaceMineWings",Tag.TAG_LIST))return Optional.empty();var rows=tag.getList("SurfaceMineWings",Tag.TAG_STRING);var expected=canonical(arm);if(rows.size()!=expected.size())return Optional.empty();for(int i=0;i<rows.size();i++)if(!rows.getString(i).equals(expected.get(i).asset))return Optional.empty();return Optional.of(expected);}
 }

@@ -14,7 +14,8 @@ import net.minecraft.world.level.levelgen.structure.pools.*;
  * grade adjustment only. Explicit authored underground air stays local. */
 public final class AdaptiveBuriedSites {
     private AdaptiveBuriedSites(){}
-    private static final Set<String> MINE_VERTICAL_STOCK=Set.of("minecraft:mineshafts","minecraft:strongholds","minecraft:ancient_cities","minecraft:villages","minecraft:pillager_outposts","minecraft:woodland_mansions","minecraft:trail_ruins","minecraft:ruined_portals","minecraft:ocean_monuments");
+    private static final Map<String,Integer> MINE_STOCK_REACH=Map.of("minecraft:mineshafts",8,"minecraft:strongholds",8,"minecraft:ancient_cities",8,"minecraft:villages",9,"minecraft:pillager_outposts",8,"minecraft:woodland_mansions",8,"minecraft:trail_ruins",6,"minecraft:ruined_portals",5,"minecraft:ocean_monuments",8);
+    private static final Set<String> MINE_VERTICAL_STOCK=MINE_STOCK_REACH.keySet();
     private static final int MINE_GEOMETRY_ALTERNATIVES=2;
     private record MineTransform(int dx,int y,int dz,int index){}
     private static int mineIndex(int dx,int y,int dz,int lo,int hi){
@@ -142,13 +143,29 @@ public final class AdaptiveBuriedSites {
     private static AdaptiveStockSurfaceStructure.Plan modularMine(Structure.GenerationContext c,PoolElementStructurePiece source,BlockPos host,
             AdaptiveSurfacePiece.Family family,List<MineNetworkWing> canonical,NativeStructureProtection.Survey survey,MineModularAdmission.Known known,Map<BlockPos,Boolean> biomeByQuart,int remaining){
         if(remaining<1||remaining>MINE_GEOMETRY_ALTERNATIVES)return AdaptiveStockSurfaceStructure.Plan.unknown();
+        var w=MineModularLayout.worldLimit(c.chunkPos());var envelope=new BoundingBox(w.x0(),w.y0(),w.z0(),w.x1(),w.y1(),w.z1());
+        var resolved=survey.completeMineStockBoxes(MINE_STOCK_REACH,envelope);if(resolved.isEmpty()||known.include(resolved.get()).isEmpty())return AdaptiveStockSurfaceStructure.Plan.unknown();
+        try(var dryTerrain=new MineDryTerrainMemo(c)){
         for(int attempt=0;attempt<remaining;attempt++){
-            var selected=MineModularAdmission.propose(c,source,host,family,canonical,known,biomeByQuart);
+            var selected=MineModularAdmission.propose(c,source,host,family,canonical,known,biomeByQuart,!family.lowRoofMine(),dryTerrain);
+            if(selected.status()==MineCavityPlanner.Status.NO_CANDIDATE&&!family.lowRoofMine()&&attempt+1<remaining){
+                // A second, separately authored complete room profile is only
+                // eligible after the original modular profile exhausted its
+                // same-root candidates. This consumes the next existing
+                // bounded attempt, and reuses exactly the sampled host memo.
+                var reduced=lowRoofSource(c,source,family);
+                if(reduced.isEmpty())return AdaptiveStockSurfaceStructure.Plan.unknown();
+                source=reduced.get();family=family.lowRoofVariant();continue;
+            }
             if(selected.status()!=MineCavityPlanner.Status.PROPOSED)return selected.status()==MineCavityPlanner.Status.UNKNOWN?AdaptiveStockSurfaceStructure.Plan.unknown():AdaptiveStockSurfaceStructure.Plan.absent();
-            var moved=selected.source();var layout=selected.layout();var routes=new ArrayList<SurfaceRoute>();
-            for(var port:family.ports()){var p=moved.getPosition().offset(net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate.transform(port.local(),Mirror.NONE,moved.getRotation(),BlockPos.ZERO));routes.add(SurfaceRoute.adapt(c,p,moved.getRotation().rotate(port.direction())));}
+            var moved=selected.source();var layout=selected.layout();if(layout.isGrade())family=family.gradeVariant();var routes=new ArrayList<SurfaceRoute>();
+            for(var port:AdaptiveSurfacePiece.portsFor(family,layout)){var p=moved.getPosition().offset(net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate.transform(port.local(),Mirror.NONE,moved.getRotation(),BlockPos.ZERO));routes.add(SurfaceRoute.adapt(c,p,moved.getRotation().rotate(port.direction())));}
+            if(layout.isGrade()&&routes.stream().anyMatch(r->!r.external()))return AdaptiveStockSurfaceStructure.Plan.absent();
             var piece=new AdaptiveSurfacePiece(c.structureTemplateManager(),moved,c.chunkPos(),family,routes,List.of(),List.of(),layout.wings(),List.of(),layout);
-            var plan=AdaptiveStockSurfaceStructure.Plan.complete(c,selected.host(),piece);var proof=plan.protection().modularPreflight();
+            if(!piece.validSurface())return AdaptiveStockSurfaceStructure.Plan.unknown();
+            var plan=AdaptiveStockSurfaceStructure.Plan.complete(c,selected.host(),piece);var bounds=plan.protection().searchBounds();
+            if(bounds.minX()<envelope.minX()||bounds.maxX()>envelope.maxX()||bounds.minZ()<envelope.minZ()||bounds.maxZ()>envelope.maxZ())return AdaptiveStockSurfaceStructure.Plan.unknown();
+            var proof=plan.protection().modularPreflight(layout.isGrade()?dryTerrain:null);
             if(proof!=NativeStructureProtection.Verdict.CLEAR)return proof==NativeStructureProtection.Verdict.UNKNOWN?AdaptiveStockSurfaceStructure.Plan.unknown():AdaptiveStockSurfaceStructure.Plan.absent();
             var result=reserveWithSurvey(plan,family,survey);if(result.status()!=AdaptiveStockSurfaceStructure.Status.ABSENT)return result;
             if(attempt+1>=remaining)return AdaptiveStockSurfaceStructure.Plan.absent();
@@ -156,6 +173,40 @@ public final class AdaptiveBuriedSites {
             var hit=plan.protection().modularRigidHit(added.get());if(hit.isEmpty())return AdaptiveStockSurfaceStructure.Plan.unknown();if(!hit.get())return AdaptiveStockSurfaceStructure.Plan.absent();
         }
         return AdaptiveStockSurfaceStructure.Plan.absent();
+        }
+    }
+    private static Optional<PoolElementStructurePiece> lowRoofSource(Structure.GenerationContext c,PoolElementStructurePiece source,AdaptiveSurfacePiece.Family family){
+        try{
+            if(!(source.getElement() instanceof SinglePoolElement single)||family.lowRoofMine()||!family.mineComplex()||source.getGroundLevelDelta()!=1
+                    ||single.getProjection()!=StructureTemplatePool.Projection.RIGID)return Optional.empty();
+            var ops=RegistryOps.create(JsonOps.INSTANCE,c.registryAccess());
+            var raw=SinglePoolElement.CODEC.encodeStart(ops,single).result();
+            if(raw.isEmpty()||!raw.get().isJsonObject())return Optional.empty();var data=raw.get().getAsJsonObject();
+            if(!data.get("location").getAsString().equals(family.templateId())||!data.get("processors").getAsString().equals(family.processor())||!data.get("projection").getAsString().equals("rigid"))return Optional.empty();
+            var low=family.lowRoofVariant();var copy=data.deepCopy();copy.addProperty("location",low.templateId());
+            var replacement=SinglePoolElement.CODEC.parse(ops,copy).result().orElse(null);
+            if(replacement==null||replacement.getProjection()!=StructureTemplatePool.Projection.RIGID||replacement.getGroundLevelDelta()!=1)return Optional.empty();
+            var pos=source.getPosition();var turn=source.getRotation();var old=source.getBoundingBox();var box=replacement.getBoundingBox(c.structureTemplateManager(),pos,turn);
+            if(old.getYSpan()!=12||!Arrays.equals(AdaptiveSurfacePiece.array(box),new int[]{old.minX(),old.minY(),old.minZ(),old.maxX(),old.maxY()-1,old.maxZ()}))return Optional.empty();
+            return Optional.of(new PoolElementStructurePiece(c.structureTemplateManager(),replacement,pos,1,turn,box));
+        }catch(RuntimeException unavailable){return Optional.empty();}
+    }
+    /** Exact new fixed profile alias. The original 19-wide native anchor
+     * remains the selected host identity, while the actual authored root
+     * template is its independently authored 10-wide west body. */
+    static Optional<PoolElementStructurePiece> gradeSource(Structure.GenerationContext c,PoolElementStructurePiece source,AdaptiveSurfacePiece.Family family,BlockPos position){
+        try{
+            if(!(source.getElement() instanceof SinglePoolElement single)||!family.lowRoofMine()||source.getGroundLevelDelta()!=1||single.getProjection()!=StructureTemplatePool.Projection.RIGID)return Optional.empty();
+            var ops=RegistryOps.create(JsonOps.INSTANCE,c.registryAccess());var raw=SinglePoolElement.CODEC.encodeStart(ops,single).result();
+            if(raw.isEmpty()||!raw.get().isJsonObject())return Optional.empty();var data=raw.get().getAsJsonObject();
+            if(!data.get("location").getAsString().equals(family.templateId())||!data.get("processors").getAsString().equals(family.processor())||!data.get("projection").getAsString().equals("rigid"))return Optional.empty();
+            var grade=family.gradeVariant();var copy=data.deepCopy();copy.addProperty("location",grade.templateId());var replacement=SinglePoolElement.CODEC.parse(ops,copy).result().orElse(null);
+            if(replacement==null||replacement.getProjection()!=StructureTemplatePool.Projection.RIGID||replacement.getGroundLevelDelta()!=1)return Optional.empty();
+            var turn=source.getRotation();var box=replacement.getBoundingBox(c.structureTemplateManager(),position,turn);
+            var far=position.offset(net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate.transform(new BlockPos(9,10,22),net.minecraft.world.level.block.Mirror.NONE,turn,BlockPos.ZERO));
+            if(!Arrays.equals(AdaptiveSurfacePiece.array(box),AdaptiveSurfacePiece.array(BoundingBox.fromCorners(position,far))))return Optional.empty();
+            return Optional.of(new PoolElementStructurePiece(c.structureTemplateManager(),replacement,position,1,turn,box));
+        }catch(RuntimeException unavailable){return Optional.empty();}
     }
     private static AdaptiveStockSurfaceStructure.Plan minePlan(Structure.GenerationContext c,PoolElementStructurePiece source,BlockPos host,
             AdaptiveSurfacePiece.Family family,List<MineNetworkWing> mineWings){
@@ -217,8 +268,9 @@ public final class AdaptiveBuriedSites {
             AdaptiveSurfacePiece.Family family,NativeStructureProtection.Survey survey){
         try{
             var protection=plan.protection();
-            for(var e:new TreeMap<>(Map.of("minecraft:mineshafts",8,"minecraft:strongholds",8,"minecraft:ancient_cities",8,"minecraft:villages",9,"minecraft:pillager_outposts",8,"minecraft:woodland_mansions",8,"minecraft:trail_ruins",6,"minecraft:ruined_portals",5,"minecraft:ocean_monuments",8)).entrySet()){
-                var result=survey.checkStock(e.getKey(),protection.searchBounds(),e.getValue(),protection::relation);
+            for(var e:new TreeMap<>(MINE_STOCK_REACH).entrySet()){
+                var result=family.mineComplex()?survey.checkMineStock(e.getKey(),protection.searchBounds(),e.getValue(),protection::relation)
+                        :survey.checkStock(e.getKey(),protection.searchBounds(),e.getValue(),protection::relation);
                 if(result!=NativeStructureProtection.Verdict.CLEAR)return result==NativeStructureProtection.Verdict.CONFLICT?AdaptiveStockSurfaceStructure.Plan.absent():AdaptiveStockSurfaceStructure.Plan.unknown();
             }
             String own=family.waystation()?"riftstrata:ancient_waystations":family.ice()?"riftstrata:full_ice_temple":"riftstrata:"+family.id;

@@ -80,7 +80,11 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
         PRISON_E("prison_e","expansion_prison","ancient/expansion_prison_extended_1",33,10,23,7,false),
         ALTAR_W("altar_w","expansion_corrupt_altar","ancient/expansion_corrupt_altar_0",19,17,23,13,false),
         ALTAR_E("altar_e","expansion_corrupt_altar","ancient/expansion_corrupt_altar_1",19,17,23,13,false),
-        RELAY("far_rift_relay","far_rift_relay","far_rift/relay",7,4,7,0,false);
+        RELAY("far_rift_relay","far_rift_relay","far_rift/relay",7,4,7,0,false),
+        MINE_LOW_W("mine_low_w","expansion_mine","ancient/expansion_mine_low_0",19,11,23,0,false),
+        MINE_LOW_E("mine_low_e","expansion_mine","ancient/expansion_mine_low_1",19,11,23,0,false),
+        MINE_GRADE_W("mine_grade_w","expansion_mine","ancient/expansion_mine_grade_west_0",10,11,23,0,false),
+        MINE_GRADE_E("mine_grade_e","expansion_mine","ancient/expansion_mine_grade_west_1",10,11,23,0,false);
         public final String name,id,asset;final Vec3i size;final int deck;final boolean village;
         Family(String n,String id,String asset,int w,int h,int d,int deck,boolean village){this.name=n;this.id=id;this.asset=asset;this.size=new Vec3i(w,h,d);this.deck=deck;this.village=village;}
         static Family parse(String name){for(var f:values())if(f.name.equals(name))return f;throw new IllegalArgumentException("surface family");}
@@ -105,8 +109,12 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
         int shaft(){return this==MICRO_W?2:9;}
         boolean ice(){return this==ICE_W||this==ICE_E;}
         boolean mine(){return this==MINE_W||this==MINE_E||mineComplex();}
-        public boolean mineComplex(){return this==MINE_COMPLEX_W||this==MINE_COMPLEX_E;}
-        int mineArm(){return this==MINE_W||this==MINE_COMPLEX_W?0:1;}
+        public boolean mineComplex(){return this==MINE_COMPLEX_W||this==MINE_COMPLEX_E||lowRoofMine()||gradeMine();}
+        public boolean gradeMine(){return this==MINE_GRADE_W||this==MINE_GRADE_E;}
+        Family gradeVariant(){if(this==MINE_LOW_W)return MINE_GRADE_W;if(this==MINE_LOW_E)return MINE_GRADE_E;throw new IllegalStateException("not low mine");}
+        boolean lowRoofMine(){return this==MINE_LOW_W||this==MINE_LOW_E;}
+        Family lowRoofVariant(){if(this==MINE_COMPLEX_W)return MINE_LOW_W;if(this==MINE_COMPLEX_E)return MINE_LOW_E;throw new IllegalStateException("not a full mine");}
+        int mineArm(){return this==MINE_W||this==MINE_COMPLEX_W||this==MINE_LOW_W||this==MINE_GRADE_W?0:1;}
         Family expandedMine(){return this==MINE_W?MINE_COMPLEX_W:this==MINE_E?MINE_COMPLEX_E:this;}
         boolean library(){return this==LIBRARY_W||this==LIBRARY_E;}
         int front(){return switch(this){case LIBRARY_W,PRISON_W->9;case LIBRARY_E,PRISON_E->14;case ALTAR_W->5;case ALTAR_E->13;default->throw new IllegalStateException();};}
@@ -134,7 +142,8 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
             case MICRO_W,MICRO_E->List.of(new Port(new BlockPos(shaft(),5,-1),Direction.NORTH));
             case ICE_W->List.of(new Port(new BlockPos(5,0,-1),Direction.NORTH),new Port(new BlockPos(9,0,23),Direction.SOUTH));
             case ICE_E->List.of(new Port(new BlockPos(13,0,-1),Direction.NORTH),new Port(new BlockPos(9,0,23),Direction.SOUTH));
-            case MINE_COMPLEX_W,MINE_COMPLEX_E->List.of(new Port(new BlockPos(-35,8,-57),Direction.NORTH),new Port(new BlockPos(50,16,-57),Direction.NORTH));
+            case MINE_GRADE_W,MINE_GRADE_E->List.of(); // only exact typed V3 layout derives these ports
+            case MINE_COMPLEX_W,MINE_COMPLEX_E,MINE_LOW_W,MINE_LOW_E->List.of(new Port(new BlockPos(-35,8,-57),Direction.NORTH),new Port(new BlockPos(50,16,-57),Direction.NORTH));
             case MINE_W->List.of(new Port(new BlockPos(8,0,-1),Direction.NORTH),new Port(new BlockPos(8,0,23),Direction.SOUTH),new Port(new BlockPos(19,0,15),Direction.EAST));
             case MINE_E->List.of(new Port(new BlockPos(12,0,-1),Direction.NORTH),new Port(new BlockPos(8,0,23),Direction.SOUTH));
             case LIBRARY_W,LIBRARY_E,PRISON_W,PRISON_E,ALTAR_W,ALTAR_E->List.of(new Port(new BlockPos(front(),deck,-1),Direction.NORTH));
@@ -155,7 +164,7 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
     // and value. A piece keeps its own shared immutable geometry only.
     private static final int COMPOSITE_LIMIT=16;
     private static final List<CompositeEntry> COMPOSITES=new ArrayList<>();
-    private record GeometryPart(String asset,BlockPos offset,Vec3i size){}
+    private record GeometryPart(String asset,BlockPos offset,Vec3i size,Rotation localTurn){GeometryPart(String asset,BlockPos offset,Vec3i size){this(asset,offset,size,Rotation.NONE);}}
     private record CompositeEntry(WeakReference<StructureTemplate> root,List<GeometryPart> roster,
             List<WeakReference<StructureTemplate>> sources,Family family,WeakReference<Geometry> geometry){
         boolean expired(){return root.get()==null||geometry.get()==null||sources.stream().anyMatch(r->r.get()==null);}
@@ -288,6 +297,7 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
     public record StoredIdentity(ChunkPos root,Family family,BlockPos origin,Rotation rotation,List<SurfaceRoute> approaches,BoundingBox authoredBox,BoundingBox bounds,List<WaystationChild> children,List<FloatingDistrictWing> wings,List<MineNetworkWing> mineWings,List<RoyalCourtWing> royalWings,MineModularLayout mineLayout){
         public StoredIdentity{origin=origin.immutable();approaches=List.copyOf(approaches);children=List.copyOf(children);wings=List.copyOf(wings);mineWings=List.copyOf(mineWings);royalWings=List.copyOf(royalWings);}
         public String nativeFamily(){return family.name;}public String templateId(){return family.templateId();}
+        public BlockPos mineAreaLocal(){return mineLayout!=null&&mineLayout.isGrade()?gradePoint(mineLayout.grade().sortingDoor()):new BlockPos(-35,9,-56);}
         public BlockPos world(BlockPos local){return origin.offset(StructureTemplate.transform(local,Mirror.NONE,rotation,BlockPos.ZERO));}
     }
     /** Only the expanded Mine may retain a bounded local native start translation.
@@ -304,6 +314,10 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
         int x=Math.min(origin.getX(),far.getX())+Math.abs(far.getX()-origin.getX())/2,z=Math.min(origin.getZ(),far.getZ())+Math.abs(far.getZ()-origin.getZ())/2;
         return (x>>4)==root.x&&(z>>4)==root.z;
     }
+    static List<Port> portsFor(Family f,MineModularLayout layout){
+        if(!f.gradeMine())return f.ports();if(layout==null||!layout.isGrade())throw new IllegalArgumentException("V3 ports");
+        return layout.grade().mouths().stream().map(m->new Port(new BlockPos(m.floor().x(),m.floor().y(),m.floor().z()),switch(m.normal()){case 0->Direction.EAST;case 1->Direction.WEST;case 2->Direction.SOUTH;case 3->Direction.NORTH;default->throw new IllegalArgumentException("normal");})).toList();
+    }
     /** Same exact persisted identity consumed by live writer and map reader.
      * The authored source box is distinct from the full route envelope. */
     public static Optional<StoredIdentity> storedIdentity(CompoundTag tag){
@@ -314,20 +328,21 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
                     ||!tag.contains("BB",Tag.TAG_INT_ARRAY)||!tag.contains("pool_element",Tag.TAG_COMPOUND))return Optional.empty();
             var r=new ChunkPos(tag.getLong("SurfaceRoot"));var f=Family.parse(tag.getString("SurfaceFamily"));var origin=new BlockPos(tag.getInt("PosX"),tag.getInt("PosY"),tag.getInt("PosZ"));
             var turn=Rotation.valueOf(tag.getString("rotation"));var list=tag.getList("SurfaceRoutes",Tag.TAG_COMPOUND);
-            if(list.size()!=f.ports().size()||origin.getY()<-63||origin.getY()+f.size.getY()>319)return Optional.empty();
+            if(origin.getY()<-63||origin.getY()+f.size.getY()>319)return Optional.empty();
             int ground=tag.contains("ground_level_delta",Tag.TAG_INT)?tag.getInt("ground_level_delta"):Integer.MIN_VALUE;
-            boolean modular=tag.contains(MineModularLayout.TAG);if(modular&&!f.mineComplex())return Optional.empty();
-            if(modular?!MineModularLayout.mainHost(r,origin,turn,ground):!originMatches(f,r,origin,turn,ground))return Optional.empty();
+            boolean modular=tag.contains(MineModularLayout.TAG);if(modular&&!f.mineComplex()||(f.lowRoofMine()||f.gradeMine())&&!modular)return Optional.empty();
+            if(modular?!MineModularLayout.mainHost(r,origin,turn,ground,f.size.getY()):!originMatches(f,r,origin,turn,ground))return Optional.empty();
             var e=tag.getCompound("pool_element");if(!e.getString("element_type").equals("minecraft:single_pool_element")||!e.getString("location").equals(f.templateId())||!e.getString("processors").equals(f.processor())||!e.getString("projection").equals("rigid"))return Optional.empty();
-            var routes=new ArrayList<SurfaceRoute>();
-            for(int i=0;i<list.size();i++){var route=SurfaceRoute.load(list.getCompound(i));var port=f.ports().get(i);
+            var layout=modular?MineModularLayout.load(tag,f.mineArm(),f.size.getY(),r,origin,turn,f.gradeMine()).orElseThrow():null;
+            var ports=portsFor(f,layout);if(list.size()!=ports.size())return Optional.empty();var routes=new ArrayList<SurfaceRoute>();
+            for(int i=0;i<list.size();i++){var route=SurfaceRoute.load(list.getCompound(i));var port=ports.get(i);
                 var p=origin.offset(StructureTemplate.transform(port.local(),Mirror.NONE,turn,BlockPos.ZERO));
                 if(!route.start().equals(p)||route.forward()!=turn.rotate(port.direction()))return Optional.empty();routes.add(route);}
             var far=origin.offset(StructureTemplate.transform(new BlockPos(f.size.getX()-1,f.size.getY()-1,f.size.getZ()-1),Mirror.NONE,turn,BlockPos.ZERO));
             var children=f.waystation()?WaystationChild.load(tag).orElseThrow():List.<WaystationChild>of();if(!f.waystation()&&tag.contains("SurfaceChildren"))return Optional.empty();
             var wings=f.realm()?FloatingDistrictWing.load(tag).orElseThrow():List.<FloatingDistrictWing>of();if(!f.realm()&&tag.contains("SurfaceWings"))return Optional.empty();
             var mineWings=f.mineComplex()?MineNetworkWing.load(tag,f.mineArm()).orElseThrow():List.<MineNetworkWing>of();if(!f.mineComplex()&&tag.contains("SurfaceMineWings"))return Optional.empty();
-            var layout=modular?MineModularLayout.load(tag,f.mineArm(),r,origin,turn).orElseThrow():null;if(layout!=null)mineWings=layout.wings();
+            if(layout!=null)mineWings=layout.wings();
             var royalWings=f.royalCourt()?RoyalCourtWing.load(tag).orElseThrow():List.<RoyalCourtWing>of();if(!f.royalCourt()&&tag.contains("SurfaceRoyalWings"))return Optional.empty();
             var authored=BoundingBox.fromCorners(origin,far);var box=whole(authored,routes,f,origin,turn,children,wings,mineWings,royalWings,layout);
             if(box.minY()<-64||box.maxY()>319||!Arrays.equals(tag.getIntArray("BB"),array(box))||Math.max(Math.max(Math.abs((box.minX()>>4)-r.x),Math.abs((box.maxX()>>4)-r.x)),
@@ -352,14 +367,14 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
     @Override protected void addAdditionalSaveData(StructurePieceSerializationContext c,CompoundTag tag){
         super.addAdditionalSaveData(c,tag);if(!validSurface())return;
         tag.putInt("SurfaceFormat",FORMAT);tag.putLong("SurfaceRoot",root.toLong());tag.putString("SurfaceFamily",family.name);
-        var rows=new ListTag();for(var r:routes)rows.add(r.save());tag.put("SurfaceRoutes",rows);if(family.waystation())tag.put("SurfaceChildren",WaystationChild.save(children));if(family.realm())tag.put("SurfaceWings",FloatingDistrictWing.save(wings));if(family.mineComplex())tag.put("SurfaceMineWings",MineNetworkWing.save(mineWings));if(mineLayout!=null)tag.put(MineModularLayout.TAG,mineLayout.save());if(family.royalCourt())tag.put("SurfaceRoyalWings",RoyalCourtWing.save(royalWings));
+        var rows=new ListTag();for(var r:routes)rows.add(r.save());tag.put("SurfaceRoutes",rows);if(family.waystation())tag.put("SurfaceChildren",WaystationChild.save(children));if(family.realm())tag.put("SurfaceWings",FloatingDistrictWing.save(wings));if(family.mineComplex())tag.put("SurfaceMineWings",MineNetworkWing.save(family.gradeMine()?MineNetworkWing.canonical(family.mineArm()):mineWings));if(mineLayout!=null)tag.put(MineModularLayout.TAG,mineLayout.save());if(family.royalCourt())tag.put("SurfaceRoyalWings",RoyalCourtWing.save(royalWings));
     }
     public boolean validSurface(){return valid&&(mineLayout==null||validMineNetwork());}public ChunkPos rootChunk(){return root;}
     public String nativeFamily(){return family==null?"":family.name;}public String templateId(){return family==null?"":family.templateId();}
     public List<WaystationChild> waystationChildren(){return family!=null&&family.waystation()?children:List.of();}
     public List<FloatingDistrictWing> floatingWings(){return family!=null&&family.realm()?wings:List.of();}
     public List<MineNetworkWing> mineWings(){return family!=null&&family.mineComplex()?mineWings:List.of();}
-    public boolean validMineNetwork(){return valid&&family.mineComplex()&&(mineLayout==null?MineNetworkWing.exact(mineWings,family.mineArm()):mineLayout.matches(family.mineArm(),root,getPosition(),getRotation(),mineWings));}
+    public boolean validMineNetwork(){return valid&&family.mineComplex()&&family.gradeMine()==(mineLayout!=null&&mineLayout.isGrade())&&(mineLayout==null?MineNetworkWing.exact(mineWings,family.mineArm()):mineLayout.matches(family.mineArm(),family.size.getY(),root,getPosition(),getRotation(),mineWings));}
     /** The modular aggregate BB may contain unrelated natural void between
      * separate authored rooms. Keep the existing Mine-only habitat inside
      * exact selected source/continuation AIR, never arbitrary BB gaps. */
@@ -497,11 +512,12 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
         return new BoundingBox(x0,y0-(family.floating()?4:0),z0,x1,Math.max(y1+(family.floating()?2:0),family.buried()?b.minY()+family.deck+3:y1),z1);
     }
     private boolean identity(){
-        if(family==null||routes.size()!=family.ports().size()||!getJunctions().isEmpty()||(family.waystation()?!WaystationChild.exact(children):!children.isEmpty())||(family.realm()?!FloatingDistrictWing.exact(wings):!wings.isEmpty())||(family.mineComplex()?(mineLayout==null?!MineNetworkWing.exact(mineWings,family.mineArm()):!mineLayout.matches(family.mineArm(),root,getPosition(),getRotation(),mineWings)):!mineWings.isEmpty()||mineLayout!=null)||(family.royalCourt()?!RoyalCourtWing.exact(royalWings):!royalWings.isEmpty()))return false;
-        if(mineLayout!=null?!MineModularLayout.mainHost(root,getPosition(),getRotation(),getGroundLevelDelta()):!originMatches(family,root,getPosition(),getRotation(),getGroundLevelDelta()))return false;
+        if(family==null||family.gradeMine()!=(mineLayout!=null&&mineLayout.isGrade())||routes.size()!=portsFor(family,mineLayout).size()||!getJunctions().isEmpty()||(family.waystation()?!WaystationChild.exact(children):!children.isEmpty())||(family.realm()?!FloatingDistrictWing.exact(wings):!wings.isEmpty())||(family.mineComplex()?(mineLayout==null?!MineNetworkWing.exact(mineWings,family.mineArm()):!mineLayout.matches(family.mineArm(),family.size.getY(),root,getPosition(),getRotation(),mineWings)):!mineWings.isEmpty()||mineLayout!=null)||(family.royalCourt()?!RoyalCourtWing.exact(royalWings):!royalWings.isEmpty()))return false;
+        if((family.lowRoofMine()||family.gradeMine())&&mineLayout==null)return false;
+        if(mineLayout!=null?!MineModularLayout.mainHost(root,getPosition(),getRotation(),getGroundLevelDelta(),family.size.getY()):!originMatches(family,root,getPosition(),getRotation(),getGroundLevelDelta()))return false;
         var a=world(BlockPos.ZERO);var b=world(new BlockPos(family.size.getX()-1,family.size.getY()-1,family.size.getZ()-1));
         var expected=BoundingBox.fromCorners(a,b);if(!Arrays.equals(array(expected),array(authored)))return false;
-        for(int i=0;i<routes.size();i++){var p=family.ports().get(i);var route=routes.get(i);
+        for(int i=0;i<routes.size();i++){var p=portsFor(family,mineLayout).get(i);var route=routes.get(i);
             if(!route.start().equals(world(p.local()))||route.forward()!=getRotation().rotate(p.direction()))return false;}
         var bound=whole(authored,routes,family,getPosition(),getRotation(),children,wings,mineWings,royalWings,mineLayout);
         return Math.max(Math.max(Math.abs((bound.minX()>>4)-root.x),Math.abs((bound.maxX()>>4)-root.x)),
@@ -589,8 +605,8 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
             for(int y=floor-1;y>=min;y--){if(++modularSupportVisits>1000000){unavailable=true;return;}var at=p.atY(y);put(bits,y);
                 var prior=planned.get(y);
                 if(prior!=null){if(full(prior,EmptyBlockGetter.INSTANCE,at)){for(int w:work)planned.put(w,Blocks.COBBLESTONE.defaultBlockState());return;}unavailable=true;return;}
-                var old=col.getBlock(y);if(bearing(old,EmptyBlockGetter.INSTANCE,at)){for(int w:work)planned.put(w,Blocks.COBBLESTONE.defaultBlockState());return;}
-                if(y==min||!nativeTerrain(old)){unavailable=true;return;}work.add(y);
+                var old=col.getBlock(y);if(modularBearing(old,EmptyBlockGetter.INSTANCE,at)){for(int w:work)planned.put(w,Blocks.COBBLESTONE.defaultBlockState());return;}
+                if(y==min||!modularNatural(old)){unavailable=true;return;}work.add(y);
             }
         }
         private BitSet profile(long key,int x,int z,List<Source> rows,List<SurfaceRoute.Cell> specials){return profile(key,x,z,rows,specials,null);}
@@ -657,14 +673,15 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
         /** Full prospective source/route support and native terrain preflight
          * for new modular layouts only, using existing base columns exactly
          * once per actual occupied XZ and no retained NoiseColumn arrays. */
-        NativeStructureProtection.Verdict modularPreflight(){
-            if(mineLayout==null||source==null||unavailable)return NativeStructureProtection.Verdict.UNKNOWN;
+        NativeStructureProtection.Verdict modularPreflight(){return modularPreflight(null);}
+        NativeStructureProtection.Verdict modularPreflight(MineDryTerrainMemo dryTerrain){
+            if(mineLayout==null||source==null||unavailable||mineLayout.isGrade()!=(dryTerrain!=null)||dryTerrain!=null&&!dryTerrain.matches(context))return NativeStructureProtection.Verdict.UNKNOWN;
             try{
-                var keys=new TreeSet<Long>();for(var col:source.columns().values()){if(col.isEmpty())return NativeStructureProtection.Verdict.UNKNOWN;var p=world(col.get(0).local());keys.add(key(p.getX(),p.getZ()));}keys.addAll(routeColumns.keySet());if(keys.size()>20000)return NativeStructureProtection.Verdict.UNKNOWN;
+                var keys=new TreeSet<Long>();for(var col:source.columns().values()){if(col.isEmpty())return NativeStructureProtection.Verdict.UNKNOWN;var p=world(col.get(0).local());keys.add(key(p.getX(),p.getZ()));}keys.addAll(routeColumns.keySet());if(keys.size()>MineDryTerrainMemo.MAX_COLUMNS)return NativeStructureProtection.Verdict.UNKNOWN;
                 var internal=new HashSet<BlockPos>();for(var row:mineLayout.worldCells(getPosition(),getRotation()))if(row.state().isAir())internal.add(row.pos());
-                long rowsChecked=0;for(long k:keys){var p=BlockPos.of(k);int x=p.getX(),z=p.getZ();var rows=sourceColumn(source,x,z);var specials=routeColumns.get(k);var col=context.chunkGenerator().getBaseColumn(x,z,context.heightAccessor(),context.randomState());
-                    if(rows!=null)for(var row:rows){if(++rowsChecked>250000)return NativeStructureProtection.Verdict.UNKNOWN;var at=world(row.local());if(at.getY()<min+1||at.getY()>max-1||!nativeTerrain(col.getBlock(at.getY())))return NativeStructureProtection.Verdict.CONFLICT;}
-                    if(specials!=null){var seen=new HashSet<BlockPos>();for(var row:specials){if(++rowsChecked>250000)return NativeStructureProtection.Verdict.UNKNOWN;var at=row.pos();if(!seen.add(at)||rows!=null&&containsY(rows,at.getY()-getPosition().getY())||at.getY()<min+1||at.getY()>max-1||!nativeTerrain(col.getBlock(at.getY()))||internal.contains(at)&&!col.getBlock(at.getY()).getFluidState().isEmpty())return NativeStructureProtection.Verdict.CONFLICT;}}
+                long rowsChecked=0;for(long k:keys){var p=BlockPos.of(k);int x=p.getX(),z=p.getZ();var rows=sourceColumn(source,x,z);var specials=routeColumns.get(k);var col=dryTerrain==null?context.chunkGenerator().getBaseColumn(x,z,context.heightAccessor(),context.randomState()):dryTerrain.column(x,z);
+                    if(rows!=null)for(var row:rows){if(++rowsChecked>250000)return NativeStructureProtection.Verdict.UNKNOWN;var at=world(row.local());if(at.getY()<min+1||at.getY()>max-1||!modularNatural(col.getBlock(at.getY())))return NativeStructureProtection.Verdict.CONFLICT;}
+                    if(specials!=null){var seen=new HashSet<BlockPos>();for(var row:specials){if(++rowsChecked>250000)return NativeStructureProtection.Verdict.UNKNOWN;var at=row.pos();if(!seen.add(at)||rows!=null&&containsY(rows,at.getY()-getPosition().getY())||at.getY()<min+1||at.getY()>max-1||!modularNatural(col.getBlock(at.getY()))||internal.contains(at)&&!col.getBlock(at.getY()).getFluidState().isEmpty())return NativeStructureProtection.Verdict.CONFLICT;}}
                     profile(k,x,z,rows,specials,col);if(unavailable)return NativeStructureProtection.Verdict.UNKNOWN;
                 }
                 return NativeStructureProtection.Verdict.CLEAR;
@@ -726,6 +743,53 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
         for(var r:g.residents())residents.add(new Resident(r.local().offset(delta),r.pos().add(delta.getX(),delta.getY(),delta.getZ()),r.tag()));
         return new Geometry(Map.copyOf(columns),List.copyOf(residents),Set.copyOf(voids),List.of());
     }
+    private static Geometry rotatePart(Geometry g,BlockPos base,BlockPos selected,Rotation turn){
+        if(turn==Rotation.NONE)return relocatePart(g,selected.subtract(base));
+        var columns=new HashMap<Long,List<Source>>();var voids=new HashSet<BlockPos>();var residents=new ArrayList<Resident>();
+        for(var col:g.columns().values())for(var row:col){
+            var tag=row.tag();if(tag!=null&&(!tag.getString("id").equals("minecraft:barrel")||!tag.getAllKeys().equals(Set.of("id","LootTable"))||!tag.contains("LootTable",Tag.TAG_STRING)))return null;
+            var p=selected.offset(StructureTemplate.transform(row.local().subtract(base),Mirror.NONE,turn,BlockPos.ZERO));
+            columns.computeIfAbsent(key(p.getX(),p.getZ()),k->new ArrayList<>()).add(new Source(p,row.state().rotate(turn),tag));
+        }
+        columns.replaceAll((k,v)->v.stream().sorted(Comparator.comparingInt(r->r.local().getY())).toList());
+        for(var p:g.voids())voids.add(selected.offset(StructureTemplate.transform(p.subtract(base),Mirror.NONE,turn,BlockPos.ZERO)));
+        for(var r:g.residents()){
+            if(!r.tag().getAllKeys().equals(Set.of("id","PersistenceRequired"))||!r.tag().contains("PersistenceRequired",Tag.TAG_BYTE)||r.tag().getByte("PersistenceRequired")!=1)return null;
+            var at=selected.offset(StructureTemplate.transform(r.local().subtract(base),Mirror.NONE,turn,BlockPos.ZERO));
+            var local=r.pos().subtract(base.getX(),base.getY(),base.getZ());var v=StructureTemplate.transform(local,Mirror.NONE,turn,BlockPos.ZERO).add(selected.getX(),selected.getY(),selected.getZ());
+            if(!v.equals(Vec3.atBottomCenterOf(at)))return null;residents.add(new Resident(at,v,r.tag()));
+        }
+        return new Geometry(Map.copyOf(columns),List.copyOf(residents),Set.copyOf(voids),List.of());
+    }
+    public Optional<BlockPos> mineCoreAnchor(BlockPos canonical){
+        try{if(!validMineNetwork())return Optional.empty();if(mineLayout!=null&&mineLayout.isGrade()){var p=mineLayout.grade().selectedCore(new MineCavityPlanner.Point(canonical.getX(),canonical.getY(),canonical.getZ()));return Optional.of(new BlockPos(p.x(),p.y(),p.z()));}return Optional.of(canonical);}catch(RuntimeException malformed){return Optional.empty();}
+    }
+    private static BlockPos gradePoint(MineCavityPlanner.Point p){return new BlockPos(p.x(),p.y(),p.z());}
+    public BlockPos mineAreaLocal(){return mineLayout!=null&&mineLayout.isGrade()?gradePoint(mineLayout.grade().sortingDoor()):new BlockPos(-35,9,-56);}
+    public Optional<BlockPos> mineGradeSortingWork(){return mineLayout!=null&&mineLayout.isGrade()?Optional.of(gradePoint(mineLayout.grade().sortingWork())):Optional.empty();}
+    public Rotation mineGradeSortingTurn(){return mineLayout!=null&&mineLayout.isGrade()?getRotation().getRotated(mineLayout.grade().sortingTurn()):getRotation();}
+    public boolean gradeMine(){return family!=null&&family.gradeMine()&&validMineNetwork();}
+    private BlockState gradeExpected(Geometry g,Map<BlockPos,BlockState> internal,BlockPos local){
+        var row=localSource(g,local);if(row!=null)return row.state().rotate(getRotation());return internal.get(world(local));
+    }
+    /** Exact source path cells only. Caller verifies loaded chunk ownership,
+     * typed states, and external native route; no saved-world search. */
+    public Optional<Map<BlockPos,BlockState>> gradeSortingWitness(boolean work){
+        try{
+            if(!gradeMine())return Optional.empty();var g=geometry().orElse(null);if(g==null)return Optional.empty();
+            var internal=new HashMap<BlockPos,BlockState>();for(var row:mineLayout.worldCells(getPosition(),getRotation()))if(internal.putIfAbsent(row.pos(),row.state())!=null)return Optional.empty();
+            var out=new LinkedHashMap<BlockPos,BlockState>();var path=mineLayout.grade().sortingPath(work);BlockPos old=null;
+            for(var v:path){var at=gradePoint(v);var foot=gradeExpected(g,internal,at);var head=gradeExpected(g,internal,at.above());if(foot==null||head==null||!foot.getFluidState().isEmpty()||!head.getFluidState().isEmpty()||!(head.isAir()||head.getBlock() instanceof LadderBlock))return Optional.empty();
+                if(old!=null){int x=Math.abs(at.getX()-old.getX()),z=Math.abs(at.getZ()-old.getZ()),y=Math.abs(at.getY()-old.getY());if(x+z>1||y>1||x+z+y==0)return Optional.empty();if(x+z==0&&(!(foot.getBlock() instanceof LadderBlock)||!(gradeExpected(g,internal,old).getBlock() instanceof LadderBlock)))return Optional.empty();}
+                out.put(world(at),foot);out.put(world(at.above()),head);
+                if(foot.getBlock() instanceof LadderBlock){var back=world(at).relative(foot.getValue(LadderBlock.FACING).getOpposite());var local=StructureTemplate.transform(back.subtract(getPosition()),Mirror.NONE,MineModularLayout.inverse(getRotation()),BlockPos.ZERO);var backing=gradeExpected(g,internal,local);if(backing==null||!full(backing,EmptyBlockGetter.INSTANCE,back))return Optional.empty();out.put(back,backing);}
+                else{if(!foot.isAir()&&!(foot.getBlock() instanceof BaseRailBlock))return Optional.empty();var floor=gradeExpected(g,internal,at.below());if(floor==null||!full(floor,EmptyBlockGetter.INSTANCE,at.below())&&!(floor.getBlock() instanceof StairBlock))return Optional.empty();out.put(world(at.below()),floor);}
+                old=at;
+            }
+            return Optional.of(Collections.unmodifiableMap(out));
+        }catch(RuntimeException malformed){return Optional.empty();}
+    }
+    public static boolean minePathState(BlockState actual,BlockState expected){return actual!=null&&actual.getFluidState().isEmpty()&&equivalent(actual,expected);}
     private static Source localSource(Geometry g,BlockPos p){var rows=g.columns().get(key(p.getX(),p.getZ()));if(rows==null)return null;for(var row:rows)if(row.local().equals(p))return row;return null;}
     private boolean mineApertures(Geometry g){
         if(mineLayout==null)return true;
@@ -739,7 +803,7 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
         var cached=family.composite()?null:CACHE.get(source.get());if(cached!=null)return Optional.of(cached);
         var parts=new ArrayList<GeometryPart>();for(var child:children)parts.add(new GeometryPart(child.asset(),child.offset(),child.size()));
         for(var wing:wings)parts.add(new GeometryPart(wing.asset(),wing.offset(),wing.size()));
-        for(var wing:mineWings)parts.add(new GeometryPart(wing.asset(),wing.offset(),wing.size()));
+        for(var wing:mineWings)parts.add(new GeometryPart(wing.asset(),wing.offset(),wing.size(),wing.localTurn()));
         for(var wing:royalWings)parts.add(new GeometryPart(wing.asset(),wing.offset(),wing.size()));
         var canonical=parts.stream().sorted(Comparator.comparing(GeometryPart::asset)).toList();
         var templates=new ArrayList<StructureTemplate>();
@@ -761,8 +825,13 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
             var exactParts=new ArrayList<Geometry>();
             var rootPart=sharedPart(source.get(),family.size,BlockPos.ZERO);if(rootPart==null)return Optional.empty();exactParts.add(rootPart);
             for(int i=0;i<canonical.size();i++){
-                var child=canonical.get(i);var base=mineLayout==null?child.offset():MineModularLayout.canonicalOffset(family.mineArm(),child.asset());var part=sharedPart(templates.get(i),child.size(),base);
-                if(part==null)return Optional.empty();exactParts.add(mineLayout==null?part:relocatePart(part,child.offset().subtract(base)));
+                var child=canonical.get(i);BlockPos base;
+                if(mineLayout!=null&&mineLayout.isGrade()){
+                    var typed=mineLayout.grade().parts().stream().filter(p->p.asset().equals(child.asset())).findFirst().orElseThrow();base=new BlockPos(typed.canonical().x(),typed.canonical().y(),typed.canonical().z());
+                }else base=mineLayout==null?child.offset():MineModularLayout.canonicalOffset(family.mineArm(),child.asset());
+                var part=sharedPart(templates.get(i),child.size(),base);if(part==null)return Optional.empty();
+                var moved=mineLayout==null?part:mineLayout.isGrade()?rotatePart(part,base,child.offset(),child.localTurn()):relocatePart(part,child.offset().subtract(base));
+                if(moved==null)return Optional.empty();exactParts.add(moved);
             }
             g=mergeParts(exactParts);
         }else g=decodePart(source.get(),family.size,BlockPos.ZERO);
@@ -849,8 +918,15 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
         return id.getPath().matches("(?:deepslate_)?(?:coal|iron|copper|gold|redstone|emerald|lapis|diamond)_ore")
             ||Set.of("gravel","sandstone","red_sandstone","calcite","tuff","clay","mud","rooted_dirt","snow","snow_block","powder_snow","ice","packed_ice","blue_ice","grass","tall_grass","fern","large_fern","dead_bush","cactus","sugar_cane","vine","glow_lichen","seagrass","tall_seagrass","kelp","kelp_plant","sea_pickle","bubble_column","moss_block","moss_carpet","azalea","flowering_azalea","hanging_roots","big_dripleaf","big_dripleaf_stem","small_dripleaf","lily_pad","brown_mushroom","red_mushroom","brown_mushroom_block","red_mushroom_block","mushroom_stem","mangrove_roots","muddy_mangrove_roots","shroomlight","pointed_dripstone","dripstone_block","amethyst_block","budding_amethyst","small_amethyst_bud","medium_amethyst_bud","large_amethyst_bud","amethyst_cluster","dandelion","poppy","blue_orchid","allium","azure_bluet","red_tulip","orange_tulip","white_tulip","pink_tulip","oxeye_daisy","cornflower","lily_of_the_valley","sunflower","lilac","rose_bush","peony","spore_blossom").contains(id.getPath());
     }
+    /** Vanilla OreVeinifier emits these exact full raw-metal blocks as
+     * native noise terrain. Only prospective modular base columns and its
+     * strictly fresh, owned writer may treat them as natural geology.
+     * Full/old/upgrading/foreign/BE/void gates remain authoritative. */
+    private static boolean rawOreVein(BlockState s){return s.is(Blocks.RAW_IRON_BLOCK)||s.is(Blocks.RAW_COPPER_BLOCK);}
+    private static boolean modularNatural(BlockState s){return nativeTerrain(s)||rawOreVein(s);}
+    private static boolean modularBearing(BlockState s,BlockGetter l,BlockPos p){return bearing(s,l,p)||rawOreVein(s)&&full(s,l,p);}
     private boolean replaceable(BlockState s){
-        if(nativeTerrain(s))return true;
+        if(nativeTerrain(s)||mineLayout!=null&&rawOreVein(s))return true;
         return family.floating()&&(s.is(Blocks.END_STONE)||s.is(Blocks.SMOOTH_BASALT)||s.is(Blocks.BASALT)||s.is(Blocks.BLACKSTONE)
             ||s.is(Blocks.OBSIDIAN)||s.is(Blocks.CHORUS_PLANT)||s.is(Blocks.CHORUS_FLOWER));
     }
@@ -876,6 +952,11 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
                 var other=region.getChunk(q.x,q.z,ChunkStatus.STRUCTURE_STARTS,false);var foreignStart=other==null?null:other.getStartForStructure(entry.getKey());
                 if(foreignStart==null||!foreignStart.isValid()||!foreignStart.getChunkPos().equals(q)||foreignStart.getStructure()!=entry.getKey()||foreignStart.getPieces().size()>512){hold(chunk,"foreign root invalid",getPosition());return;}
                 for(var piece:foreignStart.getPieces()){var box=piece.getBoundingBox();if(box.minX()<=chunk.getMaxBlockX()&&box.maxX()>=chunk.getMinBlockX()&&box.minZ()<=chunk.getMaxBlockZ()&&box.maxZ()>=chunk.getMinBlockZ())foreign.add(box);}
+                if(family.mineComplex()&&id!=null&&MineNativeWriteEnvelope.isMineshaft(id.toString())){
+                    var extra=MineNativeWriteEnvelope.extra(foreignStart,region.getMinBuildHeight(),region.getMaxBuildHeight()-1);
+                    if(extra.isEmpty()){hold(chunk,"native mineshaft write envelope unavailable",getPosition());return;}
+                    for(var box:extra.get())if(intersectsXZ(box,chunk)){if(foreign.size()>=4096){hold(chunk,"native mineshaft write envelope bounded",getPosition());return;}foreign.add(box);}
+                }
             }
         }
         if(!own){hold(chunk,"no exact native reference",getPosition());return;}
@@ -885,14 +966,36 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
         java.util.function.Predicate<BlockPos> inside=p->new ChunkPos(p).equals(chunk)&&p.getY()>=min&&p.getY()<=max&&writable.isInside(p)
             &&region.ensureCanWrite(p)&&p.getX()>=shape.minX()&&p.getX()<=shape.maxX()&&p.getZ()>=shape.minZ()&&p.getZ()<=shape.maxZ()&&region.getBlockEntity(p)==null&&foreign.stream().noneMatch(b->b.isInside(p));
         int sourceRows=0;for(var col:tileColumns)sourceRows+=col.size();
-        var expected=new LinkedHashMap<BlockPos,Source>(Math.max(16,(int)(sourceRows/.75F)+1));var terrain=new LinkedHashMap<BlockPos,BlockState>();var contacts=new HashSet<BlockPos>();var forbidden=new HashSet<BlockPos>();
+        var expected=new LinkedHashMap<BlockPos,Source>(Math.max(16,(int)(sourceRows/.75F)+1));var terrain=new LinkedHashMap<BlockPos,BlockState>();var contacts=new HashSet<BlockPos>();var fossils=new MineFreshFossil.Contacts();var forbidden=new HashSet<BlockPos>();
         for(var p:geom.voids())forbidden.add(world(p));
         for(var col:tileColumns)for(var cell:col){var q=world(cell.local());if(!new ChunkPos(q).equals(chunk)){hold(chunk,"inverse source clip mismatch",q);return;}var rotated=cell.state().rotate(getRotation());expected.put(q,rotated==cell.state()?cell:new Source(cell.local(),rotated,cell.tag()));}
         var allowed=(java.util.function.Predicate<BlockPos>)(p->inside.test(p)&&!forbidden.contains(p)&&replaceable(region.getBlockState(p)));
         var stone=Blocks.COBBLESTONE.defaultBlockState();
+        // Only exact authored body cells, never route/footing/extra writes.
+        var decoration=mineLayout!=null?new MineFreshDecoration(region,proto,generator):null;
         for(var row:expected.entrySet()){
-            var q=row.getKey();if(!allowed.test(q)){hold(chunk,"protected source",q);return;}
-            if(!region.getBlockState(q).getFluidState().isEmpty()&&full(row.getValue().state(),region,q)&&!add(terrain,q,row.getValue().state())){hold(chunk,"wet shell conflict",q);return;}
+            var q=row.getKey();if(!inside.test(q)||forbidden.contains(q)){hold(chunk,"protected source",q);return;}
+            var current=region.getBlockState(q);
+            if(!replaceable(current)&&!(decoration!=null&&row.getValue().tag()==null&&!row.getValue().state().hasBlockEntity()&&decoration.certify(q,current,row.getValue().state()))){hold(chunk,"protected source",q);return;}
+            if(!current.getFluidState().isEmpty()&&full(row.getValue().state(),region,q)&&!add(terrain,q,row.getValue().state())){hold(chunk,"wet shell conflict",q);return;}
+        }
+        // The former side aperture belongs to the selected EAST core placement,
+        // not the rigid root coordinate when the grade layout shifts that core.
+        // Reserve only exact authored brick cells in this fresh owned clip before
+        // any preparation or template write; legacy arm-zero keeps its old pose.
+        var mineSideOpening=new LinkedHashSet<BlockPos>();
+        if(family.mine()&&family.mineArm()==0){
+            for(int z=14;z<=15;z++)for(int y=1;y<=2;y++){
+                var canonical=new BlockPos(18,y,z);
+                var selected=family.gradeMine()?mineCoreAnchor(canonical):Optional.of(canonical);
+                if(selected.isEmpty()){hold(chunk,"mine side opening anchor absent",getPosition());return;}
+                var q=world(selected.orElseThrow());if(!new ChunkPos(q).equals(chunk))continue;
+                var original=expected.get(q);
+                if(!inside.test(q)||forbidden.contains(q)||original==null||original.tag()!=null
+                        ||!original.state().is(Blocks.DEEPSLATE_BRICKS)||!mineSideOpening.add(q)){
+                    hold(chunk,"exact former mine side opening preflight",q);return;
+                }
+            }
         }
         var sourceLanding=new LinkedHashMap<BlockPos,BlockState>();
         if(family.corruption())for(var row:corruptionPad().entrySet())if(new ChunkPos(row.getKey()).equals(chunk)){
@@ -932,7 +1035,7 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
             var floors=new TreeSet<BlockPos>(Comparator.comparingInt((BlockPos p)->p.getX()).thenComparingInt(p->p.getZ()).thenComparingInt(p->p.getY()));
             for(var part:geom.parts())for(var col:localColumns(part,chunk)){var row=col.get(0);if(full(row.state(),EmptyBlockGetter.INSTANCE,row.local()))floors.add(world(row.local()));}
             for(var row:special.values())if(row.foundation())floors.add(row.pos());
-            for(var floor:floors)if(!support(region,floor.below(),min,allowed,foreign,terrain,expected,stone,contacts)){hold(chunk,"no modular mine room footing",floor);return;}
+            for(var floor:floors)if(!support(region,floor.below(),min,allowed,foreign,terrain,expected,stone,contacts,true,proto,fossils)){hold(chunk,"no modular mine room footing",floor);return;}
         }else for(var row:special.values())if(row.foundation()){
             boolean supported=family.floating()?keel(row.pos(),2,allowed,terrain,expected):support(region,row.pos().below(),min,allowed,foreign,terrain,expected,stone,contacts);
             if(!supported){hold(chunk,"no route footing",row.pos());return;}
@@ -965,7 +1068,7 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
         }
         // Resolve the exact native source placement sequence before the first prep write.
         // No region/chunk snapshot and no recovery attempt after a native template starts.
-        record PendingSource(StructureTemplate template,BlockPos origin,String refusal) {}
+        record PendingSource(StructureTemplate template,BlockPos origin,String refusal,Rotation rotation) {}
         var pending=new ArrayList<PendingSource>();
         StructurePlaceSettings settings=null;
         if(!expected.isEmpty()){
@@ -976,32 +1079,32 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
                     .setIgnoreEntities(!residentAdmission).setFinalizeEntities(true).setKeepLiquids(false).setKnownShape(true);
             if(family.village)settings.addProcessor(dev.riftstrata.world.longnight.VillageFrameAnchor.stockProcessor());
             if(family.waystation())settings.addProcessor(JigsawReplacementProcessor.INSTANCE);
-            if(intersectsXZ(authored,chunk))pending.add(new PendingSource(source.get(),getPosition(),"source placement refused"));
+            if(intersectsXZ(authored,chunk))pending.add(new PendingSource(source.get(),getPosition(),"source placement refused",getRotation()));
             for(var child:children)if(intersectsXZ(child.bounds(getPosition(),getRotation()),chunk)){
                 var template=manager.get(new ResourceLocation(child.asset()));var origin=world(child.offset());
                 if(template.isEmpty()){hold(chunk,"source part absent at prewrite",origin);return;}
-                pending.add(new PendingSource(template.get(),origin,"waystation source child refused"));
+                pending.add(new PendingSource(template.get(),origin,"waystation source child refused",getRotation()));
             }
             for(var wing:wings)if(intersectsXZ(wing.bounds(getPosition(),getRotation()),chunk)){
                 var template=manager.get(new ResourceLocation(wing.asset()));var origin=world(wing.offset());
                 if(template.isEmpty()){hold(chunk,"source part absent at prewrite",origin);return;}
-                pending.add(new PendingSource(template.get(),origin,"floating realm source wing refused"));
+                pending.add(new PendingSource(template.get(),origin,"floating realm source wing refused",getRotation()));
             }
             for(var wing:mineWings)if(intersectsXZ(wing.bounds(getPosition(),getRotation()),chunk)){
                 var template=manager.get(new ResourceLocation(wing.asset()));var origin=world(wing.offset());
                 if(template.isEmpty()){hold(chunk,"source part absent at prewrite",origin);return;}
-                pending.add(new PendingSource(template.get(),origin,"mine network source wing refused"));
+                pending.add(new PendingSource(template.get(),origin,"mine network source wing refused",getRotation().getRotated(wing.localTurn())));
             }
             for(var wing:royalWings)if(intersectsXZ(wing.bounds(getPosition(),getRotation()),chunk)){
                 var template=manager.get(new ResourceLocation(wing.asset()));var origin=world(wing.offset());
                 if(template.isEmpty()){hold(chunk,"source part absent at prewrite",origin);return;}
-                pending.add(new PendingSource(template.get(),origin,"royal court source wing refused"));
+                pending.add(new PendingSource(template.get(),origin,"royal court source wing refused",getRotation()));
             }
             if(geometry().orElse(null)!=geom){hold(chunk,"source identity changed at prewrite",getPosition());return;}
         }
         var ordered=new ArrayList<>(terrain.entrySet());ordered.sort(Comparator.<Map.Entry<BlockPos,BlockState>>comparingInt(e->full(e.getValue(),region,e.getKey())?0:1).thenComparingInt(e->e.getKey().getY()));
         for(var row:ordered)if(!region.setBlock(row.getKey(),row.getValue(),2)&&!region.getBlockState(row.getKey()).equals(row.getValue())){hold(chunk,"terrain write rejected",row.getKey());return;}
-        for(var placement:pending)if(!placement.template().placeInWorld(region,placement.origin(),placement.origin(),settings,random,2)){
+        for(var placement:pending)if(!placement.template().placeInWorld(region,placement.origin(),placement.origin(),placement.rotation()==getRotation()?settings:settings.copy().setRotation(placement.rotation()),random,2)){
             hold(chunk,placement.refusal(),placement.origin());return;
         }
         for(var row:terrain.entrySet())if(!expected.containsKey(row.getKey())&&!equivalent(region.getBlockState(row.getKey()),row.getValue())){hold(chunk,"terrain readback",row.getKey());return;}
@@ -1017,17 +1120,16 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
             if(!region.getBlockState(row.getKey()).isAir()||!region.setBlock(row.getKey(),row.getValue(),2)&&!region.getBlockState(row.getKey()).equals(row.getValue())){
                 hold(chunk,"exact authored-air landing readback",row.getKey());return;}
         }
-        if(family==Family.MINE_W||family==Family.MINE_COMPLEX_W){
-            for(int z=14;z<=15;z++)for(int y=1;y<=2;y++){
-                var q=world(new BlockPos(18,y,z));if(!new ChunkPos(q).equals(chunk))continue;
-                var original=expected.get(q);if(original==null||original.tag()!=null||!original.state().is(Blocks.DEEPSLATE_BRICKS)
-                        ||!region.getBlockState(q).is(Blocks.DEEPSLATE_BRICKS)
-                        ||!region.setBlock(q,Blocks.AIR.defaultBlockState(),2)&&!region.getBlockState(q).isAir()){
-                    hold(chunk,"exact former mine side opening",q);return;}
-            }
+        // All owned opening cells must still contain the exact native authored
+        // brick after the ordinary complete source readback; then open them.
+        for(var q:mineSideOpening)if(!region.getBlockState(q).is(Blocks.DEEPSLATE_BRICKS)){
+            hold(chunk,"mine side opening readback",q);return;
+        }
+        for(var q:mineSideOpening)if(!region.setBlock(q,Blocks.AIR.defaultBlockState(),2)&&!region.getBlockState(q).isAir()){
+            hold(chunk,"exact former mine side opening",q);return;
         }
         for(var r:residents)if(residentCount(proto,r,false)!=1||residentCount(proto,r,true)!=1){hold(chunk,"native entity readback",world(r.local()));return;}
-        for(var p:contacts)if(!bearing(region.getBlockState(p),region,p)){hold(chunk,"foundation contact lost",p);return;}
+        for(var p:contacts){var now=region.getBlockState(p);if(!(mineLayout!=null?modularBearing(now,region,p):bearing(now,region,p))&&!(mineLayout!=null&&fossils.retains(p,now))){hold(chunk,"foundation contact lost",p);return;}}
         for(var p:touched)if(region.getBlockState(p).getBlock() instanceof StairBlock||region.getBlockState(p).getBlock() instanceof FenceBlock||region.getBlockState(p).getBlock() instanceof WallBlock||region.getBlockState(p).getBlock() instanceof LadderBlock||!region.getBlockState(p).getFluidState().isEmpty())supplied.markPosForPostprocessing(p);
         if(!expected.isEmpty()||!terrain.isEmpty()){
             if(family.complexPurple()){
@@ -1059,10 +1161,14 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
         return true;
     }
     private static boolean support(WorldGenRegion region,BlockPos start,int min,java.util.function.Predicate<BlockPos> allowed,List<BoundingBox> foreign,Map<BlockPos,BlockState> terrain,Map<BlockPos,Source> source,BlockState stone,Set<BlockPos> contacts){
+        return support(region,start,min,allowed,foreign,terrain,source,stone,contacts,false,null,null);
+    }
+    private static boolean support(WorldGenRegion region,BlockPos start,int min,java.util.function.Predicate<BlockPos> allowed,List<BoundingBox> foreign,Map<BlockPos,BlockState> terrain,Map<BlockPos,Source> source,BlockState stone,Set<BlockPos> contacts,boolean modularMine,ProtoChunk supplied,MineFreshFossil.Contacts fossils){
         var work=new ArrayList<BlockPos>();for(int y=start.getY();y>=min-1;y--){
             var q=start.atY(y);if(foreign.stream().anyMatch(b->b.isInside(q))||region.getBlockEntity(q)!=null)return false;
             var planned=source.containsKey(q)?source.get(q).state():terrain.get(q);if(planned!=null){if(full(planned,region,q)){for(var p:work)if(!add(terrain,p,stone))return false;return true;}return false;}
-            var old=region.getBlockState(q);if(bearing(old,region,q)){for(var p:work)if(!add(terrain,p,stone))return false;contacts.add(q);return true;}
+            var old=region.getBlockState(q);if((modularMine?modularBearing(old,region,q):bearing(old,region,q))
+                    ||modularMine&&fossils!=null&&supplied!=null&&fossils.accept(region,supplied,q,old)){for(var p:work)if(!add(terrain,p,stone))return false;contacts.add(q);return true;}
             if(y<min||!allowed.test(q))return false;work.add(q);
         }return false;
     }

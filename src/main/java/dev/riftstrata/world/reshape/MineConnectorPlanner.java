@@ -16,6 +16,10 @@ final class MineConnectorPlanner {
     private record State(Point p,int facing,int slope){}
     private record Open(State state,int distance,int cost,int estimate){}
     private static final int[][] DIR={{1,0},{-1,0},{0,1},{0,-1}};
+    private static final int AIR_HALF_WIDTH=1, GUARD_SIDE=AIR_HALF_WIDTH+1;
+    /** A five-cell turn envelope is a placement preference only, never
+     * a required minimum gap or a claim of a usable connector. */
+    static int turnGapPreference(){return 2*GUARD_SIDE+1;}
     private static final Comparator<Point> POINT_ORDER=Comparator.comparingInt(Point::x).thenComparingInt(Point::y).thenComparingInt(Point::z);
     private static Point move(Point p,int d,int dy){return new Point(Math.addExact(p.x(),DIR[d][0]),Math.addExact(p.y(),dy),Math.addExact(p.z(),DIR[d][1]));}
     private static Point shift(Point p,int dx,int dy,int dz){return new Point(Math.addExact(p.x(),dx),Math.addExact(p.y(),dy),Math.addExact(p.z(),dz));}
@@ -26,8 +30,8 @@ final class MineConnectorPlanner {
     private static boolean free(Point p,Box legal,Predicate<Point> blocked,ContinuationBudget b){b.op();return legal.contains(p)&&!blocked.test(p);}
     /** Conservative local 3-wide air, floor/roof and side walls envelope. */
     private static boolean section(Point p,int d,Box legal,Predicate<Point> blocked,ContinuationBudget b){
-        for(int side=-1;side<=1;side++)for(int y=-1;y<=3;y++)if(!free(lane(p,d,side,y),legal,blocked,b))return false;
-        for(int side:new int[]{-2,2})for(int y=0;y<=2;y++)if(!free(lane(p,d,side,y),legal,blocked,b))return false;
+        for(int side=-AIR_HALF_WIDTH;side<=AIR_HALF_WIDTH;side++)for(int y=-1;y<=3;y++)if(!free(lane(p,d,side,y),legal,blocked,b))return false;
+        for(int side:new int[]{-GUARD_SIDE,GUARD_SIDE})for(int y=0;y<=2;y++)if(!free(lane(p,d,side,y),legal,blocked,b))return false;
         return true;
     }
     private static boolean add(Map<Point,Cell> out,Point p,Kind kind,boolean foundation,Box legal,Predicate<Point> blocked,ContinuationBudget b){
@@ -80,12 +84,68 @@ final class MineConnectorPlanner {
         }
         return Optional.of(new Route(feet,List.copyOf(out.values())));
     }
+    /** A necessary condition for every path accepted by plan(): the
+     * first and final steps are flat in their declared directions, and
+     * each non-endpoint step must pass exactly section(). It is safe to
+     * reject a partial placement only using already placed bodies and
+     * known stock, since later bodies can only add obstructions. A direct
+     * seam is read-only and needs no intermediate section or writes. */
+    static boolean possibleEndpoints(Point start,Point target,int startNormal,int endNormal,Box legal,Predicate<Point> blocked,ContinuationBudget budget){
+        budget.op();
+        if(startNormal<0||startNormal>3||endNormal<0||endNormal>3||start.equals(target)||!legal.contains(start)||!legal.contains(target)||estimate(start,target)>MAX_PATH)return false;
+        var first=move(start,startNormal,0);if(first.equals(target))return startNormal==endNormal;
+        var last=move(target,endNormal^1,0);if(last.equals(start))return false;
+        return section(first,startNormal,legal,blocked,budget)&&section(last,endNormal,legal,blocked,budget);
+    }
+
+    /** The exact nine AIR cells in the existing mandatory flat section.
+     * A direct seam has no new cells and must bypass this probe altogether. */
+    private static List<Point> sectionAir(Point at,int normal,ContinuationBudget b){
+        var air=new ArrayList<Point>(9);for(int side=-AIR_HALF_WIDTH;side<=AIR_HALF_WIDTH;side++)for(int y=0;y<=2;y++){b.op();air.add(lane(at,normal,side,y));}return List.copyOf(air);
+    }
+    static boolean necessaryDeparture(Point from,int normal,Box legal,Predicate<Point> blocked,ContinuationBudget b,Predicate<List<Point>> dry){
+        b.op();if(normal<0||normal>3||!legal.contains(from))return false;
+        var first=move(from,normal,0);return section(first,normal,legal,blocked,b)&&dry.test(sectionAir(first,normal,b));
+    }
+    static boolean possibleDryEndpoints(Point start,Point target,int sn,int en,Box legal,Predicate<Point> blocked,ContinuationBudget b,Predicate<List<Point>> dry){
+        if(!possibleEndpoints(start,target,sn,en,legal,blocked,b))return false;
+        var first=move(start,sn,0);if(first.equals(target))return true; // exact read-only seam
+        var last=move(target,en^1,0);
+        return dry.test(sectionAir(first,sn,b))&&dry.test(sectionAir(last,en,b));
+    }
+
+    /** Positive-only same-height straight or monotone S-shaped route.
+     * Try the central two-turn position, then its nearest legal neighbours.
+     * Every step, candidate and typed cell consumes the original shared
+     * budget, and only cells() may accept the route. Failure falls back to
+     * the unchanged general A*; a non-planar route is never ruled out. */
+    private static Optional<Route> planar(Point start,Point target,int sn,int en,Box legal,Predicate<Point> blocked,ContinuationBudget b){
+        b.op();if(sn!=en||start.y()!=target.y())return Optional.empty();
+        int dx=DIR[sn][0],dz=DIR[sn][1];long vx=(long)target.x()-start.x(),vz=(long)target.z()-start.z();
+        long ahead=vx*dx+vz*dz,across=-vx*dz+vz*dx;
+        if(ahead<1||ahead+Math.abs(across)>MAX_PATH||across!=0&&ahead<2)return Optional.empty();
+        int forward=(int)ahead,side=(int)Math.abs(across);
+        int lateral=-1;if(side!=0){int sign=across>0?1:-1;for(int k=0;k<4;k++){b.op();if(DIR[k][0]==-dz*sign&&DIR[k][1]==dx*sign)lateral=k;}if(lateral<0)return Optional.empty();}
+        int middle=forward/2;
+        int[] turns=side==0?new int[]{0}:new int[]{middle,middle+1,middle-1};
+        for(int first:turns){
+            b.op();if(side!=0&&(first<1||first>=forward))continue;
+            var feet=new ArrayList<Point>();var at=start;b.node();b.op();feet.add(at);
+            int[] dirs=side==0?new int[]{sn}:new int[]{sn,lateral,sn};
+            int[] lengths=side==0?new int[]{forward}:new int[]{first,side,forward-first};
+            for(int j=0;j<dirs.length;j++)for(int k=0;k<lengths[j];k++){b.op();b.node();at=move(at,dirs[j],0);feet.add(at);}
+            if(!at.equals(target))throw new IllegalStateException("planar endpoint");
+            var route=cells(feet,sn,en,legal,blocked,b);if(route.isPresent())return route;
+        }
+        return Optional.empty();
+    }
     /** Deterministic A* over cardinal walking/stair steps. A route not found
      * within the explicit bounded state budget is never clearance. The
      * shared counter is monotonic across all seven links and backtracking. */
     static Result plan(Point start,Point target,int startNormal,int endNormal,Box legal,Predicate<Point> blocked,ContinuationBudget budget){
         try{
             Objects.requireNonNull(blocked);if(startNormal<0||startNormal>3||endNormal<0||endNormal>3||start.equals(target)||!legal.contains(start)||!legal.contains(target)||estimate(start,target)>MAX_PATH)return new Result(Status.NO_CANDIDATE,null);
+            var preferred=planar(start,target,startNormal,endNormal,legal,blocked,budget);if(preferred.isPresent())return new Result(Status.PROPOSED,preferred.get());
             var first=new State(start,startNormal,0);
             Comparator<Open> order=Comparator.comparingInt(Open::estimate).thenComparingInt(Open::cost).thenComparingInt(Open::distance).thenComparing(o->o.state.p,POINT_ORDER).thenComparingInt(o->o.state.facing).thenComparingInt(o->o.state.slope);
             var queue=new PriorityQueue<Open>(order);var best=new HashMap<State,Integer>();var prev=new HashMap<State,State>();budget.node();best.put(first,0);queue.add(new Open(first,0,0,estimate(start,target)));

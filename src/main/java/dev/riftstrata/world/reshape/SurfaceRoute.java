@@ -14,7 +14,15 @@ import net.minecraft.world.level.levelgen.structure.Structure;
  * backed climb, or wet landing. Never reject a root for ordinary relief. */
 public record SurfaceRoute(BlockPos start,Direction forward,int endGrade,int length,int sea,Mode mode) {
     public enum Mode { DRY, WET, OWNED_LANDING, RETAINED_DRY, RETAINED_DRY_COURT }
-    public record Cell(BlockPos pos,BlockState state,boolean foundation){}
+    public record Cell(BlockPos pos,BlockState state,boolean foundation,boolean shell){
+        public Cell(BlockPos pos,BlockState state,boolean foundation){this(pos,state,foundation,false);}
+        public Cell{shell=shell&&!foundation;}
+        // The role is transient writer authorization, never persisted route
+        // identity or geometry equality. Existing Cell semantics stay exact.
+        @Override public boolean equals(Object other){return other instanceof Cell c&&Objects.equals(pos,c.pos)&&Objects.equals(state,c.state)&&foundation==c.foundation;}
+        @Override public int hashCode(){return (Objects.hashCode(pos)*31+Objects.hashCode(state))*31+Boolean.hashCode(foundation);}
+        @Override public String toString(){return "Cell[pos="+pos+", state="+state+", foundation="+foundation+"]";}
+    }
     private static final BlockState STONE=Blocks.COBBLESTONE.defaultBlockState(),AIR=Blocks.AIR.defaultBlockState();
     public SurfaceRoute{
         start=start.immutable();
@@ -75,9 +83,14 @@ public record SurfaceRoute(BlockPos start,Direction forward,int endGrade,int len
         if(plan.mode()==Mode.DRY&&plan.endGrade()>=c.heightAccessor().getMinBuildHeight()+6)return plan;
         return new SurfaceRoute(start,forward,start.getY(),16,c.chunkGenerator().getSeaLevel(),Mode.OWNED_LANDING);
     }
-    private static void put(Map<BlockPos,Cell> cells,BlockPos p,BlockState s,boolean foundation){
-        var old=cells.putIfAbsent(p,new Cell(p,s,foundation));
+    private static void put(Map<BlockPos,Cell> cells,BlockPos p,BlockState s,boolean foundation){put(cells,p,s,foundation,false);}
+    private static void putShell(Map<BlockPos,Cell> cells,BlockPos p,BlockState s){put(cells,p,s,false,true);}
+    private static void put(Map<BlockPos,Cell> cells,BlockPos p,BlockState s,boolean foundation,boolean shell){
+        var next=new Cell(p,s,foundation,shell);var old=cells.putIfAbsent(p,next);
         if(old!=null&&(!old.state().equals(s)||old.foundation()!=foundation))throw new IllegalArgumentException("route collision");
+        // A generic overlapping row is not permission to replace a native
+        // growth on the basis of its other role. Never promote false.
+        if(old!=null&&old.shell()&&!next.shell())cells.put(p,new Cell(p,s,foundation));
     }
     private void platform(Map<BlockPos,Cell> cells,int row,int y,BlockState floor){
         for(int side=-1;side<=1;side++){
@@ -118,7 +131,7 @@ public record SurfaceRoute(BlockPos start,Direction forward,int endGrade,int len
             for(int row=4;row<=5;row++){
                 for(int side=-1;side<=1;side++)put(out,at(row,side,low),STONE,true);
                 for(int y=low+1;y<=high+2;y++){
-                    put(out,at(row,-1,y),STONE,false);put(out,at(row,1,y),STONE,false);
+                    putShell(out,at(row,-1,y),STONE);putShell(out,at(row,1,y),STONE);
                     put(out,at(row,0,y),y<=high+1?climb:AIR,false);
                 }
             }
@@ -147,8 +160,8 @@ public record SurfaceRoute(BlockPos start,Direction forward,int endGrade,int len
         if(mode==Mode.WET){
             var climb=Blocks.LADDER.defaultBlockState().setValue(LadderBlock.FACING,forward.getClockWise());
             for(int y=sea-2;y<=endGrade+2;y++){
-                put(out,at(length,-1,y),STONE,y==sea-2);
-                put(out,at(length,1,y),STONE,y==sea-2);
+                if(y==sea-2){put(out,at(length,-1,y),STONE,true);put(out,at(length,1,y),STONE,true);}
+                else {putShell(out,at(length,-1,y),STONE);putShell(out,at(length,1,y),STONE);}
                 if(y>=sea-1)put(out,at(length,0,y),y<=endGrade+1?climb.setValue(BlockStateProperties.WATERLOGGED,y<sea):AIR,false);
             }
         }else if(mode==Mode.OWNED_LANDING){

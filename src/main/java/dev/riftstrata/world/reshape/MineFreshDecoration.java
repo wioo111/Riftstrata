@@ -198,11 +198,12 @@ final class MineFreshDecoration {
             return face;
         }catch(RuntimeException|LinkageError unavailable){return false;}
     }
-    /** Reuse the original stock vine chain proof only for the two typed route
-     * states that were actually obstructed: dry AIR and dry ladder. */
-    boolean certifyRouteVine(BlockPos p,BlockState actual,BlockState expected){
+    /** Reuse the original stock vine chain proof on dry AIR, ladder,
+     * or explicitly typed full masonry side/roof shell (never a footing). */
+    boolean certifyRouteVine(BlockPos p,BlockState actual,BlockState expected,boolean shellRole){
         return (actual.is(Blocks.CAVE_VINES)||actual.is(Blocks.CAVE_VINES_PLANT))
-            &&(expected.isAir()||expected.is(Blocks.LADDER))&&expected.getFluidState().isEmpty()
+            &&(expected.isAir()||expected.is(Blocks.LADDER)||shellRole&&(expected.equals(Blocks.DEEPSLATE_BRICKS.defaultBlockState())||expected.equals(Blocks.COBBLESTONE.defaultBlockState()))
+                &&expected.isCollisionShapeFullBlock(net.minecraft.world.level.EmptyBlockGetter.INSTANCE,p))&&expected.getFluidState().isEmpty()
             &&certify(p,actual,expected);
     }
     boolean certify(BlockPos p,BlockState actual,BlockState expected){

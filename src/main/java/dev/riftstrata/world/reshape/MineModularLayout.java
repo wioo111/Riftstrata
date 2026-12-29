@@ -143,7 +143,7 @@ final class MineModularLayout {
         var out=new ArrayList<SurfaceRoute.Cell>();for(var c:cells){BlockState state=switch(c.kind()){
             case AIR->Blocks.AIR.defaultBlockState();case FLOOR->Blocks.DEEPSLATE_TILES.defaultBlockState();case WALL,ROOF->Blocks.DEEPSLATE_BRICKS.defaultBlockState();
             case STAIR_EAST,STAIR_WEST,STAIR_SOUTH,STAIR_NORTH->Blocks.DEEPSLATE_BRICK_STAIRS.defaultBlockState().setValue(StairBlock.FACING,switch(c.kind()){case STAIR_EAST->Direction.EAST;case STAIR_WEST->Direction.WEST;case STAIR_SOUTH->Direction.SOUTH;default->Direction.NORTH;});};
-            out.add(new SurfaceRoute.Cell(origin.offset(StructureTemplate.transform(pos(c.pos()),Mirror.NONE,turn,BlockPos.ZERO)),state.rotate(turn),c.foundation()));}
+            out.add(new SurfaceRoute.Cell(origin.offset(StructureTemplate.transform(pos(c.pos()),Mirror.NONE,turn,BlockPos.ZERO)),state.rotate(turn),c.foundation(),!c.foundation()&&(c.kind()==MineConnectorPlanner.Kind.WALL||c.kind()==MineConnectorPlanner.Kind.ROOF)));}
         return List.copyOf(out);
     }
 }

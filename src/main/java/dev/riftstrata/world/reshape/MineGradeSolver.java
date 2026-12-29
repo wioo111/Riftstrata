@@ -242,7 +242,7 @@ final class MineGradeSolver {
         var links=new ArrayList<Link>();for(var e:edges(profile)){work.op();var r=routes.get(e.id());if(r==null)return null;links.add(new Link(e.id(),r.feet()));}
         // The persisted independent typed validator is executed once, only
         // for the complete selected proposal (like the legacy V2 contract).
-        return MineGradeLayout.make(arm,profile.seam,profile.upper,profile.lower,mouth,profile.upperEast,profile.lowerEast,root,origin,global,placed,links,wetRail,wetRailVestibule,profile.railPort).orElse(null);
+        return MineGradeLayout.make(arm,profile.seam,profile.upper,profile.lower,mouth,profile.upperEast,profile.lowerEast,root,origin,global,placed,links,wetRail,wetRailVestibule,profile.railPort,true).orElse(null);
     }
     private MineGradeLayout tryChoice(Group group,Choice choice,List<Box> roster,int depth,Set<Choice> seen){
         if(!seen.add(choice))return null;work.node();var moved=roster.stream().map(b->b.translate(choice.delta())).toList();

@@ -19,7 +19,9 @@ def shaft(blob,height,bottom):
     roof={az(a,b,4)for a in range(front+1)for b in range(7)}
     for p in omitted:del cells[p]
     for p in piers|roof|{az(front,b,y)for b in range(7)for y in range(5)}:cells[p]=(WALL,{})
-    for b in (1,3,5):cells[az(front,b,2)]=('minecraft:glass',{})
+    for b in (1,3,5):
+        cells[az(front,b,2)]=('minecraft:glass',{})
+        for y in (1,3):cells[az(front,b,y)]=('minecraft:waxed_exposed_cut_copper',{})
     for p,(n,props)in list(cells.items()):
         if n=='minecraft:ladder':cells[p]=(FLOOR if p[1]in levels else AIR,{})
         if n=='minecraft:spruce_fence':cells[p]=(AIR,{})

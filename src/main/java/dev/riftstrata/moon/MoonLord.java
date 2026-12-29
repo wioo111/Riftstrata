@@ -106,7 +106,11 @@ public final class MoonLord extends Monster implements GeoEntity, dev.riftstrata
         if (organ == MoonAnatomy.CORE) return super.hurt(source, damage);
         lastHit[organ] = now;
         float before = organHp[organ];
-        organHp[organ] = MoonAnatomy.damage(before, damage);
+        // Eye HP bypasses LivingHurtEvent; CORE returned through it above.
+        // Cap at remaining HP so a valid large finite hit cannot overflow
+        // into infinity and be rejected by MoonAnatomy.damage.
+        float adjusted = Math.min(before, damage * dev.riftstrata.world.relics.RelicEvents.oldKingSealDirectFactor(this, source));
+        organHp[organ] = MoonAnatomy.damage(before, adjusted);
         if (organHp[organ] < before)
             dev.riftstrata.world.crafts.CraftCollections.recordContribution(this, source);
         world.sendParticles(ParticleTypes.END_ROD, parts[organ].getX(), parts[organ].getY() + .4, parts[organ].getZ(), 7, .22, .2, .22, .04);

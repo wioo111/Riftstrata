@@ -13,6 +13,7 @@ import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -164,14 +165,26 @@ public final class RelicEvents {
                     if (hitY >= box.minY + box.getYsize() * 2 / 3) factor *= 1.25f;
                 }
             } else if (relic == Relic.OLD_KING_SEAL) {
-                if (victim.getType().is(WildRelics.BOSSES)) factor *= 1.20f;
-                else if (victim instanceof Enemy) factor *= .85f;
+                factor *= oldKingSealVictimFactor(victim);
             }
         }
         if (victim instanceof ServerPlayer wearer && WildRelics.hasHollowMask(wearer)
             && source.getEntity() instanceof Enemy enemy && enemy instanceof Mob mob
             && !mob.getType().is(WildRelics.SPIRITS)) factor *= 1.15f;
         if (factor != 1) event.setAmount(event.getAmount() * factor);
+    }
+
+    private static float oldKingSealVictimFactor(LivingEntity victim) {
+        if (victim.getType().is(WildRelics.BOSSES)) return 1.20f;
+        return victim instanceof Enemy ? .85f : 1;
+    }
+
+    /** Direct anatomical damage that does not enter LivingHurtEvent.
+     * Never use this hook for a hit that delegates to LivingEntity.hurt. */
+    public static float oldKingSealDirectFactor(LivingEntity victim, DamageSource source) {
+        if (victim.level().isClientSide || !(source.getEntity() instanceof ServerPlayer attacker)
+            || WildRelics.equipped(attacker) != Relic.OLD_KING_SEAL) return 1;
+        return oldKingSealVictimFactor(victim);
     }
 
     @SubscribeEvent

@@ -163,6 +163,11 @@ public final class AdaptiveBuriedSites {
             if(layout.isGrade()&&routes.stream().anyMatch(r->!r.external()))return AdaptiveStockSurfaceStructure.Plan.absent();
             var piece=new AdaptiveSurfacePiece(c.structureTemplateManager(),moved,c.chunkPos(),family,routes,List.of(),List.of(),layout.wings(),List.of(),layout);
             if(!piece.validSurface())return AdaptiveStockSurfaceStructure.Plan.unknown();
+            // Last independent check of the full new authored/typed/external
+            // route write bounds. The safety floor is not a saved-layout rule.
+            // Foundation bearing (including native bedrock) may still be read
+            // below the source floor by the existing strict support path.
+            if(layout.isGrade()&&piece.getBoundingBox().minY()<dryTerrain.gradeWriteFloor().orElseThrow())return AdaptiveStockSurfaceStructure.Plan.absent();
             var plan=AdaptiveStockSurfaceStructure.Plan.complete(c,selected.host(),piece);var bounds=plan.protection().searchBounds();
             if(bounds.minX()<envelope.minX()||bounds.maxX()>envelope.maxX()||bounds.minZ()<envelope.minZ()||bounds.maxZ()>envelope.maxZ())return AdaptiveStockSurfaceStructure.Plan.unknown();
             if(layout.isGrade()&&!plan.protection().captureMineSupportStock(known.all()))return AdaptiveStockSurfaceStructure.Plan.unknown();

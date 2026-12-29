@@ -61,6 +61,7 @@ final class MineFreshDecoration {
             &&generator.getClass()==NoiseBasedChunkGenerator.class
             &&((NoiseBasedChunkGenerator)generator).generatorSettings().is(NoiseGeneratorSettings.OVERWORLD);
     }
+    boolean exactStockTile(){return stockFresh;}
     private boolean vine(){
         if(vine!=null)return vine;
         var level=region.getLevel();var placed=level.registryAccess().registryOrThrow(Registries.PLACED_FEATURE).get(id("cave_vines"));

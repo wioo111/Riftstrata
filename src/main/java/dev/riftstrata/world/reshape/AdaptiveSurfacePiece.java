@@ -779,7 +779,7 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
                 var keys=new TreeSet<Long>();for(var col:source.columns().values()){if(col.isEmpty())return NativeStructureProtection.Verdict.UNKNOWN;var p=world(col.get(0).local());keys.add(key(p.getX(),p.getZ()));}keys.addAll(routeColumns.keySet());if(keys.size()>MineDryTerrainMemo.MAX_COLUMNS)return NativeStructureProtection.Verdict.UNKNOWN;
                 var shaft=shaftConservation();var internal=new HashSet<BlockPos>();for(var row:mineLayout.worldCells(getPosition(),getRotation()))if(row.state().isAir())internal.add(row.pos());var rail=wetRailSeal();var bypass=railBypassSeal();
                 long rowsChecked=0;for(long k:keys){var p=BlockPos.of(k);int x=p.getX(),z=p.getZ();var rows=sourceColumn(source,x,z);var specials=routeColumns.get(k);var col=dryTerrain==null?context.chunkGenerator().getBaseColumn(x,z,context.heightAccessor(),context.randomState()):dryTerrain.column(x,z);
-                    if(rows!=null)for(var row:rows){if(++rowsChecked>250000)return NativeStructureProtection.Verdict.UNKNOWN;var at=world(row.local());if(at.getY()<min+1||at.getY()>max-1)return NativeStructureProtection.Verdict.CONFLICT;var observed=col.getBlock(at.getY());if(!modularNatural(observed)||shaftNoWrite.contains(at)||shaft!=null&&shaft.authored(row.local())&&!observed.getFluidState().isEmpty())return NativeStructureProtection.Verdict.CONFLICT;
+                    if(rows!=null)for(var row:rows){if(++rowsChecked>250000)return NativeStructureProtection.Verdict.UNKNOWN;var at=world(row.local());if(at.getY()<min+1||at.getY()>max-1)return NativeStructureProtection.Verdict.CONFLICT;var observed=col.getBlock(at.getY());if(!modularNatural(observed)||shaftNoWrite.contains(at)||shaft!=null&&shaft.authored(row.local())&&!observed.getFluidState().isEmpty()&&(row.tag()!=null||!shaft.sourceWaterOuterBrick(row.local(),row.state(),observed)))return NativeStructureProtection.Verdict.CONFLICT;
                         if(rail!=null){var local=railPoint(row.local());if(rail.sourceAir().contains(local)&&(rail.dryAir().contains(local)?!observed.getFluidState().isEmpty():!MineDryTerrainMemo.dryOrPureWater(observed))||rail.sourceShell().contains(local)&&!MineDryTerrainMemo.dryOrPureWater(observed))return NativeStructureProtection.Verdict.CONFLICT;}
                         if(bypass!=null){var local=railPoint(row.local());if(MineRailBypass.closedTubeFoot(local)&&!MineDryTerrainMemo.dryOrPureWater(observed))return NativeStructureProtection.Verdict.CONFLICT;if(bypass.air().contains(local)||bypass.full().contains(local)||bypass.fixtures().contains(local)){if(bypass.dryAir().contains(local)?!observed.getFluidState().isEmpty():!MineDryTerrainMemo.dryOrPureWater(observed))return NativeStructureProtection.Verdict.CONFLICT;}}}
                     if(specials!=null){var seen=new HashSet<BlockPos>();for(var row:specials){if(++rowsChecked>250000)return NativeStructureProtection.Verdict.UNKNOWN;var at=row.pos();if(!seen.add(at)||rows!=null&&containsY(rows,at.getY()-getPosition().getY())||at.getY()<min+1||at.getY()>max-1)return NativeStructureProtection.Verdict.CONFLICT;var observed=col.getBlock(at.getY());if(!modularNatural(observed))return NativeStructureProtection.Verdict.CONFLICT;
@@ -1164,11 +1164,14 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
         var allowed=(java.util.function.Predicate<BlockPos>)(p->inside.test(p)&&!forbidden.contains(p)&&freshReplaceable(region.getBlockState(p),proto,p,nativeFar));
         var stone=Blocks.COBBLESTONE.defaultBlockState();
         // Only exact authored body cells, never route/footing/extra writes.
-        var decoration=mineLayout!=null?new MineFreshDecoration(region,proto,generator):null;var rail=wetRailSeal();var bypass=railBypassSeal();Map<BlockPos,BlockState> railRetention=rail==null&&bypass==null?Map.of():new LinkedHashMap<>();
+        var decoration=mineLayout!=null?new MineFreshDecoration(region,proto,generator):null;var rail=wetRailSeal();var bypass=railBypassSeal();Map<BlockPos,BlockState> railRetention=rail==null&&bypass==null?Map.of():new LinkedHashMap<>();Set<BlockPos> shaftWaterShell=null;
         for(var row:expected.entrySet()){
             var q=row.getKey();if(!inside.test(q)||forbidden.contains(q)){hold(chunk,"protected source",q);return;}
             var current=region.getBlockState(q);
-            if(shaft!=null&&shaft.authored(row.getValue().local())&&!current.getFluidState().isEmpty()){hold(chunk,"shaft dry source prewrite",q);return;}
+            if(shaft!=null&&shaft.authored(row.getValue().local())&&!current.getFluidState().isEmpty()){
+                if(decoration==null||!decoration.exactStockTile()||row.getValue().tag()!=null||!shaft.sourceWaterOuterBrick(row.getValue().local(),row.getValue().state(),current)){hold(chunk,"shaft dry source prewrite",q);return;}
+                if(shaftWaterShell==null)shaftWaterShell=new HashSet<>();shaftWaterShell.add(q);
+            }
             if(rail!=null){var local=railPoint(row.getValue().local());boolean air=rail.sourceAir().contains(local),shell=rail.sourceShell().contains(local);
                 if(air||shell){if(air&&(rail.dryAir().contains(local)?!current.getFluidState().isEmpty():!MineDryTerrainMemo.dryOrPureWater(current))||shell&&!MineDryTerrainMemo.dryOrPureWater(current)||!wetRailRetainable(q,row.getValue().state())){hold(chunk,"wet rail source aperture prewrite",q);return;}railRetention.put(q,row.getValue().state());}}
             if(bypass!=null){var local=railPoint(row.getValue().local());if(MineRailBypass.closedTubeFoot(local)&&!MineDryTerrainMemo.dryOrPureWater(current)){hold(chunk,"mine rail bypass footing source",q);return;}if(bypass.air().contains(local)||bypass.full().contains(local)||bypass.fixtures().contains(local)){
@@ -1344,6 +1347,7 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
             if(geometry().orElse(null)!=geom){hold(chunk,"source identity changed at prewrite",getPosition());return;}
         }
         if(!Collections.disjoint(shaftNoWrite,terrain.keySet())||!Collections.disjoint(shaftNoWrite,expected.keySet())||!Collections.disjoint(shaftNoWrite,sourceLanding.keySet())||!Collections.disjoint(shaftNoWrite,mineSideOpening)||!Collections.disjoint(shaftNoWrite,railRetention.keySet())){hold(chunk,"shaft conservation write conflict",getPosition());return;}
+        if(shaftWaterShell!=null&&(!terrain.keySet().containsAll(shaftWaterShell)||!Collections.disjoint(shaftWaterShell,sourceLanding.keySet())||!Collections.disjoint(shaftWaterShell,mineSideOpening)||!Collections.disjoint(shaftWaterShell,railRetention.keySet()))){hold(chunk,"shaft water shell late write conflict",getPosition());return;}
         // Exact bounded local preservation receipt, no chunk lookup and no
         // persistent world cache. The native fossil may be unknown/unrelated;
         // every actual state in this no-write pocket is preserved regardless.
@@ -1355,7 +1359,7 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
         }
         for(var row:terrain.entrySet())if(!expected.containsKey(row.getKey())&&!equivalent(region.getBlockState(row.getKey()),row.getValue())){hold(chunk,"terrain readback",row.getKey());return;}
         for(var row:expected.entrySet()){
-            var p=row.getKey();var cell=row.getValue();if(!equivalent(region.getBlockState(p),cell.state())){hold(chunk,"source readback",p);return;}
+            var p=row.getKey();var cell=row.getValue();var now=region.getBlockState(p);if(shaftWaterShell!=null&&shaftWaterShell.contains(p)?!now.equals(cell.state()):!equivalent(now,cell.state())){hold(chunk,"source readback",p);return;}
             if(cell.tag()!=null){var be=region.getBlockEntity(p);if(be==null||!cell.tag().getString("id").equals(be.saveWithFullMetadata().getString("id"))){hold(chunk,"source block entity missing",p);return;}
                 var n=be.saveWithoutMetadata();if(cell.tag().contains("LootTable",Tag.TAG_STRING)&&!cell.tag().getString("LootTable").equals(n.getString("LootTable"))
                     ||cell.tag().contains("Items",Tag.TAG_LIST)&&!cell.tag().getList("Items",Tag.TAG_COMPOUND).equals(n.getList("Items",Tag.TAG_COMPOUND))
@@ -1378,6 +1382,7 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
             for(var e:shaftBefore.entrySet())if(!supplied.getBlockState(e.getKey()).equals(e.getValue())){hold(chunk,"shaft conservation state changed",e.getKey());return;}
             int beams=0,roots=0;for(var p:shaft.spans())if(new ChunkPos(world(p)).equals(chunk))beams++;for(var p:shaft.anchors())if(new ChunkPos(world(p)).equals(chunk))roots++;
             if(!shaftBefore.isEmpty()||beams!=0||roots!=0)LOG.info("RIFTSTRATA_MINE_SHAFT_CONSERVATION root={} chunk={} mask={} bones={} spans={} roots={} digest={}",root,chunk,shaftBefore.size(),shaftBefore.values().stream().filter(s->s.is(Blocks.BONE_BLOCK)).count(),beams,roots,mineLayout.digest());
+            if(shaftWaterShell!=null&&!shaftWaterShell.isEmpty())LOG.info("RIFTSTRATA_MINE_SHAFT_WATER_SHELL root={} chunk={} rows={} digest={}",root,chunk,shaftWaterShell.size(),mineLayout.digest());
         }
         for(var r:residents)if(residentCount(proto,r,false)!=1||residentCount(proto,r,true)!=1){hold(chunk,"native entity readback",world(r.local()));return;}
         for(var p:contacts){var now=region.getBlockState(p);if(!(mineLayout!=null?modularBearing(now,region,p):bearing(now,region,p))&&!(mineLayout!=null&&fossils.retains(p,now))){hold(chunk,"foundation contact lost",p);return;}}

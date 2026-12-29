@@ -23,10 +23,30 @@ final class MineShaftConservation {
         BlockPos at(BlockPos local){var q=part.actual(new Point(local.getX(),local.getY(),local.getZ()));return new BlockPos(q.x(),q.y(),q.z());}
         BlockPos local(BlockPos p){var q=MineGradeLayout.rotate(MineGradeLayout.sub(new Point(p.getX(),p.getY(),p.getZ()),part.origin()),MineModularLayout.inverse(part.turn()));return new BlockPos(q.x(),q.y(),q.z());}
         boolean authored(BlockPos p){return p.getX()>=box.x0()&&p.getX()<=box.x1()&&p.getY()>=box.y0()&&p.getY()<=box.y1()&&p.getZ()>=box.z0()&&p.getZ()<=box.z1()&&profile.rows().containsKey(local(p));}
+        /** Only the immutable exterior side/roof masonry skin. Interior decks,
+         * open doors, structural mask roofs, lower pier/header band y0..4
+         * and all native base feet stay dry. */
+        boolean outerBrick(BlockPos p,BlockState expected){
+            if(!BRICK.equals(expected)||p.getX()<box.x0()||p.getX()>box.x1()||p.getY()<box.y0()||p.getY()>box.y1()||p.getZ()<box.z0()||p.getZ()>box.z1())return false;
+            var q=local(p);int x=q.getX(),y=q.getY(),z=q.getZ(),h=part.size().y();
+            if(y<=4||x!=0&&x!=6&&z!=0&&z!=6&&y!=h-1||!BRICK.equals(profile.rows().get(q)))return false;
+            if(profile.omitted().contains(q)||profile.spans().contains(q)||profile.footings().contains(q)||profile.anchors().contains(q))return false;
+            boolean east=part.asset().equals(asset(h,true,true)),lower=east?x==6&&z>=2&&z<=4:z==6&&x>=2&&x<=4;
+            return !(lower&&y<=3||z==0&&x>=2&&x<=4&&y>=h-5&&y<=h-2);
+        }
     }
     record Proof(List<Selected> shafts,Set<BlockPos> omitted,Set<BlockPos> spans,Set<BlockPos> footings,Set<BlockPos> anchors){
         Proof{shafts=List.copyOf(shafts);omitted=Set.copyOf(omitted);spans=Set.copyOf(spans);footings=Set.copyOf(footings);anchors=Set.copyOf(anchors);}
         boolean authored(BlockPos at){for(var shaft:shafts)if(shaft.authored(at))return true;return false;}
+        /** Exact pure native source water may yield to this one dry full shell
+         * role. No other block or fluid, no omitted pocket or support, and no
+         * path cell gets this permission. Caller must still own the fresh row. */
+        boolean sourceWaterOuterBrick(BlockPos at,BlockState expected,BlockState observed){
+            if(!observed.equals(Blocks.WATER.defaultBlockState())||!observed.getFluidState().is(net.minecraft.world.level.material.Fluids.WATER)||!observed.getFluidState().isSource()
+                ||!BRICK.equals(expected)||expected.hasBlockEntity()||expected.hasProperty(BlockStateProperties.WATERLOGGED)||!expected.getFluidState().isEmpty()
+                ||!expected.isCollisionShapeFullBlock(net.minecraft.world.level.EmptyBlockGetter.INSTANCE,at))return false;
+            for(var shaft:shafts)if(shaft.outerBrick(at,expected))return true;return false;
+        }
     }
     private static BlockPos az(boolean south,int a,int b,int y){return south?new BlockPos(b,y,a):new BlockPos(a,y,b);}
     static String asset(int height,boolean east,boolean conserve){return MineGradeLayout.GRADE+"shaft_"+height+"_"+(east?"east":"south")+(conserve?SUFFIX:"");}

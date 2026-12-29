@@ -34,6 +34,10 @@ public final class BadlandsProductionAtmosphere {
     private static final BlockPos CACHE=new BlockPos(110,10,8),ALARM=new BlockPos(109,35,121);
     private static final List<String> NAMES=List.of("approach","gate","window","saloon","alarm","court","cells","chapel","station","mine","bridge","pit","hall","cache","bank_vault");
     private static final int BANK_VAULT=14;
+    // The authored gate warning begins one short road section before the
+    // actual entrance. Keep the original gate volume and all source sites;
+    // this owned local strip joins the approach without alerting the town.
+    private static final AABB GATE_LEAD_IN=new AABB(93,34,162,112,40,168);
     private static final Set<String> SOUNDS=Set.of("wind","bell","chain","creak","drip","step","latch","stone");
     private static final int READY_WAIT=200;
     private static final org.slf4j.Logger LOG=com.mojang.logging.LogUtils.getLogger();
@@ -172,7 +176,14 @@ public final class BadlandsProductionAtmosphere {
         }return false;
     }
     private static boolean trigger(Event e,ServerPlayer p,BadlandsProductionTown.Instance i,TownState s){
-        if(!i.world(e.area()).intersects(p.getBoundingBox()))return false;
+        boolean gate=e.name().equals("gate");
+        if(!i.world(e.area()).intersects(p.getBoundingBox())&&
+                !(gate&&i.world(GATE_LEAD_IN).intersects(p.getBoundingBox())))return false;
+        // A warning may only arm if the existing two gate sites have a live
+        // survival owner in their normal bounded radius. Peaceful and disabled
+        // natural spawning neither warn nor consume this one-time encounter.
+        if(gate&&(p instanceof net.minecraftforge.common.util.FakePlayer||
+                !BadlandsProductionEncounters.gateBothSitesEligible(p.serverLevel(),i)))return false;
         if(e.name().equals("cache"))return s!=null&&s.reward;
         if(e.id()==BANK_VAULT)return !(p instanceof net.minecraftforge.common.util.FakePlayer)&&(s==null||s.vaultAllowed)
                 &&BadlandsProductionEncounters.vaultState(p.serverLevel(),i)==BadlandsProductionEncounters.VaultState.UNTOUCHED;
@@ -274,6 +285,14 @@ public final class BadlandsProductionAtmosphere {
                     boolean start=false;for(var p:row.getValue())if(trigger(e,p,i,t)){start=true;break;}
                     if(!start)continue;t=town(d,i,true);if(t==null)break;slot=new Slot(e.spawnCount());t.slots.put(e.id(),slot);
                     LOG.info("RIFTSTRATA_BADLANDS_CHAIN root={} event={}",i.root(),e.name());
+                }
+                // An entrance warning without an actual committed guard
+                // must not consume the encounter when its owner retreats.
+                // Committed/retried/completed slots retain their original
+                // one-shot state and all other events keep their old timing.
+                if(e.name().equals("gate")&&!slot.committed&&!slot.complete&&slot.elapsed>=e.spawnTick()
+                        &&!BadlandsProductionEncounters.gateHasLiveOwner(level,i)){
+                    t.slots.remove(e.id());d.setDirty();continue;
                 }
                 if(!slot.complete)advance(level,d,t,e,slot);
             }

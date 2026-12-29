@@ -110,6 +110,31 @@ public final class BadlandsProductionEncounters {
         return l.getDifficulty()!=Difficulty.PEACEFUL&&l.getGameRules().getBoolean(net.minecraft.world.level.GameRules.RULE_DOMOBSPAWNING)
                 &&liveNear(l,p,40);
     }
+    /** The existing gate pair only: do not arm or consume a prewarning
+     * when the original two local guards have no live survival owner. No
+     * chunk tickets, new radius, entity search or extra spawn attempt. */
+    private static boolean gateSiteHasLiveOwner(ServerLevel l,BlockPos p){
+        return l.getDifficulty()!=Difficulty.PEACEFUL&&l.getGameRules().getBoolean(net.minecraft.world.level.GameRules.RULE_DOMOBSPAWNING)
+                &&l.players().stream().anyMatch(a->a.isAlive()&&!(a instanceof net.minecraftforge.common.util.FakePlayer)
+                &&a.gameMode.getGameModeForPlayer()==net.minecraft.world.level.GameType.SURVIVAL
+                &&a.distanceToSqr(p.getX()+.5,p.getY()+.5,p.getZ()+.5)<=40*40);
+    }
+    static boolean gateBothSitesEligible(ServerLevel l,BadlandsProductionTown.Instance i){
+        var sites=Source.SITES.get("gate");
+        return i.valid()&&sites!=null&&sites.size()==2&&sites.stream().allMatch(site->gateSiteHasLiveOwner(l,i.world(site.local())));
+    }
+    static boolean gateHasLiveOwner(ServerLevel l,BadlandsProductionTown.Instance i){
+        var sites=Source.SITES.get("gate");
+        // Any remaining eligible ordinary player at either site keeps the
+        // warned encounter alive, including when another player retreats.
+        return i.valid()&&sites!=null&&sites.size()==2&&sites.stream().anyMatch(site->gateSiteHasLiveOwner(l,i.world(site.local())));
+    }
+    private static boolean siteEligible(ServerLevel l,String area,BlockPos p){
+        // Do not let a FakePlayer keep a single gate site eligible after its
+        // real owner retreated while a different real player remains nearby.
+        // Non-gate sites and original near-four collision handling stay exact.
+        return "gate".equals(area)?gateSiteHasLiveOwner(l,p):eligible(l,p);
+    }
     public static boolean awaitingEntityTicks(ServerLevel l,BadlandsProductionTown.Instance i,String area,int n){
         var sites=Source.SITES.get(area);
         if(sites==null||n<0||n>=sites.size()||!i.valid())return false;
@@ -118,14 +143,14 @@ public final class BadlandsProductionEncounters {
             if(!eligible(l,p)||!vaultPlayerPresent(l,i))return false;
             if(vaultState(l,i)==VaultState.UNRESOLVED)return true;
         }
-        return eligible(l,p)&&(!l.isPositionEntityTicking(p)||!owns(l,i,p));
+        return siteEligible(l,area,p)&&(!l.isPositionEntityTicking(p)||!owns(l,i,p));
     }
     public static Attempt attempt(ServerLevel l,BadlandsProductionTown.Instance i,String area,int siteIndex){
         var sites=Source.SITES.get(area);if(sites==null||siteIndex<0||siteIndex>=sites.size()||!i.valid())return Attempt.SKIP;
         var site=sites.get(siteIndex);var p=i.world(site.local());UUID id=uuid(l,i,area,siteIndex);
         // Entity-ticking is required before consulting the native UUID index.
         // No tickets are ever requested. Retrying the same exact site is safe.
-        if(!eligible(l,p))return Attempt.SKIP;
+        if(!siteEligible(l,area,p))return Attempt.SKIP;
         if(VAULT.equals(area)){
             if(!vaultPlayerPresent(l,i))return Attempt.SKIP;
             var vault=vaultState(l,i);

@@ -1119,7 +1119,18 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
             var current=region.getBlockState(q);
             if(rail!=null){var local=railPoint(row.getValue().local());boolean air=rail.sourceAir().contains(local),shell=rail.sourceShell().contains(local);
                 if(air||shell){if(air&&(rail.dryAir().contains(local)?!current.getFluidState().isEmpty():!MineDryTerrainMemo.dryOrPureWater(current))||shell&&!MineDryTerrainMemo.dryOrPureWater(current)||!wetRailRetainable(q,row.getValue().state())){hold(chunk,"wet rail source aperture prewrite",q);return;}railRetention.put(q,row.getValue().state());}}
-            if(bypass!=null){var local=railPoint(row.getValue().local());if(MineRailBypass.closedTubeFoot(local)&&!MineDryTerrainMemo.dryOrPureWater(current)){hold(chunk,"mine rail bypass footing source",q);return;}if(bypass.air().contains(local)||bypass.full().contains(local)||bypass.fixtures().contains(local)){if((bypass.dryAir().contains(local)?!current.getFluidState().isEmpty():!MineDryTerrainMemo.dryOrPureWater(current))||!wetRailRetainable(q,row.getValue().state())){hold(chunk,"mine rail bypass source prewrite",q);return;}railRetention.put(q,row.getValue().state());}}
+            if(bypass!=null){var local=railPoint(row.getValue().local());if(MineRailBypass.closedTubeFoot(local)&&!MineDryTerrainMemo.dryOrPureWater(current)){hold(chunk,"mine rail bypass footing source",q);return;}if(bypass.air().contains(local)||bypass.full().contains(local)||bypass.fixtures().contains(local)){
+                var authored=row.getValue().state();
+                boolean safe=bypass.dryAir().contains(local)?current.getFluidState().isEmpty():MineDryTerrainMemo.dryOrPureWater(current);
+                // Exact full sealed shell only. Never authorize an aperture,
+                // fixture, footing, unknown fluid or a foreign/old cell.
+                if(!safe&&bypass.full().contains(local)&&!MineRailBypass.closedTubeFoot(local)&&row.getValue().tag()==null
+                        &&wetRailRetainable(q,authored)&&decoration!=null&&decoration.certifyWetLichenShell(q,current,authored)){
+                    safe=true;LOG.info("RIFTSTRATA_MINE_FRESH_DECORATION_PROOF root={} chunk={} lane=bypass_full cell={} actual={} expected={}",root,chunk,q,current,authored);
+                }
+                if(!safe||!wetRailRetainable(q,authored)){LOG.warn("RIFTSTRATA_MINE_RAIL_PREWRITE_STATE root={} chunk={} cell={} actual={} expected={}",root,chunk,q,current,authored);hold(chunk,"mine rail bypass source prewrite",q);return;}
+                railRetention.put(q,authored);
+            }}
             if(!replaceable(current)&&!(decoration!=null&&row.getValue().tag()==null&&!row.getValue().state().hasBlockEntity()&&decoration.certify(q,current,row.getValue().state()))){hold(chunk,"protected source",q);return;}
             if(!current.getFluidState().isEmpty()&&full(row.getValue().state(),region,q)&&!add(terrain,q,row.getValue().state())){hold(chunk,"wet shell conflict",q);return;}
         }
@@ -1173,7 +1184,16 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
         var special=new LinkedHashMap<BlockPos,SurfaceRoute.Cell>();for(var row:routeIndex().byTile().getOrDefault(chunk.toLong(),List.of())){
             if(rail!=null&&rail.route().containsKey(railLocal(row.pos()))){if(!inside.test(row.pos())||forbidden.contains(row.pos())||!MineDryTerrainMemo.dryOrPureWater(region.getBlockState(row.pos()))||!wetRailRetainable(row.pos(),row.state())||railRetention.putIfAbsent(row.pos(),row.state())!=null){hold(chunk,"wet rail typed prewrite",row.pos());return;}}
             if(bypass!=null&&bypass.route().containsKey(railLocal(row.pos()))){var current=region.getBlockState(row.pos());if(bypass.route().get(railLocal(row.pos()))==MineConnectorPlanner.Kind.AIR?!current.getFluidState().isEmpty():!MineDryTerrainMemo.dryOrPureWater(current)){hold(chunk,"mine rail bypass dry route prewrite",row.pos());return;}}
-            if(special.putIfAbsent(row.pos(),row)!=null||expected.containsKey(row.pos())||!allowed.test(row.pos())||!add(terrain,row.pos(),row.state())){hold(chunk,"typed route protected or overlap",row.pos());return;}
+            if(special.putIfAbsent(row.pos(),row)!=null||expected.containsKey(row.pos())){hold(chunk,"typed route protected or overlap",row.pos());return;}
+            boolean routeAllowed=allowed.test(row.pos());
+            if(!routeAllowed&&family.gradeMine()&&decoration!=null&&inside.test(row.pos())&&!forbidden.contains(row.pos())){
+                var current=region.getBlockState(row.pos());
+                if(decoration.certifyRouteVine(row.pos(),current,row.state())){
+                    routeAllowed=true;LOG.info("RIFTSTRATA_MINE_FRESH_DECORATION_PROOF root={} chunk={} lane=typed_route cell={} actual={} expected={}",root,chunk,row.pos(),current,row.state());
+                }
+                else LOG.warn("RIFTSTRATA_MINE_ROUTE_PREWRITE_STATE root={} chunk={} cell={} actual={} expected={}",root,chunk,row.pos(),current,row.state());
+            }
+            if(!routeAllowed||!add(terrain,row.pos(),row.state())){hold(chunk,"typed route protected or overlap",row.pos());return;}
         }
         if((rail!=null||bypass!=null)&&(!Collections.disjoint(railRetention.keySet(),mineSideOpening)||!Collections.disjoint(railRetention.keySet(),sourceLanding.keySet()))){hold(chunk,"wet rail late source edit overlap",getPosition());return;}
         if(mineLayout!=null){

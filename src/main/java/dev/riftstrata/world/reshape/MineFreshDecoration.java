@@ -2,12 +2,15 @@ package dev.riftstrata.world.reshape;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.HolderSet;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.WorldGenRegion;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.MultifaceBlock;
 import net.minecraft.world.level.block.CaveVinesBlock;
 import net.minecraft.world.level.block.CaveVines;
 import net.minecraft.util.random.SimpleWeightedRandomList;
@@ -29,11 +32,13 @@ import net.minecraft.world.level.levelgen.NoiseGeneratorSettings;
 import net.minecraft.world.level.levelgen.feature.Feature;
 import net.minecraft.world.level.levelgen.feature.configurations.BlockColumnConfiguration;
 import net.minecraft.world.level.levelgen.feature.configurations.GeodeConfiguration;
+import net.minecraft.world.level.levelgen.feature.configurations.MultifaceGrowthConfiguration;
 import net.minecraft.world.level.levelgen.feature.configurations.UnderwaterMagmaConfiguration;
 import net.minecraft.world.level.levelgen.feature.stateproviders.BlockStateProvider;
 import net.minecraft.world.level.levelgen.feature.stateproviders.SimpleStateProvider;
 import net.minecraft.world.level.levelgen.feature.stateproviders.WeightedStateProvider;
 import net.minecraft.world.level.levelgen.feature.stateproviders.RandomizedIntStateProvider;
+import net.minecraft.world.level.material.Fluids;
 
 /** Exact authored-body decoration conflicts in a new native owned Mine.
  * Does not authorize ordinary replacement, native stock, old/user blocks,
@@ -44,6 +49,8 @@ final class MineFreshDecoration {
     private final boolean stockFresh;
     private Boolean vine;
     private PlacedFeature vinePlacement;
+    private Boolean lichen;
+    private PlacedFeature lichenPlacement;
     private static ResourceLocation id(String n){return new ResourceLocation("minecraft",n);}
     MineFreshDecoration(WorldGenRegion region,ProtoChunk chunk,ChunkGenerator generator){
         this.region=region;this.chunk=chunk;
@@ -148,6 +155,55 @@ final class MineFreshDecoration {
             }
         }
         return false;
+    }
+    /** Only the observed vanilla waterlogged growth, never arbitrary fluid or
+     * waterlogged construction. The caller owns an exact dry full bypass shell. */
+    private boolean lichen(){
+        if(lichen!=null)return lichen;
+        lichen=false;
+        var level=region.getLevel();
+        var placed=level.registryAccess().registryOrThrow(Registries.PLACED_FEATURE).get(id("glow_lichen"));
+        var configured=level.registryAccess().registryOrThrow(Registries.CONFIGURED_FEATURE).get(id("glow_lichen"));
+        if(placed==null||configured==null||placed.feature().value()!=configured
+                ||configured.feature()!=Feature.MULTIFACE_GROWTH||!(configured.config() instanceof MultifaceGrowthConfiguration c))return false;
+        var exactConfig=new MultifaceGrowthConfiguration((MultifaceBlock)Blocks.GLOW_LICHEN,20,true,true,true,.5F,
+            HolderSet.direct(Block::builtInRegistryHolder,Blocks.STONE,Blocks.ANDESITE,Blocks.DIORITE,Blocks.GRANITE,
+                Blocks.DRIPSTONE_BLOCK,Blocks.CALCITE,Blocks.TUFF,Blocks.DEEPSLATE));
+        var ops=RegistryOps.create(JsonOps.INSTANCE,level.registryAccess());
+        var observed=MultifaceGrowthConfiguration.CODEC.encodeStart(ops,c).result();
+        var exact=MultifaceGrowthConfiguration.CODEC.encodeStart(ops,exactConfig).result();
+        lichen=observed.isPresent()&&exact.isPresent()&&observed.get().equals(exact.get());
+        if(lichen)lichenPlacement=placed;
+        return lichen;
+    }
+    boolean certifyWetLichenShell(BlockPos p,BlockState actual,BlockState expected){
+        if(!stockFresh||!new ChunkPos(p).equals(chunk.getPos())||!actual.is(Blocks.GLOW_LICHEN)
+                ||!actual.getFluidState().is(Fluids.WATER)||!actual.getFluidState().isSource()
+                ||actual.hasBlockEntity()||expected.hasBlockEntity()||!expected.getFluidState().isEmpty()
+                ||!expected.isCollisionShapeFullBlock(net.minecraft.world.level.EmptyBlockGetter.INSTANCE,p))return false;
+        try{
+            if(!lichen()||!chunk.getNoiseBiome(p.getX()>>2,p.getY()>>2,p.getZ()>>2).value().getGenerationSettings().hasFeature(lichenPlacement))return false;
+            boolean face=false;
+            for(Direction d:Direction.values())if(MultifaceBlock.hasFace(actual,d)){
+                var q=p.relative(d);
+                if(!new ChunkPos(q).equals(chunk.getPos())||q.getY()<chunk.getMinBuildHeight()||q.getY()>=chunk.getMaxBuildHeight())return false;
+                var support=chunk.getBlockState(q);
+                if(!(support.is(Blocks.STONE)||support.is(Blocks.ANDESITE)||support.is(Blocks.DIORITE)
+                        ||support.is(Blocks.GRANITE)||support.is(Blocks.DRIPSTONE_BLOCK)||support.is(Blocks.CALCITE)
+                        ||support.is(Blocks.TUFF)||support.is(Blocks.DEEPSLATE))
+                        ||!support.getFluidState().isEmpty()||support.hasBlockEntity()
+                        ||!support.isCollisionShapeFullBlock(chunk,q))return false;
+                face=true;
+            }
+            return face;
+        }catch(RuntimeException|LinkageError unavailable){return false;}
+    }
+    /** Reuse the original stock vine chain proof only for the two typed route
+     * states that were actually obstructed: dry AIR and dry ladder. */
+    boolean certifyRouteVine(BlockPos p,BlockState actual,BlockState expected){
+        return (actual.is(Blocks.CAVE_VINES)||actual.is(Blocks.CAVE_VINES_PLANT))
+            &&(expected.isAir()||expected.is(Blocks.LADDER))&&expected.getFluidState().isEmpty()
+            &&certify(p,actual,expected);
     }
     boolean certify(BlockPos p,BlockState actual,BlockState expected){
         if(!stockFresh||!new ChunkPos(p).equals(chunk.getPos())||expected.hasBlockEntity()||actual.hasBlockEntity()||!actual.getFluidState().isEmpty())return false;

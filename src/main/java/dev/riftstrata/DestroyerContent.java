@@ -141,7 +141,8 @@ public final class DestroyerContent {
                 if (cast != PrismCastGate.Outcome.FIRED) return InteractionResultHolder.fail(stack);
                 end=server.clip(new ClipContext(start,end,ClipContext.Block.COLLIDER,ClipContext.Fluid.NONE,caster)).getLocation();
                 var target=ProjectileUtil.getEntityHitResult(server,caster,start,end,new AABB(start,end).inflate(.55),
-                    e->e instanceof LivingEntity living && living.isAlive() && e instanceof Enemy && e.isPickable());
+                    e->(e instanceof dev.riftstrata.moon.MoonPart && e.isPickable())
+                        || e instanceof LivingEntity living && living.isAlive() && e instanceof Enemy && e.isPickable());
                 if(target!=null && target.getEntity() instanceof LivingEntity living) {
                     float health = living.getHealth(), absorption = living.getAbsorptionAmount();
                     boolean accepted = living.hurt(caster.damageSources().indirectMagic(caster,caster),
@@ -149,6 +150,13 @@ public final class DestroyerContent {
                     end=target.getLocation();
                     if (accepted && (living.getHealth() < health || living.getAbsorptionAmount() < absorption))
                         server.sendParticles(ParticleTypes.CRIT, end.x, end.y, end.z, 5, .15, .15, .15, .05);
+                } else if(target!=null && target.getEntity() instanceof dev.riftstrata.moon.MoonPart organ) {
+                    // Parts own the vulnerability gate and organ damage cues. The
+                    // single ray contact never damages the invulnerable parent or
+                    // reaches a second target behind the selected organ.
+                    organ.hurt(caster.damageSources().indirectMagic(caster,caster),
+                        ProgressionContent.spellDamage(caster,stack,14f));
+                    end=target.getLocation();
                 }
                 for(int i=1;i<=18;i++) {
                     var at=start.lerp(end,i/18d);

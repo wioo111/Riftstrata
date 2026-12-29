@@ -8,7 +8,15 @@ from check_abyss import nbt_lite
 j=R/'src/main/java/dev/riftstrata/world'
 piece=(j/'reshape/AdaptiveSurfacePiece.java').read_text();helper=(j/'reshape/AdaptiveBuriedSites.java').read_text()
 assert 'if(sourceClear)for(int y=cut' in piece and 'if(!family.buried()){' in piece
-assert 'rootOrigin(r,turn)' in piece and 'rootOrigin(root,getRotation())' in piece
+# A shared native origin predicate now protects both persisted and live
+# identity. Legacy families must still take exact root origin; only the
+# explicitly bounded mine families may use the modular-host path.
+assert 'var original=f.rootOrigin(root,turn)' in piece and 'if(origin.atY(0).equals(original))return true;' in piece
+assert 'if(!f.mineComplex()||Math.abs(dx)>MINE_LOCAL_SHIFT||Math.abs(dz)>MINE_LOCAL_SHIFT' in piece
+assert '||groundDelta!=1||origin.getY()<-30||origin.getY()>-13)return false;' in piece
+assert 'return (x>>4)==root.x&&(z>>4)==root.z;' in piece
+assert 'originMatches(f,r,origin,turn,ground)' in piece and 'originMatches(family,root,getPosition(),getRotation(),getGroundLevelDelta())' in piece
+assert 'modular?!MineModularLayout.mainHost(' in piece and 'mineLayout!=null?!MineModularLayout.mainHost(' in piece
 assert 'survey.checkStock' in helper and 'survey.checkHigher' in helper and 'SurfaceRoute.adapt' in helper
 assets=[('expansion_prison_extended_0',9,7,33,10,5255,6),('expansion_prison_extended_1',14,7,33,10,5255,6),('expansion_corrupt_altar_0',5,13,19,17,5263,0),('expansion_corrupt_altar_1',13,13,19,17,5263,0),('library_courtyard_0',9,7,19,8,3496,1),('library_courtyard_1',14,7,19,8,3496,1)]
 def rot(x,z,r):return [(x,z),(-z,x),(-x,-z),(z,-x)][r]

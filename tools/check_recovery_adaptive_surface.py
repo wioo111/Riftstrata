@@ -8,11 +8,21 @@ from check_abyss import nbt_lite
 piece=(J/'AdaptiveSurfacePiece.java').read_text();structure=(J/'AdaptiveStockSurfaceStructure.java').read_text();route=(J/'SurfaceRoute.java').read_text();proof=(J/'AdaptiveSurfaceWitness.java').read_text()
 assert 'extends PoolElementStructurePiece' in piece and 'getElement()' in piece and 'source.getGroundLevelDelta()' in piece
 assert all(t in piece for t in ('ChunkStatus.CARVERS,false','ImposterProtoChunk','isOldNoiseGeneration','no exact native reference','foreign metadata unavailable','nativeTerrain','source readback','residentCount','stockProcessor()','getAllReferences','StructurePlaceSettings','setKnownShape(true)','AdaptiveSurfaceWitness.verified'))
-assert 'setIgnoreEntities(false)' in piece and 'setFinalizeEntities(true)' in piece and 'setKeepLiquids(false)' in piece
+# Exact native admission for existing residents remains unchanged; only
+# the finite modern Crimson roster honours vanilla Peaceful/mob-spawn
+# rules. The same predicate controls source residents and template settings.
+assert 'boolean residentAdmission=!family.complexCrimson()||region.getLevel().getDifficulty()!=net.minecraft.world.Difficulty.PEACEFUL' in piece
+assert '&&region.getLevel().getGameRules().getBoolean(GameRules.RULE_DOMOBSPAWNING)' in piece
+assert 'if(residentAdmission)for(var r:geom.residents())' in piece
+assert 'setIgnoreEntities(!residentAdmission)' in piece and 'setFinalizeEntities(true)' in piece and 'setKeepLiquids(false)' in piece
+assert 'residentCount(proto,r,false)!=0' in piece and 'residentCount(proto,r,false)!=1||residentCount(proto,r,true)!=1' in piece
 assert 'r.getMinBlockX()' in piece and 'r.getMinBlockZ()' in piece and 'neutralFrame(tag)' in piece
 assert 'NativeStructureProtection.begin(c' in structure and 'survey.checkStock' in structure and 'survey.checkHigher' in structure and 'protection::relation' in structure
 assert 'JigsawPlacement.addPieces' in structure and 'stub.position()' in structure and 'c.validBiome()'in structure and 'r.move(0,y-original,0)'in structure
-assert 'var raw=JigsawPlacement.addPieces' in structure and 'gate()?0:-5' in structure and 'gate()?16:48' in structure
+# Hunting camp is the sole bounded added surface family. Keep the
+# original gate/village root and size, while testing its specific radius.
+assert 'var raw=JigsawPlacement.addPieces' in structure and 'gate()?0:-5' in structure and 'gate()?16:camp?32:48' in structure
+assert 'boolean camp=family==AdaptiveSurfacePiece.Family.FOREST_HUNTING_CAMP' in structure
 assert 'startPool.value().size()==1' in structure and 'canonicalPool()' in structure
 assert 'Mode.OWNED_LANDING' in route and 'Mode.WET' in route and 'Blocks.LADDER' in route and 'Blocks.COBBLESTONE_STAIRS' in route
 assert 'getReferencesForStructure' in proof and 'ChunkDataEvent.Save' in proof and 'ChunkDataEvent.Load' in proof
@@ -25,7 +35,22 @@ for family,(asset,size,rows,be,residents)in assets.items():
  cells={tuple(r['pos']):raw['palette'][r['state']]for r in raw['blocks']};assert len(cells)==rows
  tags={tuple(r['pos']):r['nbt']for r in raw['blocks']if 'nbt'in r};assert len(tags)==be
  cfg=json.loads((D/'worldgen/structure'/f'{family if family=="far_rift_gate" else "long_night/"+family}.json').read_text())
- assert cfg['type']=='riftstrata:adaptive_stock_surface' and cfg['family']==family and cfg['terrain_adaptation']=='none'
+ assert cfg['terrain_adaptation']=='none'
+ if family=='lost_village':
+  # Expanded production has its own active writer. Keep the legacy NBT
+  # and pool check for compatibility, but distinguish current dispatch.
+  assert cfg['type']=='riftstrata:lost_village_production' and 'family' not in cfg and 'start_pool' not in cfg
+  assert 'AdaptiveSurfacePiece.Family.LOST' in structure
+  new_writer=(J.parent/'lostvillage/LostVillageProductionStructure.java').read_text()
+  assert 'TYPES.register("lost_village_production"' in new_writer
+  mod_entry=(J.parent.parent/'Riftstrata.java').read_text()
+  assert 'LostVillageProductionStructure.register(bus)' in mod_entry and 'LostVillageProductionPiece.register(bus)' in mod_entry
+  assert 'DeferredRegister.create(Registries.STRUCTURE_TYPE,"riftstrata")' in new_writer and 'StructureType<?> type(){return TYPE.get();}' in new_writer
+  new_piece=(J.parent/'lostvillage/LostVillageProductionPiece.java').read_text()
+  assert 'TYPES.register("lost_village_production_piece"' in new_piece and 'TYPES.register(bus)' in new_piece
+
+ else:
+  assert cfg['type']=='riftstrata:adaptive_stock_surface' and cfg['family']==family
  pool=json.loads((D/'worldgen/template_pool'/f'{asset}.json').read_text())['elements'];assert len(pool)==1 and pool[0]['weight']==1 and pool[0]['element']['location']=='riftstrata:'+asset
  if family=='far_rift_gate':
   assert tags[(6,1,5)]['Items']==[{'Slot':0,'id':'minecraft:crying_obsidian','Count':1},{'Slot':1,'id':'minecraft:amethyst_shard','Count':1}]

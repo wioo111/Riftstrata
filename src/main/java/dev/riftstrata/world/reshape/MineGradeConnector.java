@@ -12,6 +12,46 @@ final class MineGradeConnector {
     private static int lateral(int d,int x,int z){return Math.addExact(Math.multiplyExact(-DIR[d][1],x),Math.multiplyExact(DIR[d][0],z));}
     private static int side(int n,int sign){for(int d=0;d<4;d++)if(DIR[d][0]==-DIR[n][1]*sign&&DIR[d][1]==DIR[n][0]*sign)return d;throw new IllegalArgumentException("side");}
     private record Leg(int dir,int steps){}
+    /** The original typed floor kind for one already generated interior row.
+     * All these floor/stair cells carry foundation=true in cells(). */
+    private static MineConnectorPlanner.Kind turnFloor(List<Point> feet,List<Integer> directions,int i,ContinuationBudget b){
+        b.op();var kind=MineConnectorPlanner.Kind.FLOOR;
+        if(feet.get(i).y()>feet.get(i-1).y())kind=MineConnectorPlanner.stair(directions.get(i-1));
+        if(feet.get(i+1).y()<feet.get(i).y()){
+            var next=MineConnectorPlanner.stair(directions.get(i)^1);
+            if(kind!=MineConnectorPlanner.Kind.FLOOR&&kind!=next)return null;
+            kind=next;
+        }
+        return kind;
+    }
+    private static int[] floorAxes(List<Integer> directions,int i){
+        int before=directions.get(i-1),after=directions.get(i);
+        return before==after?new int[]{before}:new int[]{before,after};
+    }
+    /** Positive-generation-only necessary proof. A turn row and its adjacent
+     * interior row can write the same floor lane. Different exact kinds
+     * would necessarily be rejected by the original typed add(); equal-kind
+     * merges, all other cells and every remaining shape keep the old validator. */
+    private static boolean compatibleTurnFloors(List<Point> feet,List<Integer> directions,List<Leg> legs,ContinuationBudget b){
+        int turn=0;
+        for(int leg=0;leg<legs.size()-1;leg++){
+            b.op();turn=Math.addExact(turn,legs.get(leg).steps());
+            if(turn<1||turn>=feet.size()-1||directions.get(turn-1).equals(directions.get(turn)))continue;
+            var pivot=turnFloor(feet,directions,turn,b);if(pivot==null)return false;
+            for(int near:new int[]{turn-1,turn+1}){
+                b.op();if(near<1||near>=feet.size()-1)continue;
+                var other=turnFloor(feet,directions,near,b);if(other==null)return false;if(pivot==other)continue;
+                var otherAxes=floorAxes(directions,near);
+                for(int d:floorAxes(directions,turn))for(int side=-1;side<=1;side++){
+                    b.op();var p=MineConnectorPlanner.lane(feet.get(turn),d,side,-1);
+                    for(int e:otherAxes)for(int side2=-1;side2<=1;side2++){
+                        b.op();if(p.equals(MineConnectorPlanner.lane(feet.get(near),e,side2,-1)))return false;
+                    }
+                }
+            }
+        }
+        return true;
+    }
     private static Optional<MineConnectorPlanner.Route> tryShape(Point a,Point target,int sn,int en,List<Leg> legs,Box legal,Predicate<Point> blocked,ContinuationBudget b,Predicate<MineConnectorPlanner.Route> dry,MineConnectorPlanner.SectionMemo proof){
         int dy=Math.subtractExact(target.y(),a.y());var directions=new ArrayList<Integer>();
         for(var leg:legs){b.op();if(leg.steps()<1)return Optional.empty();for(int n=0;n<leg.steps();n++){b.op();directions.add(leg.dir());if(directions.size()>MineConnectorPlanner.MAX_PATH)return Optional.empty();}}
@@ -27,6 +67,7 @@ final class MineGradeConnector {
             var feet=new ArrayList<Point>();var at=a;feet.add(at);b.node();
             for(int i=0;i<directions.size();i++){b.op();b.node();int d=directions.get(i);at=new Point(Math.addExact(at.x(),DIR[d][0]),Math.addExact(at.y(),chosen.contains(i)?Integer.signum(dy):0),Math.addExact(at.z(),DIR[d][1]));feet.add(at);}
             if(!at.equals(target))throw new IllegalStateException("grade endpoint");
+            if(!compatibleTurnFloors(feet,directions,legs,b))continue;
             var result=MineConnectorPlanner.cells(feet,sn,en,legal,blocked,b,proof);if(result.isPresent()&&dry.test(result.get()))return result;
         }
         return Optional.empty();

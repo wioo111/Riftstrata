@@ -166,14 +166,50 @@ final class MineGradeSolver {
         return outgoing.isEmpty()?null:new FullDepartureKey(east,List.copyOf(outgoing),List.copyOf(rotations),List.copyOf(geometries));
     }
     private static final class Occupied {
+        private static final int MAX_COLUMN_MEMO=1024,MAX_COLUMN_BITS=384,MIN_COLUMN_BOXES=4;
         private final Map<Long,List<Box>> tiles=new HashMap<>();private final Set<Point> cells=new LinkedHashSet<>();private final ContinuationBudget budget;
-        Occupied(List<Box> stock,Box legal,ContinuationBudget b){budget=b;for(var box:stock){b.op();var hit=intersect(box,legal);if(hit.isPresent())append(List.of(hit.get()));}}
-        List<Long> append(List<Box> boxes){var touched=new ArrayList<Long>();for(var box:boxes)for(int x=box.x0()>>4;x<=box.x1()>>4;x++)for(int z=box.z0()>>4;z<=box.z1()>>4;z++){budget.op();long k=tile(x,z);tiles.computeIfAbsent(k,v->new ArrayList<>()).add(box);touched.add(k);}return touched;}
-        void pop(List<Long> touched){for(int i=touched.size()-1;i>=0;i--){budget.op();var rows=tiles.get(touched.get(i));rows.remove(rows.size()-1);}}
+        private final Box legal;private long revision;
+        Occupied(List<Box> stock,Box legal,ContinuationBudget b){budget=b;this.legal=legal;for(var box:stock){b.op();var hit=intersect(box,legal);if(hit.isPresent())append(List.of(hit.get()));}}
+        private void touch(){budget.op();revision++;}
+        List<Long> append(List<Box> boxes){touch();var touched=new ArrayList<Long>();for(var box:boxes)for(int x=box.x0()>>4;x<=box.x1()>>4;x++)for(int z=box.z0()>>4;z<=box.z1()>>4;z++){budget.op();long k=tile(x,z);tiles.computeIfAbsent(k,v->new ArrayList<>()).add(box);touched.add(k);}return touched;}
+        void pop(List<Long> touched){touch();for(int i=touched.size()-1;i>=0;i--){budget.op();var rows=tiles.get(touched.get(i));rows.remove(rows.size()-1);}}
         boolean blocked(Point p){budget.op();if(cells.contains(p))return true;var rows=tiles.get(tile(p.x()>>4,p.z()>>4));if(rows!=null)for(var b:rows){budget.op();if(b.contains(p))return true;}return false;}
-        boolean add(MineConnectorPlanner.Route r){for(var c:r.cells()){budget.op();if(cells.contains(c.pos()))return false;}for(var c:r.cells()){budget.op();cells.add(c.pos());}return true;}
-        void remove(MineConnectorPlanner.Route r){for(var c:r.cells()){budget.op();if(!cells.remove(c.pos()))throw new IllegalStateException("rollback");}}
-        Predicate<Point> memo(){var map=new HashMap<Point,Boolean>();return p->{budget.op();Boolean v=map.get(p);if(v!=null)return v;boolean value=blocked(p);if(map.size()<MAX_LINK_CELLS)map.put(p,value);return value;};}
+        boolean add(MineConnectorPlanner.Route r){for(var c:r.cells()){budget.op();if(cells.contains(c.pos()))return false;}touch();for(var c:r.cells()){budget.op();cells.add(c.pos());}return true;}
+        void remove(MineConnectorPlanner.Route r){touch();for(var c:r.cells()){budget.op();if(!cells.remove(c.pos()))throw new IllegalStateException("rollback");}}
+        /** Exact vertical union of already known body/stock boxes, never a
+         * terrain query. Dynamic typed cells are tested separately. Restrict
+         * to one immutable edge scope and at most 1024 384-bit columns
+         * (49152 raw bit bytes, plus bounded map/key/BitSet overhead).
+         * Any missing eligible cache slot falls back to the original scan. */
+        private boolean memoBlocked(Point p,long height,Map<Long,BitSet> columns){
+            budget.op();if(cells.contains(p))return true;
+            var rows=tiles.get(tile(p.x()>>4,p.z()>>4));budget.op();
+            boolean eligible=rows!=null&&rows.size()>=MIN_COLUMN_BOXES&&height>0&&height<=MAX_COLUMN_BITS&&p.y()>=legal.y0()&&p.y()<=legal.y1();
+            long key=0;BitSet bits=null;
+            if(eligible){budget.op();key=tile(p.x(),p.z());bits=columns.get(key);}
+            if(!eligible||bits==null&&columns.size()>=MAX_COLUMN_MEMO){
+                if(rows!=null)for(var b:rows){budget.op();if(b.contains(p))return true;}return false;
+            }
+            if(bits==null){
+                bits=new BitSet((int)height);
+                for(var b:rows){
+                    budget.op();if(p.x()<b.x0()||p.x()>b.x1()||p.z()<b.z0()||p.z()>b.z1())continue;
+                    int low=Math.max(b.y0(),legal.y0()),high=Math.min(b.y1(),legal.y1());
+                    if(low>high)continue;
+                    int from=Math.subtractExact(low,legal.y0()),to=Math.subtractExact(high,legal.y0());
+                    // Charge each affected machine word in the bounded range.
+                    for(int word=from>>>6;word<=(to>>>6);word++)budget.op();
+                    bits.set(from,to+1);
+                }
+                // No partially evaluated column can enter the cache.
+                columns.put(key,bits);
+            }
+            budget.op();return bits.get(Math.subtractExact(p.y(),legal.y0()));
+        }
+        Predicate<Point> memo(){
+            budget.op();var map=new HashMap<Point,Boolean>();var columns=new HashMap<Long,BitSet>();long scope=revision,height=(long)legal.y1()-legal.y0()+1;
+            return p->{budget.op();budget.op();if(revision!=scope)throw new IllegalStateException("occupied memo scope changed");Boolean v=map.get(p);if(v!=null)return v;boolean value=memoBlocked(p,height,columns);if(map.size()<MAX_LINK_CELLS)map.put(p,value);return value;};
+        }
     }
     private final int arm;private final ChunkPos root;private final Rotation global;private final BlockPos origin;private final Box legal;private final List<Box> stock;private final Profile profile;private final MineGradeCavity.Work work;private final ContinuationBudget budget;private final Occupied index;private final MineDryTerrainMemo dryTerrain;
     private final EnumMap<Group,Pose> placed=new EnumMap<>(Group.class);private final List<Box> bodies=new ArrayList<>();private final Map<String,MineConnectorPlanner.Route> routes=new LinkedHashMap<>();private boolean wetRail;private int wetRailVestibule;

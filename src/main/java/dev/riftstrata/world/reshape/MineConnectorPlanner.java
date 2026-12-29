@@ -25,8 +25,8 @@ final class MineConnectorPlanner {
     private static Point shift(Point p,int dx,int dy,int dz){return new Point(Math.addExact(p.x(),dx),Math.addExact(p.y(),dy),Math.addExact(p.z(),dz));}
     private static int direction(Point a,Point b){for(int d=0;d<4;d++)if(b.x()-a.x()==DIR[d][0]&&b.z()-a.z()==DIR[d][1])return d;return -1;}
     private static int estimate(Point a,Point b){long h=Math.abs((long)a.x()-b.x())+Math.abs((long)a.z()-b.z()),v=Math.abs((long)a.y()-b.y());return Math.toIntExact(Math.max(h,v));}
-    private static Kind stair(int d){return switch(d){case 0->Kind.STAIR_EAST;case 1->Kind.STAIR_WEST;case 2->Kind.STAIR_SOUTH;case 3->Kind.STAIR_NORTH;default->throw new IllegalArgumentException("stair");};}
-    private static Point lane(Point p,int d,int side,int y){return shift(p,-DIR[d][1]*side,y,DIR[d][0]*side);}
+    static Kind stair(int d){return switch(d){case 0->Kind.STAIR_EAST;case 1->Kind.STAIR_WEST;case 2->Kind.STAIR_SOUTH;case 3->Kind.STAIR_NORTH;default->throw new IllegalArgumentException("stair");};}
+    static Point lane(Point p,int d,int side,int y){return shift(p,-DIR[d][1]*side,y,DIR[d][0]*side);}
     private static boolean free(Point p,Box legal,Predicate<Point> blocked,ContinuationBudget b){b.op();return legal.contains(p)&&!blocked.test(p);}
     /** Conservative local 3-wide air, floor/roof and side walls envelope. */
     private static boolean section(Point p,int d,Box legal,Predicate<Point> blocked,ContinuationBudget b){

@@ -12,6 +12,7 @@ import gzip,json,struct
 from crafts_stonework_veins import read_nbt,write_nbt,int_value
 from rework_dungeon_spaces import state,actor,STAIRS,BARS,BARREL,PRISON_SUPPLY,decoded
 from rework_dungeon_spaces import reachable,DIRS
+from prison_annex_architecture import architecture_edits
 
 ROOT=Path(__file__).resolve().parents[1]/'src/main/resources/data/riftstrata'
 WIDTH=33
@@ -21,7 +22,7 @@ MOUTHS={(x,y,z)for x,y,z in product((18,19),(1,2,3),(11,16))}
 
 def cell(x,y,z,name,props=None,table=None):
     return (state(name,props or {}),None if table is None else (10,{b'id':(8,b'minecraft:barrel'),b'LootTable':(8,table.encode())}))
-def generate(base):
+def generate(base,architecture=True):
     head,doc=read_nbt(gzip.decompress(base));palette=doc[b'palette'][1][1];blocks=doc[b'blocks'][1][1]
     assert tuple(map(int_value,doc[b'size'][1][1]))==(19,10,23)
     before={tuple(map(int_value,r[b'pos'][1][1])):r for r in blocks}
@@ -89,12 +90,27 @@ def generate(base):
     already=doc[b'entities'][1][1]
     assert len(already)==3
     already.extend(actor(mob,p)for mob,p in NEW_ACTORS)
+    if architecture:
+        rows={tuple(map(int_value,r[b'pos'][1][1])):r for r in blocks}
+        kinds={p:palette[int_value(r[b'state'][1])][b'Name'][1].decode().split(':',1)[1]for p,r in rows.items()}
+        for p,(name,reason) in sorted(architecture_edits(kinds).items()):
+            row=rows[p]
+            assert b'nbt'not in row and p not in MOUTHS,(p,reason)
+            art=state(name,{})
+            if art not in palette:palette.append(art)
+            row[b'state']=(3,struct.pack('>i',palette.index(art)))
     return gzip.compress(write_nbt(head,doc),compresslevel=9,mtime=0)
 
 def validate(blob,base,variant):
     size,states,k,nbt,entities=decoded(blob);old,oc,ok,onbt,oe=decoded(base)
     assert size==(WIDTH,10,23)
-    assert all(states[p]==v for p,v in oc.items() if p not in MOUTHS)
+    _,original,original_k,original_nbt,original_entities=decoded(generate(base,architecture=False))
+    art=architecture_edits(original_k)
+    assert states.keys()==original.keys()
+    assert {p for p in states if states[p]!=original[p]}==art.keys()
+    assert all(states[p]==state(n,{})for p,(n,_)in art.items())
+    assert nbt==original_nbt and entities==original_entities
+    assert all(states[p]==v for p,v in oc.items() if p not in MOUTHS and p not in art)
     assert all(nbt[p]==v for p,v in onbt.items())
     assert len(nbt)==len(onbt)+1 and len(entities[1][1])==6
     assert oe[1][1]==entities[1][1][:3]
@@ -112,8 +128,11 @@ def validate(blob,base,variant):
     # Every authored extension floor/roof, excluding intended connections,
     # is closed and supported. No placement extends beyond 33×10×23.
     assert all(k[x,0,z]=='deepslate_tiles' and k[x,7,z]=='deepslate_bricks'for x,z in ADDITION)
-    assert all(k.get((x,y,z))!='air' for x,z in ADDITION if any((x+dx,z+dz) not in ADDITION for dx,dz in DIRS) for y in range(1,7) if (x,y,z)not in MOUTHS and not(z==18 and x in(25,26,27)))
-    return {'bounds':size,'annex_ground_columns':len(ADDITION),'annex_reachable_lower':sum(x>=19 for x,z in seen),'upper_nodes':len(deck),'resident_count':6,'cache_count':len(nbt),'sha256':sha256(blob).hexdigest()}
+    assert all(k.get((x,y,z))!='air' for x,z in ADDITION if any((x+dx,z+dz) not in ADDITION for dx,dz in DIRS) for y in range(1,7) if (x,y,z)not in MOUTHS and not(z==18 and x in(25,26,27)) and (x,y,z)!=(19,2,4))
+    # The one new office recess is on the interior double wall. Its exact
+    # compact back cell remains full stone; no external shell gap is allowed.
+    assert k[(19,2,4)]=='air' and k[(18,2,4)]=='stone_bricks'
+    return {'bounds':size,'annex_ground_columns':len(ADDITION),'annex_reachable_lower':sum(x>=19 for x,z in seen),'upper_nodes':len(deck),'resident_count':6,'cache_count':len(nbt),'architecture_edits':len(art),'sha256':sha256(blob).hexdigest()}
 
 def run(directory,apply):
     out={}

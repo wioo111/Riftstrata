@@ -251,7 +251,7 @@ public final class AdaptiveBuriedSites {
             y=Math.max(low,Math.min(high,y));source.move(0,y-source.getPosition().getY(),0);
             var routes=new ArrayList<SurfaceRoute>();for(var port:family.ports()){
                 var p=source.getPosition().offset(net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate.transform(port.local(),Mirror.NONE,source.getRotation(),BlockPos.ZERO));
-                routes.add(SurfaceRoute.adapt(c,p,source.getRotation().rotate(port.direction())));
+                routes.add(SurfaceRoute.adaptCourt(c,p,source.getRotation().rotate(port.direction())));
             }
             var piece=new AdaptiveSurfacePiece(c.structureTemplateManager(),source,c.chunkPos(),family,routes,children,List.of(),List.of(),royalWings);
             return reserve(c,AdaptiveStockSurfaceStructure.Plan.complete(c,host,piece),family,confined);

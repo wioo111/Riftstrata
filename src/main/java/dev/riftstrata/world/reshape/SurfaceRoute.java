@@ -13,13 +13,14 @@ import net.minecraft.world.level.levelgen.structure.Structure;
 /** One exact authored mouth, with deterministic terrain-adapted stairs,
  * backed climb, or wet landing. Never reject a root for ordinary relief. */
 public record SurfaceRoute(BlockPos start,Direction forward,int endGrade,int length,int sea,Mode mode) {
-    public enum Mode { DRY, WET, OWNED_LANDING }
+    public enum Mode { DRY, WET, OWNED_LANDING, RETAINED_DRY }
     public record Cell(BlockPos pos,BlockState state,boolean foundation){}
     private static final BlockState STONE=Blocks.COBBLESTONE.defaultBlockState(),AIR=Blocks.AIR.defaultBlockState();
     public SurfaceRoute{
         start=start.immutable();
         if(forward==null||!forward.getAxis().isHorizontal()||(length!=16&&length!=24)||mode==null
-                ||start.getY()<-63||start.getY()>315||endGrade<-63||endGrade>315||sea<-63||sea>315)throw new IllegalArgumentException("route bounds");
+                ||start.getY()<-63||start.getY()>315||endGrade<-63||endGrade>315||sea<-63||sea>315
+                ||mode==Mode.RETAINED_DRY&&(start.getY()-endGrade<=length-2||endGrade>311))throw new IllegalArgumentException("route bounds");
     }
     public BlockPos at(int along,int across,int y){return start.relative(forward,along).relative(forward.getClockWise(),across).atY(y);}
     public BlockPos outside(){return mode==Mode.WET?at(length+1,0,sea-1):at(length,0,endGrade+1);}
@@ -53,6 +54,15 @@ public record SurfaceRoute(BlockPos start,Direction forward,int endGrade,int len
         }
         var q=start.relative(forward,24);int grade=g.getBaseHeight(q.getX(),q.getZ(),Heightmap.Types.WORLD_SURFACE_WG,c.heightAccessor(),c.randomState())-1;
         return new SurfaceRoute(start,forward,Math.max(Math.max(min,sea+1),Math.min(max,grade)),24,sea,Mode.OWNED_LANDING);
+    }
+    /** A steep descending Court approach uses a covered retaining passage
+     * instead of carving an open shaft through all adjacent aquifer strata.
+     * Existing serialized DRY routes keep exactly their former geometry. */
+    public static SurfaceRoute adaptCourt(Structure.GenerationContext c,BlockPos start,Direction forward){
+        var route=adapt(c,start,forward);
+        if(route.mode()==Mode.DRY&&start.getY()-route.endGrade()>route.length()-2&&route.endGrade()<=311)
+            return new SurfaceRoute(start,forward,route.endGrade(),route.length(),route.sea(),Mode.RETAINED_DRY);
+        return route;
     }
     /** In the independent floating dimension a true nearby land handoff
      * can be joined; void produces a guarded suspended landing at the
@@ -94,6 +104,26 @@ public record SurfaceRoute(BlockPos start,Direction forward,int endGrade,int len
                 }
             }
             for(int row=6;row<length;row++)platform(out,row,endGrade,STONE);
+        }
+        if(mode==Mode.RETAINED_DRY){
+            // Retain the complete three-wide passage. Two grounded side walls
+            // and a four-block-high cap close the formerly over-excavated
+            // volume. The last row has a one-block dry threshold; the exit
+            // remains walkable without a door or a jump from either side.
+            for(int row=6;row<length;row++){
+                for(int side:new int[]{-2,2}){
+                    put(out,at(row,side,endGrade),STONE,true);
+                    for(int h=1;h<=4;h++)put(out,at(row,side,endGrade+h),STONE,false);
+                }
+                for(int side=-1;side<=1;side++){
+                    put(out,at(row,side,endGrade+4),STONE,false);
+                    if(row==length-1){
+                        var sill=at(row,side,endGrade+1);var prior=out.get(sill);
+                        if(prior==null||!prior.state().isAir()||prior.foundation())throw new IllegalArgumentException("retained route sill");
+                        out.put(sill,new Cell(sill,STONE,false));
+                    }
+                }
+            }
         }
         if(mode==Mode.WET){
             var climb=Blocks.LADDER.defaultBlockState().setValue(LadderBlock.FACING,forward.getClockWise());

@@ -17,7 +17,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.*;
 import net.minecraftforge.event.level.ChunkEvent;
 
-/** Retain only successful exact complex-purple source cells in the supplied
+/** Retain only successful exact complex-purple or Royal Court source cells in the supplied
  * native fresh chunk, throughout decoration. The key is a section strongly
  * held by the actual chunk during generation; no timer/eviction/strong world
  * reference. No gameplay or old chunk writes; public proof only after final
@@ -46,6 +46,7 @@ final class AdaptiveSurfaceFreshRetention {
         if(type==null)return false;var refs=c.getReferencesForStructure(type);
         return refs.size()==1&&refs.contains(r.root().toLong())&&r.refs().equals(references(l,c));
     }
+    private static String lane(String structure){return structure.equals("riftstrata:ancient_waystation")?"COURT":structure.equals("riftstrata:corruption_rift")?"PURPLE":"OTHER";}
     private static boolean sameOwner(Receipt r,AdaptiveSurfacePiece p){return r.root().equals(p.rootChunk())&&r.structure().equals(p.structureId())&&r.signature().equals(p.signature());}
     static boolean captured(ServerLevel l,ChunkAccess c,AdaptiveSurfacePiece p){
         var r=LIVE.get(section(c));return r!=null&&sameOwner(r,p)&&owner(l,c,r);
@@ -111,10 +112,13 @@ final class AdaptiveSurfaceFreshRetention {
         LOG.info("RIFTSTRATA_PURPLE_DEFAULT_LECTERN_TRANSPORT phase={} root={} chunk={} cell={} mode={}",phase,root,c.getPos(),p,mode);
     }
     static boolean capture(ServerLevel level,ProtoChunk c,AdaptiveSurfacePiece p,Map<BlockPos,BlockState> cells,Set<BlockPos> defaults,Map<BlockPos,CompoundTag> authoredCaches){
+        if(!(p.nativeFamily().equals("waystation_court")&&p.structureId().equals("riftstrata:ancient_waystation")
+                ||Set.of("purple_complex_w","purple_complex_e").contains(p.nativeFamily())&&p.structureId().equals("riftstrata:corruption_rift")))return refused(p,c,"family",null);
         if(!fresh(c))return refused(p,c,"not_fresh",null);
         if(section(c)==null)return refused(p,c,"no_section",null);
         if(!Level.OVERWORLD.equals(level.dimension()))return refused(p,c,"dimension",null);
         if(cells.isEmpty()||cells.size()>MAX_LOCAL)return refused(p,c,"cell_bounds",null);
+        if(lane(p.structureId()).equals("COURT")&&(!defaults.isEmpty()||!authoredCaches.isEmpty()||cells.values().stream().anyMatch(BlockState::hasBlockEntity)))return refused(p,c,"court_non_be_only",null);
         var index=new TreeMap<Integer,BlockState>();var bes=new HashMap<Integer,CompoundTag>();var caches=new HashSet<Integer>();var defaultLecterns=new HashSet<Integer>();BlockPos at=null;
         try{for(var e:cells.entrySet()){
             at=e.getKey();var s=e.getValue();
@@ -140,7 +144,7 @@ final class AdaptiveSurfaceFreshRetention {
         var refs=references(level,c);if(refs==null)return refused(p,c,"reference_bounds",null);var r=new Receipt(new WeakReference<>(level),c.getPos(),p.rootChunk(),p.structureId(),p.signature(),refs,keys,states,Map.copyOf(bes),Set.copyOf(caches),Set.copyOf(defaultLecterns));
         if(!owner(level,c,r))return refused(p,c,"owner_reference",null);
         synchronized(LIVE){if(LIVE.containsKey(section(c)))return refused(p,c,"section_receipt_exists",null);LIVE.put(section(c),r);}
-        LOG.info("RIFTSTRATA_PURPLE_RETENTION_CAPTURE root={} chunk={} rows={} be={}",r.root(),r.chunk(),keys.length,bes.size());
+        LOG.info("RIFTSTRATA_{}_RETENTION_CAPTURE root={} chunk={} rows={} be={}",lane(r.structure()),r.root(),r.chunk(),keys.length,bes.size());
         return true;
     }
     private static boolean refused(AdaptiveSurfacePiece p,ProtoChunk c,String reason,BlockPos at){
@@ -156,7 +160,7 @@ final class AdaptiveSurfaceFreshRetention {
                 catch(CaptureFailure invalid){transport="invalid_transport";}
             }
         }
-        LOG.warn("RIFTSTRATA_PURPLE_CAPTURE_REFUSED root={} chunk={} reason={} cell={} state={} liveType={} pendingSchema={}",p.rootChunk(),c.getPos(),reason,at,state,type,transport);
+        LOG.warn("RIFTSTRATA_{}_CAPTURE_REFUSED root={} chunk={} reason={} cell={} state={} liveType={} pendingSchema={}",lane(p.structureId()),p.rootChunk(),c.getPos(),reason,at,state,type,transport);
         return false;
     }
     static boolean deny(WorldGenRegion region,BlockPos at,BlockState proposed){
@@ -173,7 +177,7 @@ final class AdaptiveSurfaceFreshRetention {
     static void finish(ChunkEvent.Load e){
         if(!(e.getLevel() instanceof ServerLevel l)||!(e.getChunk() instanceof LevelChunk c)||!l.getServer().isSameThread())return;
         var section=section(c);if(section==null)return;var r=LIVE.remove(section);if(r==null)return;
-        if(!e.isNewChunk()||!owner(l,c,r)){LOG.warn("RIFTSTRATA_PURPLE_RETENTION_HOLD root={} chunk={} identity",r.root(),r.chunk());return;}
+        if(!e.isNewChunk()||!owner(l,c,r)){LOG.warn("RIFTSTRATA_{}_RETENTION_HOLD root={} chunk={} identity",lane(r.structure()),r.root(),r.chunk());return;}
         try{for(int i=0;i<r.keys().length;i++){
             var p=pos(c.getPos(),r.keys()[i]);var expected=r.states()[i];var be=r.bes().get(r.keys()[i]);
             // Supplied chunk only, never Level.getBlockState/Entity/query or
@@ -190,12 +194,12 @@ final class AdaptiveSurfaceFreshRetention {
                     LOG.warn("RIFTSTRATA_PURPLE_RETENTION_HOLD root={} chunk={} cell={} reason={} liveType={} pendingSchema={}",r.root(),r.chunk(),p,bad.getMessage(),live==null?null:net.minecraft.core.registries.BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(live.getType()),schema);return;
                 }
             }else if(!AdaptiveSurfacePiece.equivalent(c.getBlockState(p),expected)||be!=null&&!be.equals(nativeBE(c,p,expected,r.caches().contains(r.keys()[i])?be:null))||be==null&&(c.getBlockEntities().containsKey(p)||c.getBlockEntityNbt(p)!=null)){
-                LOG.warn("RIFTSTRATA_PURPLE_RETENTION_HOLD root={} chunk={} cell={} expected={} now={}",r.root(),r.chunk(),p,expected,c.getBlockState(p));return;
+                LOG.warn("RIFTSTRATA_{}_RETENTION_HOLD root={} chunk={} cell={} expected={} now={}",lane(r.structure()),r.root(),r.chunk(),p,expected,c.getBlockState(p));return;
             }
-        }}catch(RuntimeException invalid){LOG.warn("RIFTSTRATA_PURPLE_RETENTION_HOLD root={} chunk={} invalid native payload",r.root(),r.chunk());return;}
+        }}catch(RuntimeException invalid){LOG.warn("RIFTSTRATA_{}_RETENTION_HOLD root={} chunk={} invalid native payload",lane(r.structure()),r.root(),r.chunk());return;}
         if(!AdaptiveSurfaceWitness.verifiedFinal(l,c,r.root(),r.structure(),r.signature())){
-            LOG.warn("RIFTSTRATA_PURPLE_RETENTION_HOLD root={} chunk={} final witness refused",r.root(),r.chunk());return;
+            LOG.warn("RIFTSTRATA_{}_RETENTION_HOLD root={} chunk={} final witness refused",lane(r.structure()),r.root(),r.chunk());return;
         }
-        LOG.info("RIFTSTRATA_PURPLE_RETENTION_FINAL root={} chunk={} rows={}",r.root(),r.chunk(),r.keys().length);
+        LOG.info("RIFTSTRATA_{}_RETENTION_FINAL root={} chunk={} rows={}",lane(r.structure()),r.root(),r.chunk(),r.keys().length);
     }
 }

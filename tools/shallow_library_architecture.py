@@ -1,8 +1,8 @@
 """#331/#332 narrow archive interior overlay, no world access or registry change.
 
 Owns exactly library_courtyard_{0,1}.nbt after existing #68 room/loot/resident
-generation. Keeps the complete outer size and top layer (adaptive buried roof
-contract), exact stairs, technical mechanisms, entities, block entities and
+generation. Keeps the complete outer size and solid roof/stair opening
+contract, exact stairs, technical mechanisms, entities, block entities and
 existing shelves. Inert original vanilla architectural blocks only. Native
 visual/physical verification remains required.
 """
@@ -14,7 +14,8 @@ from crafts_stonework_veins import read_nbt,write_nbt,int_value
 BASE=(
  'c97e76444529e84060ca7bdd18ba3bf1e3bc86126be19cec81921fa6a337121f',
  '8edb6d642d7e2751c4823d456a7cef566de1ed8a96bcd3cd8a6dd74e0d4bde4f')
-FINAL=('cbdd83f73bcf0819226adf3326003c9ad0a667ab2647203fe7920895b6d130cb','d758146d5b992d454c1c3e3ff6c8dc58882aaceb8b72c867c7b8be376e2ff830')
+PRIOR=('cbdd83f73bcf0819226adf3326003c9ad0a667ab2647203fe7920895b6d130cb','d758146d5b992d454c1c3e3ff6c8dc58882aaceb8b72c867c7b8be376e2ff830')
+FINAL=('0f1b39f1ca278facca6dc97a1d28234f49130260b6f71053e8c80402d0eada86', 'afd844f2bb7c93f2f29d9bb6d4fde3c0a250d67eec4a857c149c91f2655f27a4')
 AIR='air';BRICK='deepslate_bricks';TILE='deepslate_tiles'
 FREES={AIR,'cave_air','ladder','wall_torch','torch','stone_button','stone_pressure_plate','lever'}
 FULL={BRICK,TILE,'polished_andesite','polished_deepslate','cracked_deepslate_bricks','tuff','stone_bricks','cracked_stone_bricks','chiseled_stone_bricks','calcite','spruce_planks','dark_oak_log','dark_oak_planks','yellow_terracotta','packed_ice','bookshelf','note_block','redstone_lamp'}
@@ -30,6 +31,29 @@ def decode(blob):
  by={tuple(map(int_value,r[b'pos'][1][1])):r for r in rows}
  assert len(by)==3496 and tuple(map(int_value,doc[b'size'][1][1]))==(19,8,23)
  return name,doc,pal,by,{p:value(pal[int_value(r[b'state'][1])]) for p,r in by.items()}
+
+def threshold(arm,c):
+ """Dressed stair rim and contiguous load-bearing masonry on the existing
+ three-block cleared mouth. This is a buried roof, not a fake surface tower.
+ No added volume, air cuts, partial roof blocks, new props or terrain writes."""
+ front=9 if arm==0 else 14;change={};why={}
+ def put(p,n,reason):
+  assert p not in change and c[p]==state(BRICK),(arm,p,c[p],reason)
+  change[p]=state(n);why[p]=reason
+ # Continuous stone piers rise on the actual solid front retaining wall
+ # and join the top sill; the original dark plinth remains at y0..1.
+ for side in (-1,1):
+  for y in range(2,7):
+   put((front+side,y,0),'stone_bricks'if y<6 else 'chiseled_stone_bricks','structural stair-mouth pier')
+  # The only guaranteed exposed strip: existing route head-clearance
+  # reserves x=front+-1 and z=0..4. Full-width sill leads into the old stair.
+  for z in range(5):
+   put((front+side,7,z),'polished_andesite','worn dressed approach rim')
+  put((front+side,7,5),'chiseled_stone_bricks','protected rear corner of actual stair opening')
+ # A continuous rear return closes the visible U-shaped masonry trim. The
+ # original centre z0 support, seven stairs, and three opening cells are unchanged.
+ put((front,7,5),'stone_bricks','rear stair-mouth cap')
+ return change,why
 
 def geometry(arm,c):
  """Explicit scene-specific arch, gallery load path and reading/record retrieval.
@@ -116,8 +140,11 @@ def geometry(arm,c):
    r((x,1,z),'tuff','retaining-wall plinth')
   for z in (6,12,15):
    for y in (4,5):r((x,y,z),'cracked_stone_bricks'if y==4 else 'stone_bricks','weathered inward wall panel')
- # The top remains strictly original: no surface tower silhouette claim.
+ # Preserve the previous reviewed interior. The only roof change is the
+ # dedicated full-block stair-mouth surround added after that interior.
  assert not any(y==7 for x,y,z in change)
+ entry,entryWhy=threshold(arm,c);assert not set(entry)&set(change)
+ change.update(entry);why.update(entryWhy)
  return change,why
 
 def ground(c,start,y):
@@ -135,7 +162,15 @@ def checks(arm,old,new,change,why,doc,befdoc):
  # Exact geometry row roster, complete roof, entry, doors, old objects, roof stairs
  # and every old state except explicit art edit remain unchanged.
  assert all(old[p]==new[p]for p in old if p not in change)
- assert all(old[p]==new[p]for p in old if p[1]==7 or old[p][0] not in (AIR,BRICK,TILE))
+ assert all(old[p]==new[p]for p in old if old[p][0] not in (AIR,BRICK,TILE))
+ roof={p for p in old if p[1]==7};changedRoof={p for p in roof if old[p]!=new[p]}
+ assert len(roof)==437 and len(changedRoof)==13
+ assert all(old[p]==state(BRICK)and new[p][0] in FULL for p in changedRoof)
+ assert all((old[p][0]==AIR)==(new[p][0]==AIR)for p in roof)
+ front=9 if arm==0 else 14
+ assert old[front,7,0]==new[front,7,0]==state(BRICK)
+ assert all(old[p]==new[p]for p in old if old[p][0]=='deepslate_brick_stairs')
+ assert all((x-front) in (-1,0,1) and z in range(6) for x,y,z in changedRoof)
  assert all(old[p]==new[p]for p in old if old[p][0] in('ladder','iron_door','deepslate_brick_stairs','barrel','bookshelf','note_block','stone_button','stone_pressure_plate','packed_ice','spruce_fence'))
  # Every new prop/structural cell is a former empty cell with known purpose.
  # Exact load path from arch to old side wall or top and gallery to original floor.
@@ -168,12 +203,12 @@ def checks(arm,old,new,change,why,doc,befdoc):
   ext={rot(x,z,k)for x in range(front-1,front+2)for z in range(-25,0)}
   assert hull==newhull and not hull&ext
  a=Counter(n[0]for n in old.values()if n[0]!=AIR);b=Counter(n[0]for n in new.values()if n[0]!=AIR)
- return dict(arm=arm,size=[19,8,23],positions=len(old),changed=len(change),groundBefore=len(before),groundAfter=len(after),blockedDeliberate=sorted(before-after),allOtherOldReachableRetained=True,guardAndBarrelApproachPreserved=True,upperDeckBefore=len(g0),upperDeckAfter=len(g1),immutableRoof437=True,unchangedExistingObjects=True,rotations4=True,countsOld=dict(a),countsNew=dict(b),reasonCounts=dict(Counter(why.values())))
+ return dict(arm=arm,size=[19,8,23],positions=len(old),changed=len(change),groundBefore=len(before),groundAfter=len(after),blockedDeliberate=sorted(before-after),allOtherOldReachableRetained=True,guardAndBarrelApproachPreserved=True,upperDeckBefore=len(g0),upperDeckAfter=len(g1),roofRoster437AndAirOpeningUnchanged=True,dressedSolidRoofCells=len(changedRoof),unchangedExistingObjects=True,rotations4=True,countsOld=dict(a),countsNew=dict(b),reasonCounts=dict(Counter(why.values())))
 
 def transform(blob,arm):
  import copy
- name,doc,pal,by,old=decode(blob);assert h(gzip.decompress(blob))==BASE[arm]
- original=copy.deepcopy(doc);change,why=geometry(arm,old)
+ name,doc,pal,by,old=decode(blob);baseSHA=h(gzip.decompress(blob));assert baseSHA in (BASE[arm],PRIOR[arm])
+ original=copy.deepcopy(doc);change,why=(geometry(arm,old) if baseSHA==BASE[arm] else threshold(arm,old))
  # Append palette entries without changing existing indices or row order.
  for p,(n,props)in change.items():
   val={b'Name':(8,('minecraft:'+n).encode())}
@@ -186,7 +221,7 @@ def transform(blob,arm):
  assert dn[b'entities']==original[b'entities']
  originalbe={tuple(map(int_value,r[b'pos'][1][1])):r[b'nbt']for r in original[b'blocks'][1][1]if b'nbt' in r}
  assert originalbe=={pos:r[b'nbt']for pos,r in bn.items()if b'nbt'in r} and len(originalbe)==1
- stats=checks(arm,old,new,change,why,dn,original);stats.update(oldRawSHA=BASE[arm],newRawSHA=h(newraw),newCompressedSHA=h(result),oneExactOriginalBlockEntity=True,oneExactOriginalResident=True)
+ stats=checks(arm,old,new,change,why,dn,original);stats.update(oldRawSHA=baseSHA,newRawSHA=h(newraw),newCompressedSHA=h(result),oneExactOriginalBlockEntity=True,oneExactOriginalResident=True)
  return result,stats
 def main():
  p=ArgumentParser();p.add_argument('--directory',type=Path,default=Path(__file__).resolve().parents[1]/'src/main/resources/data/riftstrata/structures/ancient');p.add_argument('--original',type=Path,help='Optional independently archived immutable canonical old source, for exact comparative validation. Not needed for idempotent regeneration.');g=p.add_mutually_exclusive_group(required=True);g.add_argument('--apply',action='store_true');g.add_argument('--check',action='store_true');v=p.parse_args()
@@ -197,13 +232,13 @@ def main():
   if v.original:
    base=(v.original/n).read_bytes();result,stats=transform(base,arm);assert stats['newRawSHA']==FINAL[arm]
   else:
-   base=target.read_bytes();actual=h(gzip.decompress(base));assert actual in (BASE[arm],FINAL[arm]),(arm,actual)
+   base=target.read_bytes();actual=h(gzip.decompress(base));assert actual in (BASE[arm],PRIOR[arm],FINAL[arm]),(arm,actual)
    if actual==FINAL[arm]:
     results.append(dict(arm=arm,alreadyExactFinalRawSHA=actual,unchanged=True,scope='Pinned idempotent resource regeneration; comparative geometry report generated with --original'));continue
    result,stats=transform(base,arm);assert stats['newRawSHA']==FINAL[arm]
   if v.apply:
    if target.exists():
-    actual=h(gzip.decompress(target.read_bytes()));assert actual in(BASE[arm],FINAL[arm])
+    actual=h(gzip.decompress(target.read_bytes()));assert actual in(BASE[arm],PRIOR[arm],FINAL[arm])
     if actual==FINAL[arm]:assert gzip.decompress(target.read_bytes())==gzip.decompress(result);results.append(stats);continue
    pending.append((target,result))
   else:assert gzip.decompress(target.read_bytes())==gzip.decompress(result)

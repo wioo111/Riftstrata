@@ -416,11 +416,11 @@ def audio(name, cue, base, style):
 ASH_FEATHER_BONUS_ID = "riftstrata:wildlife/ash_feather_hunter_bonus"
 
 def ash_feather_bonus():
-    # A single parent bonus selection delegates to two deterministic vanilla
-    # singleton pools; no extra random draw, no loss of old rotten-flesh loot.
+    # A single parent bonus selection delegates to three deterministic singleton
+    # pools; no extra chance draw, and no loss of old rotten-flesh or arrow loot.
     return {"type": "minecraft:entity", "pools": [
         {"rolls": 1, "entries": [{"type": "minecraft:item", "name": item}]}
-        for item in ("minecraft:rotten_flesh", "minecraft:arrow")]}
+        for item in ("minecraft:rotten_flesh", "minecraft:arrow", "riftstrata:silverlight_arrow")]}
 
 
 def entity_loot(name, style):
@@ -440,6 +440,19 @@ def entity_loot(name, style):
             "entries": [{"type": "minecraft:item", "name": "minecraft:iron_ingot"}],
             "conditions": [{"condition": "minecraft:killed_by_player"},
                            {"condition": "minecraft:random_chance", "chance": .25}]})
+    role_bonus = {
+        "silent_miner": ("rusted_iron_parts", .40),
+        "iron_mask_prisoner": ("armor_piercing_arrow", .25),
+        "bell_keeper": ("ringing_arrow", .25),
+        "acid_beetle": ("corrosion_bottle", .20),
+        "lampless_watchman": ("holy_salt_bottle", .20),
+    }.get(name)
+    if role_bonus is not None:
+        reward, chance = role_bonus
+        loot["pools"].append({"name": "riftstrata_334_role_" + name, "rolls": 1,
+            "entries": [{"type": "minecraft:item", "name": "riftstrata:" + reward}],
+            "conditions": [{"condition": "minecraft:killed_by_player"},
+                           {"condition": "minecraft:random_chance", "chance": chance}]})
     return loot
 
 

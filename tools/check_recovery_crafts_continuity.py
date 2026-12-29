@@ -52,7 +52,13 @@ chart=R/'src/main/resources/coremods/riftstrata_chart_maintenance.js'
 marker=b'riftstrataCompassInput:'
 assert chart.read_bytes().split(marker,1)[1]==old(chart).split(marker,1)[1] # existing 4 hooks untouched; new survey hooks separate
 # Current four cartography-row code edits require native re-test, not silent historical acceptance.
-assert set(changed)<={'ChartMaintenance.java','ArchaeologyLoot.java'},changed
+# Trial2 05 (114bb8ae): preserve only the reviewed full-hunger soup fix;
+# current native use at full hunger still needs a separate Forge check.
+cf=byname['CraftFoods'][0]
+before=old(cf)
+needle=b'ABYSS_FISH_SOUP = add("abyss_fish_soup",food(8,.65f).effect'
+assert before.count(needle)==1 and cf.read_bytes()==before.replace(needle,needle.replace(b'.effect',b'.alwaysEat().effect')),cf
+assert set(changed)<={'ChartMaintenance.java','ArchaeologyLoot.java','CraftFoods.java'},changed
 craft_sources=0
 for row in actions[19:27]+actions[38:43]:
  name=row['registered_id'].split(':')[1]
@@ -80,7 +86,7 @@ for p in (D/'loot_tables/entities').glob('*.json'):
  before=json.loads(old(p));after=read(p)
  if p.name=='ash_feather_hunter.json':
   # Preserve precisely the historical rotten-flesh bonus condition and one
-  # output; one nested singleton reference adds one correlated ordinary arrow.
+  # output; one nested singleton reference retains the ordinary arrow and adds one bounded silverlight arrow.
   old_bonus={'rolls':1,'entries':[{'type':'minecraft:item','name':'minecraft:rotten_flesh'}],
              'conditions':[{'condition':'minecraft:killed_by_player'},{'condition':'minecraft:random_chance_with_looting','chance':.24,'looting_multiplier':.08}]}
   assert before=={'type':'minecraft:entity','pools':[old_bonus]},p
@@ -88,7 +94,7 @@ for p in (D/'loot_tables/entities').glob('*.json'):
   feather={'rolls':1,'entries':[{'type':'minecraft:item','name':'minecraft:feather'}],'conditions':[{'condition':'minecraft:killed_by_player'}]}
   assert after=={'type':'minecraft:entity','pools':[feather,dict(old_bonus,entries=[ref])]},p
   nested=read(D/'loot_tables/wildlife/ash_feather_hunter_bonus.json')
-  assert nested=={'type':'minecraft:entity','pools':[{'rolls':1,'entries':[{'type':'minecraft:item','name':i}]}for i in ('minecraft:rotten_flesh','minecraft:arrow')]},p
+  assert nested=={'type':'minecraft:entity','pools':[{'rolls':1,'entries':[{'type':'minecraft:item','name':i}]}for i in ('minecraft:rotten_flesh','minecraft:arrow','riftstrata:silverlight_arrow')]},p
  else:assert all(x in after.get('pools',[])for x in before.get('pools',[])),p
  retained+=1
 # Actual packed active native root assets still carry the expected brush/record source.

@@ -52,6 +52,25 @@
           "chance": 0.25
         }
       ]
+    },
+    {
+      "name": "riftstrata_334_role_iron_mask_prisoner",
+      "rolls": 1,
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "name": "riftstrata:armor_piercing_arrow"
+        }
+      ],
+      "conditions": [
+        {
+          "condition": "minecraft:killed_by_player"
+        },
+        {
+          "condition": "minecraft:random_chance",
+          "chance": 0.25
+        }
+      ]
     }
   ]
 }

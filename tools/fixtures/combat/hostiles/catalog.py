@@ -46,9 +46,9 @@ def drops(loot,i,root):
             detail=dict(rolls=pool.get("rolls"),entries=[e.get("name")for e in pool.get("entries",[])],conditions=pool.get("conditions",[]))
             if i=="ash_feather_hunter" and pool.get("entries")==[{"type":"minecraft:loot_table","name":"riftstrata:wildlife/ash_feather_hunter_bonus"}]:
                 nested=json.loads((loot.parent.parent/"wildlife/ash_feather_hunter_bonus.json").read_text())
-                expected=[{"rolls":1,"entries":[{"type":"minecraft:item","name":item}]}for item in ("minecraft:rotten_flesh","minecraft:arrow")]
+                expected=[{"rolls":1,"entries":[{"type":"minecraft:item","name":item}]}for item in ("minecraft:rotten_flesh","minecraft:arrow","riftstrata:silverlight_arrow")]
                 assert nested=={"type":"minecraft:entity","pools":expected}
-                detail["nestedGuaranteedTogether"]=["minecraft:rotten_flesh","minecraft:arrow"]
+                detail["nestedGuaranteedTogether"]=["minecraft:rotten_flesh","minecraft:arrow","riftstrata:silverlight_arrow"]
             tables.append(detail)
     event=DROP_EVENT.get(i)
     if event:

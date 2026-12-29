@@ -18,6 +18,15 @@
           "name": "minecraft:arrow"
         }
       ]
+    },
+    {
+      "rolls": 1,
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "name": "riftstrata:silverlight_arrow"
+        }
+      ]
     }
   ]
 }

@@ -407,10 +407,14 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
     // Only exact typed source rows (including intentional AIR), not the large
     // piece envelope, omitted natural cells, generic footing, or neighbouring terrain.
     RoomOverlap roomOverlap(WorldGenRegion region,ProtoChunk chunk,BoundingBox room){
-        if(!valid||family==null||!family.complexPurple())return null;
+        if(!valid||family==null||!(family.complexPurple()||family.complexCrimson()))return null;
         var geom=geometry().orElse(null);if(geom==null)return null;
         var tile=chunk.getPos();int count=0;BlockPos first=null;
-        boolean already=AdaptiveSurfaceFreshRetention.captured(region.getLevel(),chunk,this);
+        // Purple still requires its original exact immutable retention receipt.
+        // Crimson uses the already verified exact native local source witness
+        // only while the room guard supplies the same fresh owned ProtoChunk.
+        boolean already=family.complexPurple()?AdaptiveSurfaceFreshRetention.captured(region.getLevel(),chunk,this)
+                :AdaptiveSurfaceWitness.already(region.getLevel(),chunk,this);
         for(int x=Math.max(tile.getMinBlockX(),room.minX());x<=Math.min(tile.getMaxBlockX(),room.maxX());x++)
             for(int z=Math.max(tile.getMinBlockZ(),room.minZ());z<=Math.min(tile.getMaxBlockZ(),room.maxZ());z++){
                 var rows=sourceColumn(geom,x,z);if(rows==null)continue;

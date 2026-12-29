@@ -10,9 +10,11 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.WorldGenLevel;
 import net.minecraft.world.level.chunk.*;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
+import net.minecraft.world.level.levelgen.structure.Structure;
 
 /** Native monster-room candidate only; pre-write and exact fresh selected Purple
- * typed source overlap. Ordinary/no-proof cases retain native behaviour. */
+ * or Crimson complex typed source overlap. Ordinary/no-proof cases retain native behaviour.
+ * Existing callback identity is preserved for the native verified coremod. */
 public final class PurpleMonsterRoomReservation {
     private static final org.slf4j.Logger LOG=com.mojang.logging.LogUtils.getLogger();
     private PurpleMonsterRoomReservation(){}
@@ -26,24 +28,33 @@ public final class PurpleMonsterRoomReservation {
         if(room.minY()<region.getMinBuildHeight()||room.maxY()>=region.getMaxBuildHeight())return false;
         try{
             var registry=region.registryAccess().registryOrThrow(Registries.STRUCTURE);
-            var purple=registry.get(new ResourceLocation("riftstrata:corruption_rift"));if(purple==null)return false;
-            var tiles=new ArrayList<ProtoChunk>(4);ChunkPos root=null;
+            var purple=registry.get(new ResourceLocation("riftstrata:corruption_rift"));
+            var crimson=registry.get(new ResourceLocation("riftstrata:crimson_nest"));if(purple==null&&crimson==null)return false;
+            var tiles=new ArrayList<ProtoChunk>(4);ChunkPos root=null;Structure selected=null;
             for(int x=room.minX()>>4;x<=room.maxX()>>4;x++)for(int z=room.minZ()>>4;z<=room.maxZ()>>4;z++){
                 if(!region.hasChunk(x,z))return false;
                 var supplied=region.getChunk(x,z,ChunkStatus.CARVERS,false);if(!fresh(supplied))return false;
-                var c=(ProtoChunk)supplied;tiles.add(c);var refs=c.getReferencesForStructure(purple);
-                if(refs.size()>1)return false;
-                if(!refs.isEmpty()){
+                var c=(ProtoChunk)supplied;tiles.add(c);
+                // Only these two exact registered families may own the room.
+                // Two different owners, even at the same root, are ambiguous.
+                for(var entry:c.getAllReferences().entrySet()){
+                    var type=entry.getKey();var refs=entry.getValue();
+                    if((type!=purple&&type!=crimson)||refs.isEmpty())continue;
+                    if(refs.size()!=1)return false;
                     var actual=new ChunkPos(refs.iterator().nextLong());
-                    if(root!=null&&!root.equals(actual))return false;
-                    root=actual;
+                    if(root!=null&&(!root.equals(actual)||selected!=type))return false;
+                    root=actual;selected=type;
                 }
             }
-            if(root==null||tiles.size()>4||!region.hasChunk(root.x,root.z))return false;
+            if(root==null||selected==null||tiles.size()>4||!region.hasChunk(root.x,root.z))return false;
             var owner=region.getChunk(root.x,root.z,ChunkStatus.STRUCTURE_STARTS,false);
             if(!fresh(owner))return false;
-            var start=owner.getStartForStructure(purple);
-            if(start==null||!start.isValid()||start.getStructure()!=purple||!start.getChunkPos().equals(root)||start.getPieces().size()!=1||!(start.getPieces().get(0) instanceof AdaptiveSurfacePiece piece)||!piece.validSurface()||!piece.rootChunk().equals(root)||!(piece.nativeFamily().equals("purple_complex_w")||piece.nativeFamily().equals("purple_complex_e")))return false;
+            var start=owner.getStartForStructure(selected);
+            if(start==null||!start.isValid()||start.getStructure()!=selected||!start.getChunkPos().equals(root)||start.getPieces().size()!=1||!(start.getPieces().get(0) instanceof AdaptiveSurfacePiece piece)||!piece.validSurface()||!piece.rootChunk().equals(root))return false;
+            boolean isPurple=selected==purple;
+            if(isPurple?!(piece.nativeFamily().equals("purple_complex_w")||piece.nativeFamily().equals("purple_complex_e"))
+                    :!(piece.nativeFamily().equals("crimson_complex_w")||piece.nativeFamily().equals("crimson_complex_e")))return false;
+            if(!piece.structureId().equals(isPurple?"riftstrata:corruption_rift":"riftstrata:crimson_nest"))return false;
             int count=0;BlockPos first=null;
             for(var c:tiles){
                 var tile=c.getPos();
@@ -51,7 +62,7 @@ public final class PurpleMonsterRoomReservation {
                 // if its bounds may not intersect. No foreign root acquisition.
                 for(var entry:c.getAllReferences().entrySet()){
                     if(entry.getValue().isEmpty())continue;
-                    if(entry.getKey()==purple&&entry.getValue().size()==1&&entry.getValue().contains(root.toLong()))continue;
+                    if(entry.getKey()==selected&&entry.getValue().size()==1&&entry.getValue().contains(root.toLong()))continue;
                     return false;
                 }
                 // An already existing BE anywhere in the native write room
@@ -62,7 +73,7 @@ public final class PurpleMonsterRoomReservation {
                             var p=new BlockPos(x,y,z);
                             if(c.getBlockEntities().containsKey(p)||c.getBlockEntityNbt(p)!=null)return false;
                         }
-                if(!c.getReferencesForStructure(purple).contains(root.toLong()))continue;
+                if(!c.getReferencesForStructure(selected).contains(root.toLong()))continue;
                 if(Math.max(Math.abs(root.x-tile.x),Math.abs(root.z-tile.z))>8)return false;
                 var overlap=piece.roomOverlap(region,c,room);if(overlap==null)return false;
                 if(overlap.count()>0){
@@ -71,7 +82,8 @@ public final class PurpleMonsterRoomReservation {
                 }
             }
             if(count<=0||count>405||first==null)return false;
-            LOG.info("RIFTSTRATA_PURPLE_ROOM_VETO root={} center={} origin={} rx={} rz={} firstSource={} overlapRows={}",root,region.getCenter(),origin,radiusX,radiusZ,first,count);
+            if(isPurple)LOG.info("RIFTSTRATA_PURPLE_ROOM_VETO root={} center={} origin={} rx={} rz={} firstSource={} overlapRows={}",root,region.getCenter(),origin,radiusX,radiusZ,first,count);
+            else LOG.info("RIFTSTRATA_CRIMSON_ROOM_VETO root={} center={} origin={} rx={} rz={} firstSource={} overlapRows={}",root,region.getCenter(),origin,radiusX,radiusZ,first,count);
             return true;
         }catch(RuntimeException unavailable){return false;}
     }

@@ -189,8 +189,18 @@ public final class VoidEel extends Monster implements GeoEntity {
             return; // no prey acquisition or damage in any concealment or emergence pose
         }
         if (strike > 0) {
-            if (!track() || !moveSafely(bearing)) { reset(); return; }
-            if (distanceToSqr(prey) <= 1.45 * 1.45) { doHurtTarget(prey); reset(); return; }
+            if (!track()) { reset(); return; }
+            // Reach is evaluated at this native strike tick, not at the
+            // proposed next displacement. A nearby side wall must not
+            // cancel a clear, already-reached bite on its open side.
+            if (distanceToSqr(prey) <= 1.45 * 1.45) {
+                AABB current = getBoundingBox();
+                if (RiftLifeSpawn.loaded(level(), current) && level().noCollision(this, current))
+                    doHurtTarget(prey);
+                reset();
+                return;
+            }
+            if (!moveSafely(bearing)) { reset(); return; }
             if (--strike == 0) reset();
             return;
         }

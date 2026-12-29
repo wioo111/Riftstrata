@@ -165,8 +165,23 @@ public final class AdaptiveBuriedSites {
             if(!piece.validSurface())return AdaptiveStockSurfaceStructure.Plan.unknown();
             var plan=AdaptiveStockSurfaceStructure.Plan.complete(c,selected.host(),piece);var bounds=plan.protection().searchBounds();
             if(bounds.minX()<envelope.minX()||bounds.maxX()>envelope.maxX()||bounds.minZ()<envelope.minZ()||bounds.maxZ()>envelope.maxZ())return AdaptiveStockSurfaceStructure.Plan.unknown();
+            if(layout.isGrade()&&!plan.protection().captureMineSupportStock(known.all()))return AdaptiveStockSurfaceStructure.Plan.unknown();
             var proof=plan.protection().modularPreflight(layout.isGrade()?dryTerrain:null);
             if(proof!=NativeStructureProtection.Verdict.CLEAR)return proof==NativeStructureProtection.Verdict.UNKNOWN?AdaptiveStockSurfaceStructure.Plan.unknown():AdaptiveStockSurfaceStructure.Plan.absent();
+            if(layout.isGrade()){
+                var transfers=plan.protection().mineSupportTransfers(dryTerrain);
+                if(transfers.isEmpty())return AdaptiveStockSurfaceStructure.Plan.unknown();
+                if(!transfers.get().isEmpty()){
+                    // Immutable typed support patch is selected before final
+                    // stock protection; recompute the same exact write profile
+                    // with the already established shared native column memo.
+                    piece=new AdaptiveSurfacePiece(c.structureTemplateManager(),moved,c.chunkPos(),family,routes,List.of(),List.of(),layout.wings(),List.of(),layout,transfers.get());
+                    if(!piece.validSurface())return AdaptiveStockSurfaceStructure.Plan.unknown();
+                    plan=AdaptiveStockSurfaceStructure.Plan.complete(c,selected.host(),piece);
+                    proof=plan.protection().modularPreflight(dryTerrain);
+                    if(proof!=NativeStructureProtection.Verdict.CLEAR)return proof==NativeStructureProtection.Verdict.UNKNOWN?AdaptiveStockSurfaceStructure.Plan.unknown():AdaptiveStockSurfaceStructure.Plan.absent();
+                }
+            }
             var result=reserveWithSurvey(plan,family,survey);if(result.status()!=AdaptiveStockSurfaceStructure.Status.ABSENT)return result;
             if(attempt+1>=remaining)return AdaptiveStockSurfaceStructure.Plan.absent();
             var added=known.collect(survey,MINE_VERTICAL_STOCK,c.chunkPos());if(added.isEmpty())return AdaptiveStockSurfaceStructure.Plan.unknown();

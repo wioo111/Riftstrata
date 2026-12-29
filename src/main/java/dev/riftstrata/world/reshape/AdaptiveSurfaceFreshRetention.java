@@ -46,7 +46,7 @@ final class AdaptiveSurfaceFreshRetention {
         if(type==null)return false;var refs=c.getReferencesForStructure(type);
         return refs.size()==1&&refs.contains(r.root().toLong())&&r.refs().equals(references(l,c));
     }
-    private static String lane(String structure){return structure.equals("riftstrata:ancient_waystation")?"COURT":structure.equals("riftstrata:corruption_rift")?"PURPLE":"OTHER";}
+    private static String lane(String structure){return structure.equals("riftstrata:ancient_waystation")?"COURT":structure.equals("riftstrata:corruption_rift")?"PURPLE":structure.equals("riftstrata:expansion_mine")?"MINE_RAIL":"OTHER";}
     private static boolean sameOwner(Receipt r,AdaptiveSurfacePiece p){return r.root().equals(p.rootChunk())&&r.structure().equals(p.structureId())&&r.signature().equals(p.signature());}
     static boolean captured(ServerLevel l,ChunkAccess c,AdaptiveSurfacePiece p){
         var r=LIVE.get(section(c));return r!=null&&sameOwner(r,p)&&owner(l,c,r);
@@ -113,12 +113,14 @@ final class AdaptiveSurfaceFreshRetention {
     }
     static boolean capture(ServerLevel level,ProtoChunk c,AdaptiveSurfacePiece p,Map<BlockPos,BlockState> cells,Set<BlockPos> defaults,Map<BlockPos,CompoundTag> authoredCaches){
         if(!(p.nativeFamily().equals("waystation_court")&&p.structureId().equals("riftstrata:ancient_waystation")
-                ||Set.of("purple_complex_w","purple_complex_e").contains(p.nativeFamily())&&p.structureId().equals("riftstrata:corruption_rift")))return refused(p,c,"family",null);
+                ||Set.of("purple_complex_w","purple_complex_e").contains(p.nativeFamily())&&p.structureId().equals("riftstrata:corruption_rift")
+                ||Set.of("mine_grade_w","mine_grade_e").contains(p.nativeFamily())&&p.structureId().equals("riftstrata:expansion_mine")&&p.wetRailMine()))return refused(p,c,"family",null);
         if(!fresh(c))return refused(p,c,"not_fresh",null);
         if(section(c)==null)return refused(p,c,"no_section",null);
         if(!Level.OVERWORLD.equals(level.dimension()))return refused(p,c,"dimension",null);
         if(cells.isEmpty()||cells.size()>MAX_LOCAL)return refused(p,c,"cell_bounds",null);
         if(lane(p.structureId()).equals("COURT")&&(!defaults.isEmpty()||!authoredCaches.isEmpty()||cells.values().stream().anyMatch(BlockState::hasBlockEntity)))return refused(p,c,"court_non_be_only",null);
+        if(lane(p.structureId()).equals("MINE_RAIL")&&(!defaults.isEmpty()||!authoredCaches.isEmpty()||cells.size()>p.railRetentionLimit()||cells.entrySet().stream().anyMatch(e->!p.wetRailRetainable(e.getKey(),e.getValue()))))return refused(p,c,"wet_rail_exact_non_be_only",null);
         var index=new TreeMap<Integer,BlockState>();var bes=new HashMap<Integer,CompoundTag>();var caches=new HashSet<Integer>();var defaultLecterns=new HashSet<Integer>();BlockPos at=null;
         try{for(var e:cells.entrySet()){
             at=e.getKey();var s=e.getValue();
@@ -197,6 +199,9 @@ final class AdaptiveSurfaceFreshRetention {
                 LOG.warn("RIFTSTRATA_{}_RETENTION_HOLD root={} chunk={} cell={} expected={} now={}",lane(r.structure()),r.root(),r.chunk(),p,expected,c.getBlockState(p));return;
             }
         }}catch(RuntimeException invalid){LOG.warn("RIFTSTRATA_{}_RETENTION_HOLD root={} chunk={} invalid native payload",lane(r.structure()),r.root(),r.chunk());return;}
+        // A wet Mine clip enters retention only after its normal complete local
+        // source, terrain, footing and resident readback. Final exact rail
+        // readback adds the new wet-specific evidence without terrain repair.
         if(!AdaptiveSurfaceWitness.verifiedFinal(l,c,r.root(),r.structure(),r.signature())){
             LOG.warn("RIFTSTRATA_{}_RETENTION_HOLD root={} chunk={} final witness refused",lane(r.structure()),r.root(),r.chunk());return;
         }

@@ -151,6 +151,17 @@ def derive(read):
  # ports remain, no function or room deleted.
  b,delta=replace_boundary(read(BASE+'reshape/mine/north_lift_head.nbt'),{(0,y,z):WALL for y,z in itertools.product((9,10,11),(11,12,13))})
  out[BASE+'reshape/mine/grade/north_lift_head.nbt']=b;proof['liftChanges']=delta
+ # Optional local rail bypass: the old all-water connector is closed at both
+ # authored ends (only its original AIR cells). The other route leaves from
+ # one of three certified plain wall planes in existing accessible rooms.
+ # Original assets, all residents/caches and original external ports remain.
+ sealed,delta=replace_boundary(read(BASE+'reshape/mine/rail_gallery.nbt'),{(x,y,z):WALL for x,y,z in itertools.product((1,2,3),(2,3,4),(0,10))})
+ out[BASE+'reshape/mine/grade/rail_gallery_sealed.nbt']=sealed;proof['railBypassClosed']=delta
+ alternate,delta=replace_boundary(b,{(20,y,z):AIR for y,z in itertools.product((1,2,3),(12,13,14))})
+ out[BASE+'reshape/mine/grade/north_lift_head_rail_bypass.nbt']=alternate;proof['railBypassLow']=delta
+ for x in (40,60):
+  alternate,delta=replace_boundary(read(BASE+'reshape/mine/northeast_rail_platform.nbt'),{(q,y,36):AIR for q,y in itertools.product((x-31,x-30,x-29),(3,4,5))})
+  out[BASE+f'reshape/mine/grade/northeast_rail_platform_rail_bypass_{x}.nbt']=alternate;proof[f'railBypass{x}']=delta
  for h in (18,28):
   for bottom in ('east','south'):
    b,c=shaft(base,h,bottom);out[BASE+f'reshape/mine/grade/shaft_{h}_{bottom}.nbt']=b

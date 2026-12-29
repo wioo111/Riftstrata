@@ -84,6 +84,67 @@ final class MineConnectorPlanner {
         }
         return Optional.of(new Route(feet,List.copyOf(out.values())));
     }
+    /** A water-capable flat rail has an exact full typed shell, excluding
+     * only the two authored aperture planes. The one-cell inward buffer and
+     * each aperture's lateral/floor/roof ring are read-only source proofs.
+     * Never reinterpret a stair or unknown typed row as a waterproof barrier. */
+    static final int MAX_ROOT_VESTIBULE_PLANES=6, MAX_RAIL_SOURCE_CELLS=156;
+    record RailSeal(Map<Point,Kind> route,Set<Point> sourceAir,Set<Point> sourceShell,Set<Point> dryAir,int vestibulePlanes){
+        RailSeal{route=Collections.unmodifiableMap(new LinkedHashMap<>(route));sourceAir=Collections.unmodifiableSet(new LinkedHashSet<>(sourceAir));sourceShell=Collections.unmodifiableSet(new LinkedHashSet<>(sourceShell));dryAir=Collections.unmodifiableSet(new LinkedHashSet<>(dryAir));
+            if(!sourceAir.containsAll(dryAir)||sourceAir.size()+sourceShell.size()>MAX_RAIL_SOURCE_CELLS||vestibulePlanes!=0&&(vestibulePlanes<3||vestibulePlanes>MAX_ROOT_VESTIBULE_PLANES))throw new IllegalArgumentException("rail vestibule");}
+
+    }
+    static Optional<RailSeal> flatRailSeal(Route route,ContinuationBudget budget){
+        var feet=route.feet();if(feet.size()<3||route.cells().isEmpty()||route.cells().size()>MAX_ROUTE_CELLS)return Optional.empty();
+        int y=feet.get(0).y();for(var p:feet){budget.op();if(p.y()!=y)return Optional.empty();}
+        int sn=direction(feet.get(0),feet.get(1)),en=direction(feet.get(feet.size()-2),feet.get(feet.size()-1));if(sn<0||en<0)return Optional.empty();
+        var typed=new LinkedHashMap<Point,Kind>();for(var c:route.cells()){budget.op();if(c.kind()!=Kind.AIR&&c.kind()!=Kind.FLOOR&&c.kind()!=Kind.WALL&&c.kind()!=Kind.ROOF||typed.putIfAbsent(c.pos(),c.kind())!=null)return Optional.empty();}
+        var planes=new HashSet<Point>();var sourceAir=new LinkedHashSet<Point>();var sourceShell=new LinkedHashSet<Point>();
+        for(int i=0;i<2;i++){
+            var mouth=i==0?feet.get(0):feet.get(feet.size()-1);int dir=i==0?sn:en;var inner=move(mouth,i==0?dir^1:dir,0);
+            for(int s=-1;s<=1;s++)for(int h=0;h<=2;h++){budget.op();var p=lane(mouth,dir,s,h);var q=lane(inner,dir,s,h);if(!planes.add(p)||!sourceAir.add(p)||!sourceAir.add(q))return Optional.empty();}
+            for(int s=-1;s<=1;s++)for(int h:new int[]{-1,3}){budget.op();if(!sourceShell.add(lane(mouth,dir,s,h)))return Optional.empty();}
+            for(int s:new int[]{-2,2})for(int h=0;h<=2;h++){budget.op();if(!sourceShell.add(lane(mouth,dir,s,h)))return Optional.empty();}
+        }
+        for(var p:sourceAir){budget.op();if(typed.containsKey(p)||sourceShell.contains(p))return Optional.empty();}
+        for(var p:sourceShell){budget.op();if(typed.containsKey(p))return Optional.empty();}
+        int[][] sides={{1,0,0},{-1,0,0},{0,1,0},{0,-1,0},{0,0,1},{0,0,-1}};
+        for(var e:typed.entrySet())if(e.getValue()==Kind.AIR)for(var d:sides){
+            budget.op();var p=shift(e.getKey(),d[0],d[1],d[2]);if(!typed.containsKey(p)&&!planes.contains(p))return Optional.empty();
+        }
+        return Optional.of(new RailSeal(typed,sourceAir,sourceShell,sourceAir,0));
+    }
+
+    /** The ROOT rail_gallery authored tunnel is six consecutive 3x3 AIR
+     * planes with their original full rings; the next inner plane has a
+     * lantern and is never touched by this proof. ROOT pose is immutable.
+     * Every extended position is later checked against the actual native
+     * source palette/tag and the independently owned fresh writer clip. */
+    static List<Point> rootVestibuleAir(int n){
+        if(n<0||n>=MAX_ROOT_VESTIBULE_PLANES)throw new IllegalArgumentException("vestibule plane");
+        var p=new Point(50,17,-9-n);var out=new ArrayList<Point>(9);
+        for(int s=-1;s<=1;s++)for(int h=0;h<=2;h++)out.add(lane(p,2,s,h));return List.copyOf(out);
+    }
+    private static List<Point> rootVestibuleRing(int n){
+        var p=new Point(50,17,-9-n);var out=new ArrayList<Point>(12);
+        for(int s=-1;s<=1;s++)for(int h:new int[]{-1,3})out.add(lane(p,2,s,h));
+        for(int s:new int[]{-2,2})for(int h=0;h<=2;h++)out.add(lane(p,2,s,h));return List.copyOf(out);
+    }
+    static Optional<RailSeal> rootVestibuleSeal(RailSeal base,Route route,int planes,ContinuationBudget budget){
+        if(planes==0)return Optional.of(base);
+        if(planes<3||planes>MAX_ROOT_VESTIBULE_PLANES||base.vestibulePlanes()!=0||!route.feet().get(0).equals(new Point(50,17,-9))||direction(route.feet().get(0),route.feet().get(1))!=2)return Optional.empty();
+        var air=new LinkedHashSet<>(base.sourceAir());var shell=new LinkedHashSet<>(base.sourceShell());var dry=new LinkedHashSet<>(base.dryAir());
+        for(int n=0;n<2;n++)for(var p:rootVestibuleAir(n)){budget.op();if(!air.remove(p)||!dry.remove(p))return Optional.empty();}
+        for(var p:rootVestibuleRing(0)){budget.op();if(!shell.remove(p))return Optional.empty();}
+        if(air.size()!=18||dry.size()!=18||shell.size()!=12)return Optional.empty(); // unchanged gallery buffer/ring
+        for(int n=0;n<planes;n++){
+            for(var p:rootVestibuleAir(n)){budget.op();if(base.route().containsKey(p)||shell.contains(p)||!air.add(p))return Optional.empty();if(n>=planes-2&&!dry.add(p))return Optional.empty();}
+            for(var p:rootVestibuleRing(n)){budget.op();if(base.route().containsKey(p)||air.contains(p)||!shell.add(p))return Optional.empty();}
+        }
+        if(air.size()!=18+9*planes||shell.size()!=12+12*planes||dry.size()!=36)return Optional.empty();
+        return Optional.of(new RailSeal(base.route(),air,shell,dry,planes));
+    }
+
     /** A necessary condition for every path accepted by plan(): the
      * first and final steps are flat in their declared directions, and
      * each non-endpoint step must pass exactly section(). It is safe to

@@ -12,12 +12,13 @@ import static dev.riftstrata.world.reshape.MineGradeLayout.*;
  * stock and actual native host quart evidence. It never reads world state. */
 final class MineGradeSolver {
     record Outcome(Status status,MineGradeLayout layout,long bodyOps,int bodyNodes,int frontier,long linkOps,int linkNodes,int linkCells){}
-    private record Profile(int seam,int upper,int lower,boolean upperEast,boolean lowerEast){}
+    private record Profile(int seam,int upper,int lower,boolean upperEast,boolean lowerEast,int railPort){Profile withRail(int port){return new Profile(seam,upper,lower,upperEast,lowerEast,port);}}
     private record Guide(String id,Point desired,int sn,int en,boolean incoming){}
     private record Choice(Point delta,Rotation turn){}
     private static final Point ZERO=new Point(0,0,0);
     private static final int[][] DIR={{1,0},{-1,0},{0,1},{0,-1}};
     private static final List<Group> ORDER=List.of(Group.EAST,Group.GRADE_UP,Group.SORTING,Group.RAIL_GALLERY,Group.WEST,Group.SHAFT,Group.ORE,Group.DEEP,Group.GRADE_DOWN);
+    private static final List<Group> BYPASS_ORDER=List.of(Group.EAST,Group.RAIL_GALLERY,Group.GRADE_UP,Group.SORTING,Group.WEST,Group.SHAFT,Group.ORE,Group.DEEP,Group.GRADE_DOWN);
     private static Point p(int x,int y,int z){return new Point(x,y,z);}
     private static Point minus(Point x){return p(Math.negateExact(x.x()),Math.negateExact(x.y()),Math.negateExact(x.z()));}
     private static Point point(BlockPos x){return p(x.getX(),x.getY(),x.getZ());}
@@ -30,7 +31,7 @@ final class MineGradeSolver {
         // Two immutable original task anchors: archaeology z8 and the east
         // switch resident z10. Prefer their central lower work passage.
         seams.sort(Comparator.comparingInt((Integer s)->Math.abs(2*s-(8+10))).thenComparingInt(s->s));
-        var out=new ArrayList<Profile>();for(int s:seams)for(int h:new int[]{28,18})for(int l:new int[]{18,28})for(boolean ue:new boolean[]{true,false})for(boolean le:new boolean[]{false,true})out.add(new Profile(s,h,l,ue,le));return List.copyOf(out);
+        var out=new ArrayList<Profile>();for(int s:seams)for(int h:new int[]{28,18})for(int l:new int[]{18,28})for(boolean ue:new boolean[]{true,false})for(boolean le:new boolean[]{false,true})out.add(new Profile(s,h,l,ue,le,0));return List.copyOf(out);
     }
     private static EnumMap<Group,Pose> poses(Group g,Rotation t){
         var a=new EnumMap<Group,Pose>(Group.class);for(var n:Group.values())a.put(n,new Pose(ZERO,n==g?t:Rotation.NONE));return a;
@@ -38,12 +39,12 @@ final class MineGradeSolver {
     /** Conservative union of adjoining core/skin boxes. They cover exactly
      * the same rectangle as the two independent source templates. */
     private static List<Box> parts(int arm,Profile profile,Group group,Rotation turn){
-        var all=roster(arm,profile.seam,profile.upper,profile.lower,13,profile.upperEast,profile.lowerEast,poses(group,turn));var out=new ArrayList<Box>();
+        var all=roster(arm,profile.seam,profile.upper,profile.lower,13,profile.upperEast,profile.lowerEast,poses(group,turn),profile.railPort);var out=new ArrayList<Box>();
         if(group==Group.ROOT)out.add(new Box(0,0,0,10,10,22));
         if(group==Group.EAST)out.add(transform(new Box(9,0,0,18,10,22),turn));
         for(var a:all)if(a.group()==group&&!Set.of("core_west","core_east","west_skin","east_skin").contains(a.role()))out.add(a.box());return out;
     }
-    private static List<Edge> edges(Profile p){return MineGradeLayout.edges(p.seam,p.upper,p.lower,p.upperEast,p.lowerEast);}
+    private static List<Edge> edges(Profile p){return MineGradeLayout.edges(p.seam,p.upper,p.lower,p.upperEast,p.lowerEast,p.railPort);}
     private static Box domain(Group group,List<Box> parts,Box legal,int originY){
         int[] lo={Integer.MIN_VALUE,Integer.MIN_VALUE,Integer.MIN_VALUE},hi={Integer.MAX_VALUE,Integer.MAX_VALUE,Integer.MAX_VALUE};int roof=Integer.MIN_VALUE;
         for(var b:parts){for(int k=0;k<3;k++){lo[k]=Math.max(lo[k],Math.subtractExact(legal.lo(k),b.lo(k)));hi[k]=Math.min(hi[k],Math.subtractExact(legal.hi(k),b.hi(k)));}roof=Math.max(roof,b.y1());}
@@ -89,12 +90,21 @@ final class MineGradeSolver {
     private static boolean necessaryRootDeparture(int arm,Profile profile,Point rootPoint,BlockPos origin,Rotation global,Box legal,List<Box> rootParts,EndpointStock stock,MineGradeCavity.Work work,ContinuationBudget budget,MineDryTerrainMemo dryTerrain){
         var match=new ArrayList<Edge>();for(var edge:edges(profile)){work.op();if(edge.from().group()==Group.ROOT&&edge.to().group()==Group.EAST)match.add(edge);}
         if(match.size()!=1)return true;
-        var edge=match.get(0);var a=edge.from().feet();int sn=edge.from().normal();
-        if(!legal.contains(a))return true; // leave unexpected geometry to original strict path
-        for(var t:turns(Group.EAST)){
+        return necessaryRootEdge(arm,profile,match.get(0),rootPoint,origin,global,legal,rootParts,stock,work,budget,dryTerrain);
+    }
+    /** Every ROOT departure is fixed before any child bodies are selected.
+     * For each edge, first disprove a read-only direct seam in every certified
+     * target rotation. Only a proved mandatory non-direct section can then
+     * reject this root point; later target/child placement cannot remove its
+     * known obstruction or native wet AIR. */
+    private static boolean necessaryRootEdge(int arm,Profile profile,Edge edge,Point rootPoint,BlockPos origin,Rotation global,Box legal,List<Box> rootParts,EndpointStock stock,MineGradeCavity.Work work,ContinuationBudget budget,MineDryTerrainMemo dryTerrain){
+        var target=edge.to().group();var a=edge.from().feet();int sn=edge.from().normal();
+        if(edge.from().group()!=Group.ROOT||target==Group.ROOT||!legal.contains(a))return true; // unexpected geometry remains with original strict path
+        if(edge.id().equals("rail_gallery")&&profile.railPort!=0&&(!dryTerrain.rootBypassSafe(origin,global,budget)||!dryTerrain.bypassEndpointSafe(a,sn,true,origin,global,budget)))return false;
+        for(var t:turns(target)){
             work.op();int en=normal(edge.to().normal(),t);if(sn!=en)continue;
             var to=gap(a,sn,1);if(!legal.contains(to))continue;
-            var delta=sub(to,rotate(edge.to().feet(),t));var roster=parts(arm,profile,Group.EAST,t);var dom=domain(Group.EAST,roster,legal,origin.getY());
+            var delta=sub(to,rotate(edge.to().feet(),t));var roster=parts(arm,profile,target,t);var dom=domain(target,roster,legal,origin.getY());
             if(dom==null||!dom.contains(delta))continue;
             boolean clear=true;
             for(var b:roster){
@@ -105,7 +115,21 @@ final class MineGradeSolver {
             if(clear)return true; // potentially legal read-only seam: never prune on AIR
         }
         Predicate<Point> blocked=p->{work.op();for(var b:rootParts){work.op();if(b.contains(p))return true;}return stock.blocked(add(p,rootPoint));};
-        return MineConnectorPlanner.necessaryDeparture(a,sn,legal,blocked,budget,air->dryTerrain.mandatoryDry(air,origin,global,budget));
+        return MineConnectorPlanner.necessaryDeparture(a,sn,legal,blocked,budget,air->edge.id().equals("rail_gallery")&&profile.railPort==0?dryTerrain.legacyRailDeparture(air,origin,global,budget):dryTerrain.mandatoryDry(air,origin,global,budget));
+    }
+    /** The EAST-only profile memo has an exact historical scope. Other
+     * outgoing root edges are evaluated at the concrete root point and are
+     * deliberately not recorded in that memo. */
+    private static boolean necessaryOtherRootDepartures(int arm,Profile profile,Point rootPoint,BlockPos origin,Rotation global,Box legal,List<Box> rootParts,EndpointStock stock,MineGradeCavity.Work work,ContinuationBudget budget,MineDryTerrainMemo dryTerrain){
+        for(var edge:edges(profile)){
+            work.op();if(edge.from().group()!=Group.ROOT||edge.to().group()==Group.EAST||edge.id().equals("rail_gallery"))continue;
+            if(!necessaryRootEdge(arm,profile,edge,rootPoint,origin,global,legal,rootParts,stock,work,budget,dryTerrain))return false;
+        }
+        return true;
+    }
+    private static boolean necessaryRailDeparture(int arm,Profile profile,Point point,BlockPos origin,Rotation global,Box legal,List<Box> rootParts,EndpointStock stock,MineGradeCavity.Work work,ContinuationBudget budget,MineDryTerrainMemo dry){
+        for(var edge:edges(profile)){work.op();if(edge.id().equals("rail_gallery"))return necessaryRootEdge(arm,profile,edge,point,origin,global,legal,rootParts,stock,work,budget,dry);}
+        return false;
     }
     private record DepartureKey(int arm,ChunkPos root,BlockPos oldOrigin,Rotation global,Box host,List<Box> eligible,List<Box> rootParts,List<Edge> rootEast,List<Rotation> eastTurns,List<List<Box>> eastGeometry,EndpointStock stockScope,MineDryTerrainMemo nativeScope){}
     private static DepartureKey departureKey(int arm,ChunkPos root,BlockPos oldOrigin,Rotation global,Box host,List<Box> eligible,List<Box> rootParts,Profile profile,EndpointStock stock,MineDryTerrainMemo dry,MineGradeCavity.Work work){
@@ -115,6 +139,25 @@ final class MineGradeSolver {
         for(var t:ts){work.op();var part=parts(arm,profile,Group.EAST,t);for(var b:part)work.op();geometry.add(List.copyOf(part));}
         for(var b:eligible)work.op();for(var b:rootParts)work.op();
         return new DepartureKey(arm,root,oldOrigin,global,host,List.copyOf(eligible),List.copyOf(rootParts),List.copyOf(edge),ts,List.copyOf(geometry),stock,dry);
+    }
+    /** R29's EAST memo remains unchanged. This second proof key binds every
+     * other fixed ROOT departure, its exact certified target rotation roster
+     * and body geometry, together with the complete EAST search/context key.
+     * A profile's unrelated downstream route preferences cannot invalidate an
+     * already proved necessary ROOT rejection. */
+    private record FullDepartureKey(DepartureKey east,List<Edge> otherEdges,List<List<Rotation>> targetTurns,List<List<List<Box>>> targetGeometry){}
+    private static FullDepartureKey fullDepartureKey(int arm,Profile profile,DepartureKey east,MineGradeCavity.Work work){
+        if(east==null)return null;
+        var outgoing=new ArrayList<Edge>();var rotations=new ArrayList<List<Rotation>>();var geometries=new ArrayList<List<List<Box>>>();
+        var all=new ArrayList<>(edges(profile));for(int port=1;port<=MineRailBypass.MAX_PORT;port++)for(var edge:edges(profile.withRail(port)))if(edge.id().equals("rail_gallery"))all.add(edge);
+        for(var edge:all){
+            work.op();if(edge.from().group()!=Group.ROOT||edge.to().group()==Group.EAST)continue;
+            outgoing.add(edge);var ts=List.of(turns(edge.to().group()));rotations.add(ts);
+            var geometry=new ArrayList<List<Box>>();
+            for(var t:ts){work.op();var rows=parts(arm,profile,edge.to().group(),t);for(var b:rows)work.op();geometry.add(List.copyOf(rows));}
+            geometries.add(List.copyOf(geometry));
+        }
+        return outgoing.isEmpty()?null:new FullDepartureKey(east,List.copyOf(outgoing),List.copyOf(rotations),List.copyOf(geometries));
     }
     private static final class Occupied {
         private final Map<Long,List<Box>> tiles=new HashMap<>();private final Set<Point> cells=new LinkedHashSet<>();private final ContinuationBudget budget;
@@ -127,7 +170,7 @@ final class MineGradeSolver {
         Predicate<Point> memo(){var map=new HashMap<Point,Boolean>();return p->{budget.op();Boolean v=map.get(p);if(v!=null)return v;boolean value=blocked(p);if(map.size()<MAX_LINK_CELLS)map.put(p,value);return value;};}
     }
     private final int arm;private final ChunkPos root;private final Rotation global;private final BlockPos origin;private final Box legal;private final List<Box> stock;private final Profile profile;private final MineGradeCavity.Work work;private final ContinuationBudget budget;private final Occupied index;private final MineDryTerrainMemo dryTerrain;
-    private final EnumMap<Group,Pose> placed=new EnumMap<>(Group.class);private final List<Box> bodies=new ArrayList<>();private final Map<String,MineConnectorPlanner.Route> routes=new LinkedHashMap<>();
+    private final EnumMap<Group,Pose> placed=new EnumMap<>(Group.class);private final List<Box> bodies=new ArrayList<>();private final Map<String,MineConnectorPlanner.Route> routes=new LinkedHashMap<>();private boolean wetRail;private int wetRailVestibule;
     private MineGradeSolver(int arm,ChunkPos root,Rotation global,BlockPos origin,Box legal,List<Box> stock,Profile profile,MineGradeCavity.Work work,ContinuationBudget budget,MineDryTerrainMemo dryTerrain){
         this.arm=arm;this.root=root;this.global=global;this.origin=origin;this.legal=legal;this.stock=stock;this.profile=profile;this.work=work;this.budget=budget;this.dryTerrain=Objects.requireNonNull(dryTerrain);this.index=new Occupied(stock,legal,budget);this.placed.put(Group.ROOT,new Pose(ZERO,Rotation.NONE));this.bodies.addAll(parts(arm,profile,Group.ROOT,Rotation.NONE));index.append(bodies);
     }
@@ -157,7 +200,7 @@ final class MineGradeSolver {
         var links=new ArrayList<Link>();for(var e:edges(profile)){work.op();var r=routes.get(e.id());if(r==null)return null;links.add(new Link(e.id(),r.feet()));}
         // The persisted independent typed validator is executed once, only
         // for the complete selected proposal (like the legacy V2 contract).
-        return MineGradeLayout.make(arm,profile.seam,profile.upper,profile.lower,mouth,profile.upperEast,profile.lowerEast,root,origin,global,placed,links).orElse(null);
+        return MineGradeLayout.make(arm,profile.seam,profile.upper,profile.lower,mouth,profile.upperEast,profile.lowerEast,root,origin,global,placed,links,wetRail,wetRailVestibule,profile.railPort).orElse(null);
     }
     private MineGradeLayout tryChoice(Group group,Choice choice,List<Box> roster,int depth,Set<Choice> seen){
         if(!seen.add(choice))return null;work.node();var moved=roster.stream().map(b->b.translate(choice.delta())).toList();
@@ -166,16 +209,21 @@ final class MineGradeSolver {
         // Only newly ready links; old paths remain exact and disjoint.
         for(var e:edges(profile)){budget.op();if(e.from().group()!=group&&e.to().group()!=group||!placed.containsKey(e.from().group())||!placed.containsKey(e.to().group()))continue;
             var a=at(e.from(),placed);var c=at(e.to(),placed);int sn=facing(e.from(),placed),en=facing(e.to(),placed);
-            if(!MineConnectorPlanner.possibleDryEndpoints(a,c,sn,en,legal,index::blocked,budget,air->dryTerrain.mandatoryDry(air,origin,global,budget))){ok=false;break;}
+            if(e.id().equals("rail_gallery")&&profile.railPort!=0&&(!dryTerrain.bypassEndpointSafe(a,sn,true,origin,global,budget)||!dryTerrain.bypassEndpointSafe(c,en,false,origin,global,budget))){ok=false;break;}
+            if(!MineConnectorPlanner.possibleDryEndpoints(a,c,sn,en,legal,index::blocked,budget,air->e.id().equals("rail_gallery")&&profile.railPort==0?dryTerrain.legacyRailDeparture(air,origin,global,budget):dryTerrain.mandatoryDry(air,origin,global,budget))){ok=false;break;}
         }
         if(ok)for(var e:edges(profile)){budget.op();if(e.from().group()!=group&&e.to().group()!=group||!placed.containsKey(e.from().group())||!placed.containsKey(e.to().group()))continue;
             // Failed positive preferences only reject this bounded branch;
             // they are not proof of no path in the native world.
-            var r=MineGradeConnector.positive(at(e.from(),placed),at(e.to(),placed),facing(e.from(),placed),facing(e.to(),placed),legal,index.memo(),budget,route->dryTerrain.dry(route,origin,global,budget));
-            if(r.status()==Status.UNKNOWN)throw new MineGradeCavity.Limit();if(r.status()!=Status.PROPOSED||!index.add(r.route())){ok=false;break;}routes.put(e.id(),r.route());added.add(e.id());
+            var wet=new int[]{-1};var r=MineGradeConnector.positive(at(e.from(),placed),at(e.to(),placed),facing(e.from(),placed),facing(e.to(),placed),legal,index.memo(),budget,route->{
+                if(dryTerrain.dry(route,origin,global,budget))return true;
+                if(!e.id().equals("rail_gallery")||profile.railPort!=0)return false;int planes=dryTerrain.sealedRailWater(route,origin,global,budget);if(planes<0)return false;
+                wet[0]=planes;return true;
+            });
+            if(r.status()==Status.UNKNOWN)throw new MineGradeCavity.Limit();if(r.status()!=Status.PROPOSED||!index.add(r.route())){ok=false;break;}routes.put(e.id(),r.route());added.add(e.id());if(e.id().equals("rail_gallery")){wetRail=wet[0]>=0;wetRailVestibule=wetRail?wet[0]:0;}
         }
         if(ok){var got=visit(depth+1);if(got!=null)return got;}
-        for(var id:added)index.remove(routes.remove(id));index.pop(touched);bodies.subList(n,bodies.size()).clear();placed.remove(group);return null;
+        for(var id:added){index.remove(routes.remove(id));if(id.equals("rail_gallery")){wetRail=false;wetRailVestibule=0;}}index.pop(touched);bodies.subList(n,bodies.size()).clear();placed.remove(group);return null;
     }
     private MineGradeLayout offer(Group group,Point point,Rotation turn,List<Box> roster,int depth,Set<Choice> seen){return point==null||seen.size()>=MAX_REPRESENTATIVES?null:tryChoice(group,new Choice(point,turn),roster,depth,seen);}
     private static Rotation[] turns(Group group){
@@ -187,13 +235,92 @@ final class MineGradeSolver {
         if(group==Group.WEST)return new Rotation[]{Rotation.CLOCKWISE_90,Rotation.NONE,Rotation.COUNTERCLOCKWISE_90,Rotation.CLOCKWISE_180};
         return new Rotation[]{Rotation.NONE,Rotation.CLOCKWISE_90,Rotation.COUNTERCLOCKWISE_90,Rotation.CLOCKWISE_180};
     }
+    /** Positive-only dual guide screen; the connector remains the authority.
+     * Reversed outgoing guides use the same local facing convention. */
+    private static boolean gradeGuideFeasible(Guide g,Point q){
+        var v=sub(q,g.desired());int sn=g.sn(),en=g.en();
+        long f=(long)DIR[sn][0]*v.x()+(long)DIR[sn][1]*v.z(),e=(long)DIR[en][0]*v.x()+(long)DIR[en][1]*v.z();
+        long horizontal=Math.abs((long)v.x())+Math.abs((long)v.z()),rise=Math.abs((long)v.y());
+        return sn!=(en^1)&&f>0&&e>0&&horizontal<=MineConnectorPlanner.MAX_PATH
+            &&(sn!=en||f==horizontal||f>=2)&&(rise==0||rise<=horizontal-2);
+    }
+    /** The terminal lower shaft links two already placed groups. Their
+     * authored port heights may differ: put its initial few preferences in
+     * the intersection of both forward approach cones, rather than pinning
+     * the shaft to the first port and spending the common quota on one long
+     * sloped return. All checks still use the exact original cavity and
+     * typed/dry links; failed preferences remain UNKNOWN, not absence. */
+    private MineGradeLayout unequalLowerJoint(Group group,Rotation turn,List<Box> roster,int depth,Set<Choice> seen,List<Guide> guides,Box dom,MineGradeCavity cavity){
+        if(group!=Group.GRADE_DOWN||guides.size()!=2||guides.get(0).desired().y()==guides.get(1).desired().y())return null;
+        int gap=MineConnectorPlanner.turnGapPreference();
+        int[] lo={dom.x0(),dom.y0(),dom.z0()},hi={dom.x1(),dom.y1(),dom.z1()};
+        var targets=new ArrayList<Point>(2);
+        for(var g:guides){
+            work.op();if(g.sn()==(g.en()^1))return null;
+            targets.add(gap(g.desired(),g.sn(),gap));
+            for(int n:new int[]{g.sn(),g.en()}){
+                work.op();int axis=DIR[n][0]!=0?0:2,sign=DIR[n][0]!=0?DIR[n][0]:DIR[n][1];
+                int b=Math.addExact(g.desired().component(axis),Math.multiplyExact(sign,gap));
+                if(sign>0)lo[axis]=Math.max(lo[axis],b);else hi[axis]=Math.min(hi[axis],b);
+            }
+        }
+        if(lo[0]>hi[0]||lo[1]>hi[1]||lo[2]>hi[2])return null;
+        var joint=from(lo,hi);
+        var incoming=guides.stream().filter(Guide::incoming).findFirst().orElse(null);
+        var outgoing=guides.stream().filter(g->!g.incoming()).findFirst().orElse(null);
+        // If entry is parallel, let its long side leg pass the shared
+        // obstacle corridor first, leaving a short bent exit from the shaft.
+        // All positions derive from the existing signed guides and turn gap.
+        if(incoming!=null&&outgoing!=null&&incoming.sn()==incoming.en()&&outgoing.sn()!=outgoing.en()){
+            work.op();var mid=p(Math.floorDiv(Math.addExact(targets.get(0).x(),targets.get(1).x()),2),
+                Math.floorDiv(Math.addExact(targets.get(0).y(),targets.get(1).y()),2),
+                Math.floorDiv(Math.addExact(targets.get(0).z(),targets.get(1).z()),2));
+            var near=gap(outgoing.desired(),outgoing.sn(),Math.multiplyExact(3,gap));
+            var anchor=DIR[outgoing.sn()][0]!=0?p(near.x(),mid.y(),mid.z()):p(mid.x(),mid.y(),near.z());
+            var q=cavity.nearestWithin(anchor,Set.of(),List.of(joint)).orElse(null);
+            if(q!=null&&gradeGuideFeasible(incoming,q)&&gradeGuideFeasible(outgoing,q)){
+                var got=offer(group,q,turn,roster,depth,seen);if(got!=null)return got;
+                if(seen.size()>=MAX_REPRESENTATIVES)return null;
+            }
+        }
+        for(int[] ws:new int[][]{{1,1},{2,1},{1,2}}){
+            work.op();long[] sum={0,0,0};int total=ws[0]+ws[1];
+            for(int i=0;i<2;i++)for(int k=0;k<3;k++){work.op();sum[k]+=(long)targets.get(i).component(k)*ws[i];}
+            var anchor=p(Math.toIntExact(Math.floorDiv(sum[0],total)),Math.toIntExact(Math.floorDiv(sum[1],total)),Math.toIntExact(Math.floorDiv(sum[2],total)));
+            var q=cavity.nearestWithin(anchor,Set.of(),List.of(joint)).orElse(null);if(q==null)continue;
+            boolean eligible=true;for(var g:guides){work.op();if(!gradeGuideFeasible(g,q)){eligible=false;break;}}
+            if(!eligible)continue;
+            var got=offer(group,q,turn,roster,depth,seen);if(got!=null)return got;
+            if(seen.size()>=MAX_REPRESENTATIVES)return null;
+        }
+        return null;
+    }
+    private Rotation[] visitTurns(Group group){
+        var ordinary=turns(group);if(group!=Group.GRADE_DOWN)return ordinary;
+        var preferred=new ArrayList<Rotation>();var later=new ArrayList<Rotation>();
+        for(var t:ordinary){
+            work.op();var gs=guides(group,t,edges(profile),placed,work);
+            if(gs.size()==2&&gs.get(0).desired().y()!=gs.get(1).desired().y()){
+                var in=gs.stream().filter(Guide::incoming).findFirst().orElse(null);
+                var out=gs.stream().filter(g->!g.incoming()).findFirst().orElse(null);
+                if(in!=null&&out!=null&&in.sn()==in.en()&&out.sn()!=out.en()&&out.sn()!=(out.en()^1)){preferred.add(t);continue;}
+            }
+            later.add(t);
+        }
+        if(preferred.isEmpty())return ordinary;
+        preferred.addAll(later);return preferred.toArray(Rotation[]::new);
+    }
     private MineGradeLayout visit(int depth){
-        if(depth==ORDER.size())return finish();var group=ORDER.get(depth);var seen=new LinkedHashSet<Choice>();
-        for(var turn:turns(group)){
+        var order=profile.railPort==0?ORDER:BYPASS_ORDER;if(depth==order.size())return finish();var group=order.get(depth);var seen=new LinkedHashSet<Choice>();
+        for(var turn:visitTurns(group)){
             
             var roster=parts(arm,profile,group,turn);var dom=domain(group,roster,legal,origin.getY());if(dom==null)continue;var guides=guides(group,turn,edges(profile),placed,work);if(guides.isEmpty())continue;
             var occ=new ArrayList<Box>(stock);occ.addAll(bodies);var cavity=new MineGradeCavity(roster,occ,dom,List.of(),work);
             boolean sameGrade=guides.stream().map(g->g.desired().y()).distinct().count()==1;
+            if(!sameGrade&&group==Group.GRADE_DOWN&&guides.size()==2){
+                var got=unequalLowerJoint(group,turn,roster,depth,seen,guides,dom,cavity);if(got!=null)return got;
+                if(seen.size()>=MAX_REPRESENTATIVES)return null;
+            }
             if(guides.size()>1&&sameGrade){
                 int[] lo={dom.x0(),Math.max(dom.y0(),guides.get(0).desired().y()),dom.z0()},hi={dom.x1(),Math.min(dom.y1(),guides.get(0).desired().y()),dom.z1()};var targets=new ArrayList<Point>();
                 for(var g:guides){work.op();int sn=g.sn(),axis=DIR[sn][0]!=0?0:2;var target=gap(g.desired(),sn,MineConnectorPlanner.turnGapPreference());targets.add(target);int sign=DIR[sn][0]!=0?DIR[sn][0]:DIR[sn][1];if(sign>0)lo[axis]=Math.max(lo[axis],target.component(axis));else hi[axis]=Math.min(hi[axis],target.component(axis));}
@@ -221,20 +348,32 @@ final class MineGradeSolver {
         try{
             if(arm<0||arm>1||stockWorld.isEmpty()||stockWorld.size()>MAX_STOCK||eligibleWorld.isEmpty()||eligibleWorld.size()>96)return new Outcome(Status.UNKNOWN,null,0,0,0,0,0,0);
             var inv=MineModularLayout.inverse(turn);var base=point(oldOrigin);var initialStock=stockWorld.stream().map(b->transform(b.translate(minus(base)),inv)).toList();
-            var host=transform(hostDomainWorld,inv);var eligible=eligibleWorld.stream().map(b->transform(b,inv)).toList();var endpointStock=new EndpointStock(initialStock,MineModularLayout.localLimit(root,oldOrigin,turn),work);var rejectedDepartures=new HashSet<DepartureKey>();
+            var host=transform(hostDomainWorld,inv);var eligible=eligibleWorld.stream().map(b->transform(b,inv)).toList();var endpointStock=new EndpointStock(initialStock,MineModularLayout.localLimit(root,oldOrigin,turn),work);var rejectedDepartures=new HashSet<DepartureKey>();var rejectedFullDepartures=new HashSet<FullDepartureKey>();
             for(var profile:profiles()){
-                work.op();var rootParts=parts(arm,profile,Group.ROOT,Rotation.NONE);var key=departureKey(arm,root,oldOrigin,turn,host,eligible,rootParts,profile,endpointStock,dryTerrain,work);work.op();if(key!=null&&rejectedDepartures.contains(key))continue;var rootSearch=new MineGradeCavity(rootParts,initialStock,host,eligible,work);var used=new HashSet<Point>();boolean allRejected=true;int examined=0;
+                work.op();var rootParts=parts(arm,profile,Group.ROOT,Rotation.NONE);var key=departureKey(arm,root,oldOrigin,turn,host,eligible,rootParts,profile,endpointStock,dryTerrain,work);work.op();if(key!=null&&rejectedDepartures.contains(key))continue;
+                var fullKey=fullDepartureKey(arm,profile,key,work);work.op();if(fullKey!=null&&rejectedFullDepartures.contains(fullKey))continue;
+                var rootSearch=new MineGradeCavity(rootParts,initialStock,host,eligible,work);var used=new HashSet<Point>();boolean allRejected=true,allFullRejected=true;int examined=0;
                 var prefer=MineGradeCavity.rootAnchor(host,2);
                 for(int i=0;i<MAX_REPRESENTATIVES;i++){
                     work.op();var point=rootSearch.nearest(i==0?prefer:ZERO,used,true).orElse(null);if(point==null)break;work.node();used.add(point);
-                    var origin=oldOrigin.offset(pos(rotate(point,turn)));examined++;if(!MineModularLayout.mainHost(root,origin,turn,1,11)){allRejected=false;continue;}
+                    var origin=oldOrigin.offset(pos(rotate(point,turn)));examined++;if(!MineModularLayout.mainHost(root,origin,turn,1,11)){allRejected=false;allFullRejected=false;continue;}
                     var legal=MineModularLayout.localLimit(root,origin,turn);if(!necessaryRootDeparture(arm,profile,point,origin,turn,legal,rootParts,endpointStock,work,budget,dryTerrain))continue;allRejected=false;
-                    var stock=initialStock.stream().map(b->b.translate(minus(point))).toList();var solver=new MineGradeSolver(arm,root,turn,origin,legal,stock,profile,work,budget,dryTerrain);
-                    var layout=solver.visit(0);if(layout!=null)return new Outcome(Status.PROPOSED,layout,work.operations(),work.nodes(),work.peak(),budget.operations(),budget.nodes(),budget.cells());
+                    if(!necessaryOtherRootDepartures(arm,profile,point,origin,turn,legal,rootParts,endpointStock,work,budget,dryTerrain))continue;
+                    // Legacy exact route stays first. If its necessary gate
+                    // proves no direct/dry/sealed passage, use an existing-room
+                    // authored bypass, not extra root/depth/seed searching.
+                    for(int port=0;port<=MineRailBypass.MAX_PORT;port++){
+                        work.op();var selected=profile.withRail(port);
+                        if(!necessaryRailDeparture(arm,selected,point,origin,turn,legal,rootParts,endpointStock,work,budget,dryTerrain))continue;
+                        allFullRejected=false;
+                        var stock=initialStock.stream().map(b->b.translate(minus(point))).toList();var solver=new MineGradeSolver(arm,root,turn,origin,legal,stock,selected,work,budget,dryTerrain);
+                        var layout=solver.visit(0);if(layout!=null)return new Outcome(Status.PROPOSED,layout,work.operations(),work.nodes(),work.peak(),budget.operations(),budget.nodes(),budget.cells());
+                    }
                 }
                 // Natural completion of the exact original representative enumeration only.
                 // A surviving root, unknown, cap or exception cannot enter this memo.
                 if(key!=null&&examined>0&&allRejected){work.op();rejectedDepartures.add(key);}
+                else if(fullKey!=null&&examined>0&&allFullRejected){work.op();rejectedFullDepartures.add(fullKey);}
             }
             // Bounded preferences are not exhaustive native geometry.
             return new Outcome(Status.UNKNOWN,null,work.operations(),work.nodes(),work.peak(),budget.operations(),budget.nodes(),budget.cells());

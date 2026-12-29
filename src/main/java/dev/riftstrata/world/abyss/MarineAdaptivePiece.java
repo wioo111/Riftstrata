@@ -312,6 +312,27 @@ public final class MarineAdaptivePiece extends PoolElementStructurePiece {
     private BlockPos rowPos(int p){return new BlockPos(rowX(p),rowY(p),rowZ(p));}
 
     private BlockState rowState(Rows r,int row){return r.palette()[r.packed()[row]>>>20].rotate(getRotation());}
+    private int sourceCoordinate(BlockPos p){
+        int dx=p.getX()-getPosition().getX(),dz=p.getZ()-getPosition().getZ(),y=p.getY()-getPosition().getY();
+        int x=switch(getRotation()){case NONE->dx;case CLOCKWISE_90->dz;case CLOCKWISE_180->-dx;case COUNTERCLOCKWISE_90->-dz;};
+        int z=switch(getRotation()){case NONE->dz;case CLOCKWISE_90->-dx;case CLOCKWISE_180->-dz;case COUNTERCLOCKWISE_90->dx;};
+        return x<0||x>127||z<0||z>127||y<0||y>63?-1:x|(z<<7)|(y<<14);
+    }
+    /** Known authored neighbours include other template clips, not just this chunk.
+     * One bounded pass over the existing row array, only for a Wreck tile with fences. */
+    private Map<BlockPos,Integer> wreckFenceNeighbors(Rows r,List<Cell> body){
+        if(role!=Role.WRECK)return Map.of();
+        var fences=body.stream().filter(c->c.state().is(Blocks.DARK_OAK_FENCE)).toList();
+        if(fences.isEmpty())return Map.of();
+        var probes=new it.unimi.dsi.fastutil.ints.IntOpenHashSet();
+        for(var c:fences)for(var d:Direction.Plane.HORIZONTAL){int q=sourceCoordinate(c.pos().relative(d));if(q>=0)probes.add(q);}
+        var present=new it.unimi.dsi.fastutil.ints.IntOpenHashSet();
+        for(int row:r.packed()){int q=row&0xfffff;if(probes.contains(q))present.add(q);}
+        var out=new HashMap<BlockPos,Integer>();
+        for(var c:fences){int known=0;for(var d:Direction.Plane.HORIZONTAL)if(present.contains(sourceCoordinate(c.pos().relative(d))))known|=1<<d.ordinal();out.put(c.pos(),known);}
+        return out;
+    }
+
     private static final int[][] ROOT_FEET={{3,28,8},{3,28,20},{7,24,8},{7,24,20},{11,20,8},{11,20,20},{15,16,8},{15,16,20},{19,12,8},{19,12,20},{23,8,8},{23,8,20},{27,4,14},{14,15,21},{16,15,21}};
     private List<Foot> feet(Rows r){
         var out=new ArrayList<Foot>();var fill=Blocks.DARK_PRISMARINE.defaultBlockState();
@@ -651,9 +672,13 @@ public final class MarineAdaptivePiece extends PoolElementStructurePiece {
             for(var c:body)if(!beMatches(region,c)){hold(chunk,"block entity readback",c.pos());return;}
             if(!establishExtendedVent(region,proto,writable,protection,expected)){hold(chunk,"extended vent source readback",getPosition());return;}
         }catch(RuntimeException invalid){hold(chunk,"source readback",getPosition());return;}
+        // Resolve source-owned exterior fence directions from supplied fresh terrain.
+        // The literal template and all BEs have already passed their initial readback.
+        var fenceNeighbors=wreckFenceNeighbors(r,body);
+        if(!MarineFreshSettlement.initialWreckFences(region,proto,expected,fenceNeighbors)){hold(chunk,"wreck initial fence",getPosition());return;}
         if(role==Role.BODY&&!AbyssDistrictResidents.populate(region,proto,new ChunkPos(rootKey),asset,getPosition(),getRotation())){hold(chunk,"district residents",getPosition());return;}
         if(role==Role.WRECK&&!LargeWreckResident.populate(region,proto,new ChunkPos(rootKey),asset,getPosition(),getRotation())){hold(chunk,"wreck resident",getPosition());return;}
-        if(!MarineFreshSettlement.capture(region,proto,nativeOwner(region),rootKey,expected,body.stream().map(Cell::pos).toList(),city,contacts)){hold(chunk,"late source mask",getPosition());return;}
+        if(!MarineFreshSettlement.capture(region,proto,nativeOwner(region),rootKey,expected,body.stream().map(Cell::pos).toList(),city,fenceNeighbors,contacts)){hold(chunk,"late source mask",getPosition());return;}
         placeHighMarker(region,proto,writable,protection,expected);
         MarinePlacementWitness.note(region,proto,this);
         if(copper>0||geode>0)LOG.info("RIFTSTRATA_MARINE_NATIVE_GEOLOGY root={} tile={} phase=initial rawCopper={} geode={}",new ChunkPos(rootKey),chunk,copper,geode);

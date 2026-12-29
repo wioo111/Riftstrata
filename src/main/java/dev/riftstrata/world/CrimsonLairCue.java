@@ -1,6 +1,7 @@
 package dev.riftstrata.world;
 
 import dev.riftstrata.Riftstrata;
+import dev.riftstrata.world.reshape.AdaptiveSurfacePiece;
 import java.util.WeakHashMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
@@ -20,6 +21,9 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.levelgen.structure.PoolElementStructurePiece;
+import net.minecraft.world.level.levelgen.structure.Structure;
+import net.minecraft.world.level.levelgen.structure.StructureStart;
+import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.levelgen.structure.pools.SinglePoolElement;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.level.BlockEvent;
@@ -30,6 +34,8 @@ public final class CrimsonLairCue {
     private static final ResourceLocation NEST = new ResourceLocation(Riftstrata.ID,"crimson_nest");
     private static final DustParticleOptions DUST = new DustParticleOptions(new Vector3f(.67F,.078F,.12F),1.1F);
     private static final int[][] PLATES={{11,94,13},{19,94,17},{15,94,20}};
+    // Exact original authored coordinates translated into both expanded native aliases.
+    private static final int[][] COMPLEX_PLATES={{54,94,56},{62,94,60},{58,94,63}};
     private static final WeakHashMap<ServerPlayer,Long> LAST=new WeakHashMap<>();
     private CrimsonLairCue() {}
     public static void register(){MinecraftForge.EVENT_BUS.addListener(CrimsonLairCue::pulse);}
@@ -64,6 +70,21 @@ public final class CrimsonLairCue {
         if(key==null)return false;
         var refs=reference.getAllReferences().get(key);
         if(refs==null||refs.isEmpty()||refs.size()>4)return false;
+        // Never let an overlapping modern owner fall through the legacy branch.
+        // Resolve only existing resident start chunks; no new chunk acquisition.
+        for(long pair:refs){
+            var root=new ChunkPos(pair);
+            var c=level.getChunkSource().getChunkNow(root.x,root.z);
+            if(c==null)continue;
+            var start=c.getAllStarts().get(key);
+            if(start==null||!start.isValid()||start.getPieces().isEmpty()||start.getPieces().size()>3)continue;
+            for(var raw:start.getPieces()){
+                if(!(raw instanceof AdaptiveSurfacePiece p)||!modernFamily(p))continue;
+                var box=p.authoredBox();
+                if(box==null||!box.isInside(q))continue;
+                return refs.size()==1&&modernCanonical(level,reference,key,start,p,root,q);
+            }
+        }
         for(long pair:refs){
             var pos=new ChunkPos(pair);
             var owner=level.getChunkSource().getChunkNow(pos.x,pos.z);
@@ -81,5 +102,64 @@ public final class CrimsonLairCue {
                 if(p.getPosition().offset(new BlockPos(plate[0],plate[1],plate[2]).rotate(p.getRotation())).equals(q))return true;
         }
         return false;
+    }
+
+    private static boolean modernFamily(AdaptiveSurfacePiece p){
+        return "crimson_complex_w".equals(p.nativeFamily())||"crimson_complex_e".equals(p.nativeFamily());
+    }
+
+    /** One modern source-owned plate in its exact resident native footprint. */
+    private static boolean modernCanonical(ServerLevel level,LevelChunk reference,Structure key,StructureStart start,
+                                           AdaptiveSurfacePiece p,ChunkPos root,BlockPos q){
+        if(key.getClass()!=CrimsonNestStructure.class||start.getStructure()!=key||!start.getChunkPos().equals(root)
+                ||start.getPieces().size()!=1||start.getPieces().get(0)!=p||!p.validSurface()||!p.rootChunk().equals(root)
+                ||!NEST.toString().equals(p.structureId())||!p.loadedWitness(level,reference))return false;
+        String asset=switch(p.nativeFamily()){
+            case "crimson_complex_w" -> "riftstrata:world/corruption/nest_complex_0";
+            case "crimson_complex_e" -> "riftstrata:world/corruption/nest_complex_1";
+            default -> "";
+        };
+        if(asset.isEmpty()||!asset.equals(p.templateId()))return false;
+        var box=p.authoredBox();var near=p.world(BlockPos.ZERO);var far=p.world(new BlockPos(116,112,116));
+        if(box==null||box.getXSpan()!=117||box.getYSpan()!=113||box.getZSpan()!=117
+                ||box.minX()!=Math.min(near.getX(),far.getX())||box.maxX()!=Math.max(near.getX(),far.getX())
+                ||box.minY()!=near.getY()||box.maxY()!=far.getY()
+                ||box.minZ()!=Math.min(near.getZ(),far.getZ())||box.maxZ()!=Math.max(near.getZ(),far.getZ())
+                ||!box.isInside(q)||!clearModernOwner(level,reference,key,start,q))return false;
+        for(var plate:COMPLEX_PLATES){
+            var local=new BlockPos(plate[0],plate[1],plate[2]);
+            if(p.world(local).equals(q)&&p.ownsTemplateCell(local))return true;
+        }
+        return false;
+    }
+
+    /** The actual local references must resolve and cannot overlap the plate.
+     * No global search or traversal to unloaded starts. */
+    private static boolean clearModernOwner(ServerLevel level,LevelChunk c,Structure own,StructureStart start,BlockPos q){
+        var registry=level.registryAccess().registryOrThrow(Registries.STRUCTURE);
+        var refs=c.getAllReferences();var starts=c.getAllStarts();
+        if(refs.size()>16||starts.size()>16)return false;
+        var ownRefs=refs.get(own);if(ownRefs==null||ownRefs.size()!=1||!ownRefs.contains(start.getChunkPos().toLong()))return false;
+        int count=0;
+        for(var row:refs.entrySet()){
+            var key=row.getKey();var ids=row.getValue();
+            if(registry.getKey(key)==null||ids.size()>16||(count+=ids.size())>32)return false;
+            if(key==own)continue;
+            for(long pair:ids){
+                var root=new ChunkPos(pair);var c2=level.getChunkSource().getChunkNow(root.x,root.z);
+                if(c2==null)return false;
+                var foreign=c2.getStartForStructure(key);
+                if(foreign==null||!foreign.isValid()||foreign.getStructure()!=key||!foreign.getChunkPos().equals(root)
+                        ||foreign.getBoundingBox().isInside(q))return false;
+            }
+        }
+        for(var row:starts.entrySet()){
+            var key=row.getKey();var foreign=row.getValue();
+            if(foreign==null||!foreign.isValid())continue;
+            if(registry.getKey(key)==null||foreign.getStructure()!=key||!foreign.getChunkPos().equals(c.getPos()))return false;
+            if(key==own){if(foreign!=start)return false;}
+            else if(foreign.getBoundingBox().isInside(q))return false;
+        }
+        return true;
     }
 }

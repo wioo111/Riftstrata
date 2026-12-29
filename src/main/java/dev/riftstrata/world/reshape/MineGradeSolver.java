@@ -45,6 +45,12 @@ final class MineGradeSolver {
         for(var a:all)if(a.group()==group&&!Set.of("core_west","core_east","west_skin","east_skin").contains(a.role()))out.add(a.box());return out;
     }
     private static List<Edge> edges(Profile p){return MineGradeLayout.edges(p.seam,p.upper,p.lower,p.upperEast,p.lowerEast,p.railPort);}
+    /** Fresh grade bodies and typed routes share a proved stock floor limit.
+     * Persisted layout validation continues to use its original world bounds. */
+    private static Box placementLimit(ChunkPos root,BlockPos origin,Rotation turn,int writeFloor){
+        var old=MineModularLayout.localLimit(root,origin,turn);
+        return new Box(old.x0(),Math.max(old.y0(),Math.subtractExact(writeFloor,origin.getY())),old.z0(),old.x1(),old.y1(),old.z1());
+    }
     private static Box domain(Group group,List<Box> parts,Box legal,int originY){
         int[] lo={Integer.MIN_VALUE,Integer.MIN_VALUE,Integer.MIN_VALUE},hi={Integer.MAX_VALUE,Integer.MAX_VALUE,Integer.MAX_VALUE};int roof=Integer.MIN_VALUE;
         for(var b:parts){for(int k=0;k<3;k++){lo[k]=Math.max(lo[k],Math.subtractExact(legal.lo(k),b.lo(k)));hi[k]=Math.min(hi[k],Math.subtractExact(legal.hi(k),b.hi(k)));}roof=Math.max(roof,b.y1());}
@@ -347,6 +353,8 @@ final class MineGradeSolver {
         var budget=new ContinuationBudget();
         try{
             if(arm<0||arm>1||stockWorld.isEmpty()||stockWorld.size()>MAX_STOCK||eligibleWorld.isEmpty()||eligibleWorld.size()>96)return new Outcome(Status.UNKNOWN,null,0,0,0,0,0,0);
+            var floor=dryTerrain.gradeWriteFloor();if(floor.isEmpty())return new Outcome(Status.UNKNOWN,null,work.operations(),work.nodes(),work.peak(),budget.operations(),budget.nodes(),budget.cells());
+            int writeFloor=floor.getAsInt();
             var inv=MineModularLayout.inverse(turn);var base=point(oldOrigin);var initialStock=stockWorld.stream().map(b->transform(b.translate(minus(base)),inv)).toList();
             var host=transform(hostDomainWorld,inv);var eligible=eligibleWorld.stream().map(b->transform(b,inv)).toList();var endpointStock=new EndpointStock(initialStock,MineModularLayout.localLimit(root,oldOrigin,turn),work);var rejectedDepartures=new HashSet<DepartureKey>();var rejectedFullDepartures=new HashSet<FullDepartureKey>();
             for(var profile:profiles()){
@@ -357,7 +365,9 @@ final class MineGradeSolver {
                 for(int i=0;i<MAX_REPRESENTATIVES;i++){
                     work.op();var point=rootSearch.nearest(i==0?prefer:ZERO,used,true).orElse(null);if(point==null)break;work.node();used.add(point);
                     var origin=oldOrigin.offset(pos(rotate(point,turn)));examined++;if(!MineModularLayout.mainHost(root,origin,turn,1,11)){allRejected=false;allFullRejected=false;continue;}
-                    var legal=MineModularLayout.localLimit(root,origin,turn);if(!necessaryRootDeparture(arm,profile,point,origin,turn,legal,rootParts,endpointStock,work,budget,dryTerrain))continue;allRejected=false;
+                    var legal=placementLimit(root,origin,turn,writeFloor);boolean rootClear=true;for(var body:rootParts){work.op();if(body.y0()<legal.y0()){rootClear=false;break;}}
+                    if(!rootClear){allRejected=false;allFullRejected=false;continue;}
+                    if(!necessaryRootDeparture(arm,profile,point,origin,turn,legal,rootParts,endpointStock,work,budget,dryTerrain))continue;allRejected=false;
                     if(!necessaryOtherRootDepartures(arm,profile,point,origin,turn,legal,rootParts,endpointStock,work,budget,dryTerrain))continue;
                     // Legacy exact route stays first. If its necessary gate
                     // proves no direct/dry/sealed passage, use an existing-room

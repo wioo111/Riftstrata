@@ -6,6 +6,14 @@ import java.util.ArrayList;
 import java.util.Map;
 import java.util.List;
 import java.util.Set;
+import java.util.OptionalInt;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonParser;
+import com.mojang.serialization.JsonOps;
+import net.minecraft.resources.RegistryOps;
+import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
+import net.minecraft.world.level.levelgen.NoiseGeneratorSettings;
+import net.minecraft.world.level.levelgen.SurfaceRules;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.NoiseColumn;
@@ -30,6 +38,52 @@ final class MineDryTerrainMemo implements AutoCloseable {
     private record VestibuleKey(BlockPos origin,Rotation turn){}
     private final Map<VestibuleKey,Integer> rootVestibule=new HashMap<>();private final Map<VestibuleKey,Boolean> closedTube=new HashMap<>();
     private boolean unavailable;
+    // Once per prospective grade admission, not per candidate, chunk or block.
+    // getBaseColumn is noise only: the later stock Overworld bedrock surface
+    // rule must reserve its entire possible floor layer before composing rooms.
+    private OptionalInt gradeWriteFloor;
+    private static final JsonElement STOCK_FLOOR=JsonParser.parseString("""
+            {"type":"minecraft:condition","if_true":{"type":"minecraft:vertical_gradient",
+             "false_at_and_above":{"above_bottom":5},"random_name":"minecraft:bedrock_floor",
+             "true_at_and_below":{"above_bottom":0}},"then_run":{"type":"minecraft:block",
+             "result_state":{"Name":"minecraft:bedrock"}}}
+            """);
+    private static final Set<String> STOCK_SURFACE_TYPES=Set.of("minecraft:above_preliminary_surface","minecraft:bandlands","minecraft:biome","minecraft:block","minecraft:condition","minecraft:hole","minecraft:noise_threshold","minecraft:not","minecraft:sequence","minecraft:steep","minecraft:stone_depth","minecraft:temperature","minecraft:vertical_gradient","minecraft:water","minecraft:y_above");
+    private static boolean noOtherBedrock(JsonElement value,int depth,int[] visits){
+        if(++visits[0]>4096||depth>64)return false;
+        if(value.isJsonObject()){
+            var object=value.getAsJsonObject();
+            if(object.has("type")&&(!object.get("type").isJsonPrimitive()||!STOCK_SURFACE_TYPES.contains(object.get("type").getAsString())))return false;
+            if(object.has("Name")&&object.get("Name").isJsonPrimitive()&&object.get("Name").getAsString().equals("minecraft:bedrock"))return false;
+            for(var entry:object.entrySet())if(!noOtherBedrock(entry.getValue(),depth+1,visits))return false;
+        }else if(value.isJsonArray())for(var entry:value.getAsJsonArray())if(!noOtherBedrock(entry,depth+1,visits))return false;
+        return true;
+    }
+    OptionalInt gradeWriteFloor(){
+        if(gradeWriteFloor!=null)return gradeWriteFloor;
+        gradeWriteFloor=OptionalInt.empty();
+        try{
+            // AboveBottom resolves against WorldGenerationContext, whose
+            // minimum is max(height accessor, generator minimum). A stock
+            // registry key alone is insufficient with custom noise settings.
+            if(context.heightAccessor().getMinBuildHeight()!=-64||context.heightAccessor().getMaxBuildHeight()!=320
+                ||context.chunkGenerator().getClass()!=NoiseBasedChunkGenerator.class
+                ||context.chunkGenerator().getMinY()!=-64||context.chunkGenerator().getGenDepth()!=384)return gradeWriteFloor;
+            var settings=((NoiseBasedChunkGenerator)context.chunkGenerator()).generatorSettings();
+            if(!settings.is(NoiseGeneratorSettings.OVERWORLD)||settings.value().defaultBlock().is(Blocks.BEDROCK)||settings.value().defaultFluid().is(Blocks.BEDROCK))return gradeWriteFloor;
+            var ops=RegistryOps.create(JsonOps.INSTANCE,context.registryAccess());
+            var encoded=SurfaceRules.RuleSource.CODEC.encodeStart(ops,settings.value().surfaceRule()).result().orElse(null);
+            if(encoded==null||!encoded.isJsonObject())return gradeWriteFloor;
+            var object=encoded.getAsJsonObject();
+            if(!object.keySet().equals(Set.of("type","sequence"))||!object.get("type").getAsString().equals("minecraft:sequence")||!object.has("sequence")||!object.get("sequence").isJsonArray())return gradeWriteFloor;
+            var sequence=object.getAsJsonArray("sequence");if(sequence.size()<1||!sequence.get(0).equals(STOCK_FLOOR))return gradeWriteFloor;
+            int[] visits={0};for(int i=1;i<sequence.size();i++)if(!noOtherBedrock(sequence.get(i),0,visits))return gradeWriteFloor;
+            // The false-at-and-above anchor is the first guaranteed non-bedrock
+            // write Y. Old serialized bounds and read-only bearing stay unchanged.
+            gradeWriteFloor=OptionalInt.of(Math.addExact(context.heightAccessor().getMinBuildHeight(),5));
+        }catch(RuntimeException|LinkageError unavailableRule){return gradeWriteFloor;}
+        return gradeWriteFloor;
+    }
     MineDryTerrainMemo(Structure.GenerationContext context){
         this.context=context;this.envelope=MineModularLayout.worldLimit(context.chunkPos());
     }

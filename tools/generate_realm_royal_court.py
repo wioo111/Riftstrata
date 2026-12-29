@@ -196,6 +196,11 @@ def barracks():
     m.put(rackX,32,z,'dark_oak_planks');m.put(rackX,33,z,'iron_bars',{'north':'false','south':'false','east':'false','west':'false','waterlogged':'false'})
    # real low iron-clad rack for shields, separate guaranteed armory loot.
    m.put(rackX,34,z1-1,'cut_copper')
+   # A small working lantern on the existing rack cap illuminates the
+   # otherwise dark chamber without narrowing its bed or door approach.
+   assert m.cells[rackX,35,z1-1]==('air',{},None)
+   assert m.cells[rackX,34,z1-1]==('cut_copper',{},None)
+   m.lamp(rackX,35,z1-1)
  # Re-purpose three otherwise identical rooms without changing their
  # walls, doors, weapon racks or formal loot. The original bunk locations
  # become a claimable bed, a real repair bench, and a lookout's map desk.

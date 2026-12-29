@@ -166,7 +166,7 @@ final class MineFreshDecoration {
         var configured=level.registryAccess().registryOrThrow(Registries.CONFIGURED_FEATURE).get(id("glow_lichen"));
         if(placed==null||configured==null||placed.feature().value()!=configured
                 ||configured.feature()!=Feature.MULTIFACE_GROWTH||!(configured.config() instanceof MultifaceGrowthConfiguration c))return false;
-        var exactConfig=new MultifaceGrowthConfiguration((MultifaceBlock)Blocks.GLOW_LICHEN,20,true,true,true,.5F,
+        var exactConfig=new MultifaceGrowthConfiguration((MultifaceBlock)Blocks.GLOW_LICHEN,20,false,true,true,.5F,
             HolderSet.direct(Block::builtInRegistryHolder,Blocks.STONE,Blocks.ANDESITE,Blocks.DIORITE,Blocks.GRANITE,
                 Blocks.DRIPSTONE_BLOCK,Blocks.CALCITE,Blocks.TUFF,Blocks.DEEPSLATE));
         var ops=RegistryOps.create(JsonOps.INSTANCE,level.registryAccess());

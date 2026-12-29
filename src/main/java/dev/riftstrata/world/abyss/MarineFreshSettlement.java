@@ -6,13 +6,19 @@ import it.unimi.dsi.fastutil.ints.Int2LongOpenHashMap;
 import java.lang.ref.WeakReference;
 import java.util.*;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.WorldGenRegion;
 import net.minecraft.world.entity.item.FallingBlockEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.BubbleColumnBlock;
+import net.minecraft.world.level.block.FenceBlock;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.*;
 import net.minecraft.world.level.levelgen.feature.Feature;
@@ -39,20 +45,21 @@ public final class MarineFreshSettlement {
     private static final DeferredRegister<Feature<?>> FEATURES=DeferredRegister.create(ForgeRegistries.FEATURES,"riftstrata");
     static {FEATURES.register("marine_fresh_settlement",Top::new);}
     public static void register(IEventBus bus){FEATURES.register(bus);}
-    private static final int MAX_PENDING=128,MAX_ROWS=262144,MAX_LOCAL=24576,MAX_GRAVITY_LOCAL=8192,MAX_CONTACTS_LOCAL=512,MAX_EDITS=384,MAX_GRAVITY_EDITS=64,QUIET=80,MAX_AGE=1200,MAX_GRAVITY_LIFETIME=6000;
+    private static final int MAX_PENDING=128,MAX_ROWS=262144,MAX_LOCAL=24576,MAX_GRAVITY_LOCAL=8192,MAX_CONTACTS_LOCAL=512,MAX_WRECK_FENCES=59,MAX_EDITS=384,MAX_GRAVITY_EDITS=64,QUIET=80,MAX_AGE=1200,MAX_GRAVITY_LIFETIME=6000;
     private static final Map<LevelChunkSection,Pending> PENDING=new WeakHashMap<>();
     private static final Map<ServerLevel,ArrayDeque<Ready>> READY=new WeakHashMap<>();
     private static final Map<ServerLevel,Ready> ACTIVE=new WeakHashMap<>();
-    private enum Stage { NEW_CHUNK, GRAVITY }
+    private enum Stage { NEW_CHUNK, GRAVITY, FENCE }
     private record Identity(WeakReference<ServerLevel> level,ChunkPos chunk,Map<Structure,Set<Long>> refs){}
     private record Owner(Structure structure,long root){}
+    private record FenceSource(BlockState state,int authoredNeighbors){}
     private static final class Pending {
-        final Identity identity;final Set<Owner> owners=new HashSet<>();final Int2ObjectOpenHashMap<BlockState> cells=new Int2ObjectOpenHashMap<>();final BitSet authored=new BitSet(),occupied=new BitSet();final Int2LongOpenHashMap contacts=new Int2LongOpenHashMap();boolean top;
+        final Identity identity;final Set<Owner> owners=new HashSet<>();final Int2ObjectOpenHashMap<BlockState> cells=new Int2ObjectOpenHashMap<>();final Int2ObjectOpenHashMap<FenceSource> fences=new Int2ObjectOpenHashMap<>();final BitSet authored=new BitSet(),occupied=new BitSet();final Int2LongOpenHashMap contacts=new Int2LongOpenHashMap();boolean top;
         Pending(Identity identity){this.identity=identity;}
     }
     private static final class Ready {
         final Identity identity;final WeakReference<LevelChunk> chunk;final WeakReference<LevelChunkSection> section;
-        final Int2ObjectOpenHashMap<BlockState> cells;final long born;final Stage stage;final Set<Owner> owners;final BitSet authored,occupied;final Int2LongOpenHashMap contacts;
+        final Int2ObjectOpenHashMap<BlockState> cells;final Int2ObjectOpenHashMap<FenceSource> fences;final long born;final Stage stage;final Set<Owner> owners;final BitSet authored,occupied;final Int2LongOpenHashMap contacts;
         int quiet,activeTicks;long observedTick=Long.MIN_VALUE,nextFootingAttempt=Long.MIN_VALUE;boolean footingWaitLogged;volatile boolean canceled;
         /** Count unique real world game ticks only. A queue revisit in the
          * same END never advances quiet/active twice; any unavailable or
@@ -63,8 +70,8 @@ public final class MarineFreshSettlement {
             observedTick=now;
             if(ticking){activeTicks++;quiet++;}
         }
-        Ready(Identity id,LevelChunk chunk,Int2ObjectOpenHashMap<BlockState> cells,long born,Stage stage,Set<Owner> owners,BitSet authored,BitSet occupied,Int2LongOpenHashMap contacts){
-            identity=id;this.chunk=new WeakReference<>(chunk);section=new WeakReference<>(key(chunk));this.cells=cells;this.born=born;this.stage=stage;this.owners=owners;this.authored=authored;this.occupied=occupied;this.contacts=contacts;
+        Ready(Identity id,LevelChunk chunk,Int2ObjectOpenHashMap<BlockState> cells,Int2ObjectOpenHashMap<FenceSource> fences,long born,Stage stage,Set<Owner> owners,BitSet authored,BitSet occupied,Int2LongOpenHashMap contacts){
+            identity=id;this.chunk=new WeakReference<>(chunk);section=new WeakReference<>(key(chunk));this.cells=cells;this.fences=fences;this.born=born;this.stage=stage;this.owners=owners;this.authored=authored;this.occupied=occupied;this.contacts=contacts;
         }
     }
     /** Both the queued and in-flight full mask count against the original
@@ -74,9 +81,9 @@ public final class MarineFreshSettlement {
         for(var r:ACTIVE.values())if(r.stage==Stage.NEW_CHUNK)n++;return n;
     }
     private static long fullRows(){
-        long n=0;for(var p:PENDING.values())n+=p.cells.size()+p.contacts.size();
-        for(var q:READY.values())for(var r:q)if(r.stage==Stage.NEW_CHUNK)n+=r.cells.size()+r.contacts.size();
-        for(var r:ACTIVE.values())if(r.stage==Stage.NEW_CHUNK)n+=r.cells.size()+r.contacts.size();return n;
+        long n=0;for(var p:PENDING.values())n+=p.cells.size()+p.contacts.size()+p.fences.size();
+        for(var q:READY.values())for(var r:q)if(r.stage==Stage.NEW_CHUNK)n+=r.cells.size()+r.contacts.size()+r.fences.size();
+        for(var r:ACTIVE.values())if(r.stage==Stage.NEW_CHUNK)n+=r.cells.size()+r.contacts.size()+r.fences.size();return n;
     }
     private MarineFreshSettlement(){}
     private static LevelChunkSection key(ChunkAccess c){return c.getSections()[0];}
@@ -91,6 +98,7 @@ public final class MarineFreshSettlement {
         }
         return n==id.refs().size();
     }
+    private static int horizontalFenceMask(){int mask=0;for(var d:Direction.Plane.HORIZONTAL)mask|=1<<d.ordinal();return mask;}
     private static int packed(BlockPos p){return (p.getX()&15)|((p.getZ()&15)<<4)|((p.getY()+2048)<<8);}
     private static BlockPos pos(ChunkPos c,int key){return new BlockPos(c.getMinBlockX()+(key&15),(key>>>8)-2048,c.getMinBlockZ()+((key>>>4)&15));}
     private static boolean sourceWet(BlockState s){return s!=null&&(s.is(Blocks.WATER)||s.is(Blocks.BUBBLE_COLUMN));}
@@ -99,7 +107,7 @@ public final class MarineFreshSettlement {
         if(y<0||y>=chunk.getHeight()||chunk.getHeight()>384||!new ChunkPos(p).equals(chunk.getPos()))return -1;
         return (y<<8)|(p.getX()&15)|((p.getZ()&15)<<4);
     }
-    static synchronized boolean capture(WorldGenRegion region,ProtoChunk proto,Structure owner,long root,Map<BlockPos,BlockState> expected,List<BlockPos> authored,boolean city,List<MarineFreshFooting.Anchor> contacts){
+    static synchronized boolean capture(WorldGenRegion region,ProtoChunk proto,Structure owner,long root,Map<BlockPos,BlockState> expected,List<BlockPos> authored,boolean city,Map<BlockPos,Integer> wreckFenceNeighbors,List<MarineFreshFooting.Anchor> contacts){
         if(owner==null||proto.getClass()!=ProtoChunk.class||proto.isUpgrading()||proto.isOldNoiseGeneration()||proto.getStatus().isOrAfter(ChunkStatus.FULL)||!proto.getPos().equals(region.getCenter())){MarinePlacementWitness.invalidateNative(proto);return false;}
         var level=region.getLevel();var k=key(proto);var pending=PENDING.get(k);
         if(pending==null){if(fullEntries()>=MAX_PENDING){LOG.warn("RIFTSTRATA_MARINE_SETTLE_HOLD capacity tile={}",proto.getPos());MarinePlacementWitness.invalidateNative(proto);return false;}pending=new Pending(new Identity(new WeakReference<>(level),proto.getPos(),refs(proto)));PENDING.put(k,pending);}
@@ -117,16 +125,26 @@ public final class MarineFreshSettlement {
             if(!city||d<0||sourceIndex(proto,a.floor())<0||!a.floorState().equals(expected.get(a.floor()))||!a.floorState().equals(proto.getBlockState(a.floor()))||MarineFreshSettlement.hasBE(proto,a.floor())||a.contactY()<proto.getMinBuildHeight()||!a.originalBed().equals(proto.getBlockState(bp))||!MarineAdaptivePiece.nativeBed(a.originalBed(),bp)||hasBE(proto,bp)||pending.contacts.containsKey(fk)&&pending.contacts.get(fk)!=d||newContacts.containsKey(fk)&&newContacts.get(fk)!=d){PENDING.remove(k);MarinePlacementWitness.invalidateNative(proto);return false;}
             if(!pending.contacts.containsKey(fk)&&!newContacts.containsKey(fk)){additions++;newContacts.put(fk,d);}
         }
-        if(pending.contacts.size()+newContacts.size()>MAX_CONTACTS_LOCAL||pending.cells.size()+pending.contacts.size()+additions>MAX_LOCAL||fullRows()+additions>MAX_ROWS){PENDING.remove(k);LOG.warn("RIFTSTRATA_MARINE_SETTLE_HOLD row budget tile={}",proto.getPos());MarinePlacementWitness.invalidateNative(proto);return false;}
+        var fenceAdditions=new Int2ObjectOpenHashMap<FenceSource>();
+        for(var e:wreckFenceNeighbors.entrySet()){
+            var p=e.getKey();var state=expected.get(p);int i=sourceIndex(proto,p),packed=packed(p),known=e.getValue();
+            var spec=new FenceSource(state,known);
+            if(i<0||!authored.contains(p)||state==null||!state.is(Blocks.DARK_OAK_FENCE)||!state.getValue(BlockStateProperties.WATERLOGGED)
+                ||!fenceSourceCompatible(spec,proto.getBlockState(p))||hasBE(proto,p)||(known&~horizontalFenceMask())!=0
+                ||pending.fences.containsKey(packed)&&!spec.equals(pending.fences.get(packed))){PENDING.remove(k);MarinePlacementWitness.invalidateNative(proto);return false;}
+            if(!pending.fences.containsKey(packed))fenceAdditions.put(packed,spec);
+        }
+        if(pending.fences.size()+fenceAdditions.size()>MAX_WRECK_FENCES||pending.contacts.size()+newContacts.size()>MAX_CONTACTS_LOCAL
+            ||pending.cells.size()+pending.contacts.size()+pending.fences.size()+additions+fenceAdditions.size()>MAX_LOCAL||fullRows()+additions+fenceAdditions.size()>MAX_ROWS){PENDING.remove(k);LOG.warn("RIFTSTRATA_MARINE_SETTLE_HOLD row budget tile={}",proto.getPos());MarinePlacementWitness.invalidateNative(proto);return false;}
         if(!MarinePlacementWitness.beginNative(proto)){PENDING.remove(k);return false;}
         pending.owners.add(new Owner(owner,root));
-        if((!pending.contacts.isEmpty()||!contacts.isEmpty())&&pending.owners.size()!=1){PENDING.remove(k);MarinePlacementWitness.invalidateNative(proto);return false;}
+        if((!pending.contacts.isEmpty()||!contacts.isEmpty()||!pending.fences.isEmpty()||!fenceAdditions.isEmpty())&&pending.owners.size()!=1){PENDING.remove(k);MarinePlacementWitness.invalidateNative(proto);return false;}
         for(var e:expected.entrySet()){
             if(!e.getValue().hasBlockEntity())pending.cells.putIfAbsent(packed(e.getKey()),e.getValue());
             // Occupied includes source BEs, exact AIR and all sibling extras/fills.
             if(city){int i=sourceIndex(proto,e.getKey());if(i<0){PENDING.remove(k);MarinePlacementWitness.invalidateNative(proto);return false;}pending.occupied.set(i);}
         }
-        pending.contacts.putAll(newContacts);
+        pending.contacts.putAll(newContacts);pending.fences.putAll(fenceAdditions);
         for(var p:authored){int i=sourceIndex(proto,p);var state=expected.get(p);if(i>=0&&state!=null&&!state.hasBlockEntity())pending.authored.set(i);}
         return true;
     }
@@ -217,6 +235,150 @@ public final class MarineFreshSettlement {
         return repair0(level,chunk,r.cells,cap,phase,canWrite,(p,s)->canWrite.getAsBoolean()&&level.setBlock(p,s,18),
             (p,state)->r.stage==Stage.NEW_CHUNK&&sourceGeode(level,null,chunk,r.owners,r.authored,p,state),
             r.contacts,r.occupied,p->r.stage!=Stage.GRAVITY?MarineFreshFooting.Protection.CLEAR:r.owners.size()==1?foreignStatus(level,null,chunk,r.owners,p):MarineFreshFooting.Protection.CONFLICT);
+    }
+    private static Ready fenceReady(Ready r,LevelChunk chunk){
+        return new Ready(r.identity,chunk,new Int2ObjectOpenHashMap<>(),r.fences,r.born,Stage.FENCE,r.owners,new BitSet(),new BitSet(),new Int2LongOpenHashMap());
+    }
+    /** Only other finite ordinary settlement phases can still change a neighbour's type.
+     * Fence phases never wait on one another: their own writes only change connection booleans. */
+    private static synchronized boolean ordinaryNeighborPending(ServerLevel level,ChunkPos c){
+        // The native load event normally hands PENDING to READY before FULL
+        // publication; explicitly reject that transient as well, by identity.
+        for(int dx=-1;dx<=1;dx++)for(int dz=-1;dz<=1;dz++){
+            var supplied=level.getChunkSource().getChunkNow(c.x+dx,c.z+dz);
+            if(supplied==null||PENDING.containsKey(key(supplied)))return true;
+        }
+        var q=READY.get(level);if(q==null)return false;
+        for(var r:q){var p=r.identity.chunk();if(r.stage!=Stage.FENCE&&Math.abs(p.x-c.x)<=1&&Math.abs(p.z-c.z)<=1)return true;}
+        return false;
+    }
+    private static net.minecraft.world.level.block.state.properties.BooleanProperty fenceProperty(Direction d){
+        return switch(d){case NORTH->BlockStateProperties.NORTH;case EAST->BlockStateProperties.EAST;case SOUTH->BlockStateProperties.SOUTH;case WEST->BlockStateProperties.WEST;default->throw new IllegalArgumentException("vertical fence");};
+    }
+    private static BlockState fenceWithoutConnections(BlockState s){
+        for(var d:Direction.Plane.HORIZONTAL)s=s.setValue(fenceProperty(d),false);
+        return s;
+    }
+    private static boolean fenceSourceCompatible(FenceSource spec,BlockState actual){
+        var source=spec.state();if(!source.is(Blocks.DARK_OAK_FENCE)||!actual.is(Blocks.DARK_OAK_FENCE)
+            ||!source.getValue(BlockStateProperties.WATERLOGGED)||!fenceWithoutConnections(source).equals(fenceWithoutConnections(actual)))return false;
+        for(var d:Direction.Plane.HORIZONTAL)if((spec.authoredNeighbors()&(1<<d.ordinal()))!=0
+            &&source.getValue(fenceProperty(d))!=actual.getValue(fenceProperty(d)))return false;
+        return true;
+    }
+    private record GenerationFenceView(WorldGenRegion region,ProtoChunk chunk) implements BlockGetter {
+        private ChunkAccess supplied(BlockPos p){
+            var center=chunk.getPos();int x=p.getX()>>4,z=p.getZ()>>4;
+            if(x==center.x&&z==center.z)return chunk;
+            if(Math.abs(x-center.x)>1||Math.abs(z-center.z)>1||!region.hasChunk(x,z))throw new IllegalStateException("outside supplied fence neighbourhood");
+            // WorldGenRegion is a fixed supplied chunk cache, and false forbids
+            // creating a missing or insufficient-status chunk.
+            var neighbor=region.getChunk(x,z,ChunkStatus.CARVERS,false);
+            if(neighbor==null||!neighbor.getStatus().isOrAfter(ChunkStatus.CARVERS))throw new IllegalStateException("fence terrain unavailable");
+            return neighbor;
+        }
+        @Override public BlockState getBlockState(BlockPos p){return supplied(p).getBlockState(p);}
+        @Override public FluidState getFluidState(BlockPos p){return getBlockState(p).getFluidState();}
+        @Override public BlockEntity getBlockEntity(BlockPos p){
+            var c=supplied(p);if(c instanceof ProtoChunk proto)return proto.getBlockEntities().get(p);
+            if(c instanceof LevelChunk level)return level.getBlockEntities().get(p);
+            throw new IllegalStateException("unknown supplied fence chunk");
+        }
+        @Override public int getHeight(){return chunk.getHeight();}
+        @Override public int getMinBuildHeight(){return chunk.getMinBuildHeight();}
+    }
+    /** Original fresh native placement, after exact literal template/BE readback.
+     * Resolve exterior directions from already supplied CARVERS terrain only.
+     * Write the local source clip only; unavailable/dynamic boundary directions
+     * stay authored for the bounded final phase. No old chunk is rewritten. */
+    static boolean initialWreckFences(WorldGenRegion region,ProtoChunk proto,Map<BlockPos,BlockState> expected,Map<BlockPos,Integer> neighbors){
+        if(neighbors.isEmpty())return true;
+        var c=proto.getPos();
+        if(proto.getClass()!=ProtoChunk.class||proto.isUpgrading()||proto.isOldNoiseGeneration()||proto.getStatus().isOrAfter(ChunkStatus.FULL)
+            ||!c.equals(region.getCenter())||neighbors.size()>MAX_WRECK_FENCES)return false;
+        var view=new GenerationFenceView(region,proto);var edits=new ArrayList<Edit>();
+        for(var entry:neighbors.entrySet()){
+            var p=entry.getKey();var actual=proto.getBlockState(p);var source=expected.get(p);int known=entry.getValue();
+            if(sourceIndex(proto,p)<0||source==null||!source.equals(actual)||!source.is(Blocks.DARK_OAK_FENCE)
+                ||!source.getValue(BlockStateProperties.WATERLOGGED)||!region.ensureCanWrite(p)||hasBE(proto,p))return false;
+            var block=(FenceBlock)source.getBlock();var wanted=actual;
+            for(var d:Direction.Plane.HORIZONTAL){
+                if((known&(1<<d.ordinal()))!=0)continue;
+                var np=p.relative(d);
+                try{var ns=view.getBlockState(np);wanted=wanted.setValue(fenceProperty(d),block.connectsTo(ns,ns.isFaceSturdy(view,np,d.getOpposite()),d.getOpposite()));}
+                catch(RuntimeException unavailable){/* leave only this direction for final bounded FULL resolution */}
+            }
+            if(!wanted.equals(actual))edits.add(new Edit(p,actual,wanted));
+        }
+        Setter setter=(p,state)->c.equals(new ChunkPos(p))&&region.ensureCanWrite(p)&&region.setBlock(p,state,18);
+        int used=0;
+        try{
+            for(var e:edits){
+                if(!proto.getBlockState(e.pos()).equals(e.old())||hasBE(proto,e.pos())){rollback(proto,setter,edits,used);return false;}
+                used++;if(!setter.set(e.pos(),e.wanted())||!proto.getBlockState(e.pos()).equals(e.wanted())){rollback(proto,setter,edits,used);return false;}
+            }
+        }catch(RuntimeException invalid){rollback(proto,setter,edits,used);return false;}
+        if(!edits.isEmpty())LOG.info("RIFTSTRATA_WRECK_FENCE_INITIAL tile={} authored={} changed={}",c,neighbors.size(),edits.size());
+        return true;
+    }
+    /** Read only an already-resident 3x3. Even a dynamic neighbour's shape callback
+     * receives this BlockGetter, never ServerLevel.getChunk/getBlockState. */
+    private record FenceView(ServerLevel level,ChunkPos center) implements BlockGetter {
+        private LevelChunk loaded(BlockPos p){
+            int x=p.getX()>>4,z=p.getZ()>>4;
+            if(Math.abs(x-center.x)>1||Math.abs(z-center.z)>1)throw new IllegalStateException("fence outside loaded neighbourhood");
+            var c=level.getChunkSource().getChunkNow(x,z);if(c==null)throw new IllegalStateException("fence neighbour unavailable");return c;
+        }
+        @Override public BlockState getBlockState(BlockPos p){return loaded(p).getBlockState(p);}
+        @Override public FluidState getFluidState(BlockPos p){return getBlockState(p).getFluidState();}
+        @Override public BlockEntity getBlockEntity(BlockPos p){return loaded(p).getBlockEntities().get(p);}
+        @Override public int getHeight(){return level.getHeight();}
+        @Override public int getMinBuildHeight(){return level.getMinBuildHeight();}
+    }
+    private static Apply fenceHold(ChunkPos c,BlockPos p,String reason){
+        LOG.warn("RIFTSTRATA_MARINE_SETTLE_HOLD phase=wreck_fence tile={} pos={} reason={}",c,p,reason);return Apply.HOLD;
+    }
+    private static Apply repairWreckFences(ServerLevel level,LevelChunk chunk,Ready r){
+        var c=chunk.getPos();
+        if(r.fences.isEmpty()||r.fences.size()>MAX_WRECK_FENCES||r.owners.size()!=1)return fenceHold(c,BlockPos.ZERO,"source roster");
+        java.util.function.BooleanSupplier valid=()->!r.canceled&&level.getChunkSource().getChunkNow(c.x,c.z)==chunk
+            &&r.section.get()==key(chunk)&&exact(r.identity,level,chunk)&&!playerNear(level,c)&&adjacentFull(level,c);
+        if(!valid.getAsBoolean()||ordinaryNeighborPending(level,c))return Apply.DEFER;
+        var view=new FenceView(level,c);var edits=new ArrayList<Edit>();var intended=new Int2ObjectOpenHashMap<BlockState>();
+        try{
+            for(var e:r.fences.int2ObjectEntrySet()){
+                var p=pos(c,e.getIntKey());var spec=e.getValue();var source=spec.state();var actual=chunk.getBlockState(p);
+                if(hasBE(chunk,p)||!fenceSourceCompatible(spec,actual))return fenceHold(c,p,"changed block or authored properties");
+                var protection=foreignStatus(level,null,chunk,r.owners,p);
+                if(protection==MarineFreshFooting.Protection.UNKNOWN)return Apply.DEFER;
+                if(protection!=MarineFreshFooting.Protection.CLEAR)return fenceHold(c,p,"foreign structure");
+                var fence=(FenceBlock)actual.getBlock();var wanted=actual;
+                for(var dir:Direction.Plane.HORIZONTAL){
+                    var np=p.relative(dir);var ns=view.getBlockState(np);
+                    boolean sturdy=ns.isFaceSturdy(view,np,dir.getOpposite());
+                    boolean connects=fence.connectsTo(ns,sturdy,dir.getOpposite());
+                    // Authored interior adjacency may never be silently reinterpreted.
+                    if((spec.authoredNeighbors()&(1<<dir.ordinal()))!=0&&connects!=source.getValue(fenceProperty(dir)))return fenceHold(c,p,"authored neighbour disagrees "+dir);
+                    wanted=wanted.setValue(fenceProperty(dir),connects);
+                }
+                intended.put(e.getIntKey(),wanted);
+                if(!wanted.equals(actual))edits.add(new Edit(p,actual,wanted));
+            }
+        }catch(RuntimeException unavailable){return Apply.DEFER;}
+        // Changed booleans only. Re-check local identity before every property write.
+        Setter setter=(p,state)->valid.getAsBoolean()&&level.setBlock(p,state,18);
+        int used=0;
+        try{
+            for(var e:edits){
+                if(!chunk.getBlockState(e.pos()).equals(e.old())||hasBE(chunk,e.pos())){rollback(chunk,setter,edits,used);return fenceHold(c,e.pos(),"changed before write");}
+                used++;if(!setter.set(e.pos(),e.wanted())){rollback(chunk,setter,edits,used);return fenceHold(c,e.pos(),"setter refused");}
+            }
+            for(var e:intended.int2ObjectEntrySet())if(!chunk.getBlockState(pos(c,e.getIntKey())).equals(e.getValue())){
+                rollback(chunk,setter,edits,used);return fenceHold(c,pos(c,e.getIntKey()),"native readback");
+            }
+        }catch(RuntimeException invalid){rollback(chunk,setter,edits,used);return fenceHold(c,BlockPos.ZERO,"mutation exception");}
+        LOG.info("RIFTSTRATA_WRECK_FENCE_NATIVE tile={} authored={} directions={} changed={}",c,r.fences.size(),4*r.fences.size(),edits.size());
+        return Apply.OK;
     }
     @FunctionalInterface private interface Setter{boolean set(BlockPos p,BlockState s);}
     private static Apply repair0(ServerLevel level,ChunkAccess chunk,Int2ObjectOpenHashMap<BlockState> mask,int cap,String phase,
@@ -314,7 +476,7 @@ public final class MarineFreshSettlement {
         synchronized(MarineFreshSettlement.class){
             p=PENDING.remove(key(chunk));if(p==null)return;
             if(event.isNewChunk()&&p.top&&exact(p.identity,level,chunk)&&!near){
-                READY.computeIfAbsent(level,l->new ArrayDeque<>()).addLast(new Ready(p.identity,chunk,p.cells,born,Stage.NEW_CHUNK,Set.copyOf(p.owners),p.authored,p.occupied,p.contacts));queued=true;
+                READY.computeIfAbsent(level,l->new ArrayDeque<>()).addLast(new Ready(p.identity,chunk,p.cells,p.fences,born,Stage.NEW_CHUNK,Set.copyOf(p.owners),p.authored,p.occupied,p.contacts));queued=true;
             }
         }
         if(!queued){
@@ -353,8 +515,8 @@ public final class MarineFreshSettlement {
         // Preserve the original initial FULL deadline. Gravity may become
         // resident outside simulation distance: its active budget counts real
         // ticking time, with a separate absolute finite lifetime from load.
-        if(age<0||r.stage==Stage.NEW_CHUNK&&age>MAX_AGE||r.stage==Stage.GRAVITY&&age>MAX_GRAVITY_LIFETIME){
-            LOG.warn("RIFTSTRATA_MARINE_SETTLE_HOLD phase={} expiry tile={} age={} active={} quiet={} reason={}",r.stage,c,age,r.activeTicks,r.quiet,r.stage==Stage.GRAVITY?"dormant_deadline":"initial_deadline");
+        if(age<0||r.stage==Stage.NEW_CHUNK&&age>MAX_AGE||r.stage!=Stage.NEW_CHUNK&&age>MAX_GRAVITY_LIFETIME){
+            LOG.warn("RIFTSTRATA_MARINE_SETTLE_HOLD phase={} expiry tile={} age={} active={} quiet={} reason={}",r.stage,c,age,r.activeTicks,r.quiet,r.stage!=Stage.NEW_CHUNK?"dormant_deadline":"initial_deadline");
             invalidateReady(r);return new Step(null,false);
         }
         var actual=level.getChunkSource().getChunkNow(c.x,c.z);
@@ -374,6 +536,14 @@ public final class MarineFreshSettlement {
             if(r.quiet<QUIET)return new Step(r,false);
         }
         if(!allowed||now<r.nextFootingAttempt)return new Step(r,false);
+        if(r.stage==Stage.FENCE){
+            var result=repairWreckFences(level,chunk,r);
+            if(result==Apply.DEFER){r.nextFootingAttempt=now+20;return new Step(r,true);}
+            if(result==Apply.HOLD||r.canceled||level.getChunkSource().getChunkNow(c.x,c.z)!=chunk||!exact(r.identity,level,chunk)){
+                invalidateReady(r);return new Step(null,true);
+            }
+            return new Step(null,true,true);
+        }
         if(r.stage==Stage.GRAVITY&&flight(level,r)){
             LOG.warn("RIFTSTRATA_MARINE_SETTLE_HOLD phase=gravity falling in flight tile={}",c);invalidateReady(r);return new Step(null,true);
         }
@@ -388,14 +558,14 @@ public final class MarineFreshSettlement {
         }
         if(r.stage==Stage.GRAVITY){
             LOG.info("RIFTSTRATA_MARINE_GRAVITY_READBACK tile={} age={} active={} quiet={}",c,age,r.activeTicks,r.quiet);
-            return new Step(null,true,true);
+            return r.fences.isEmpty()?new Step(null,true,true):new Step(fenceReady(r,chunk),true);
         }
         var wet=exposed(r.cells);
-        if(wet==null||wet.size()+r.contacts.size()>MAX_GRAVITY_LOCAL){
+        if(wet==null||wet.size()+r.contacts.size()+r.fences.size()>MAX_GRAVITY_LOCAL){
             LOG.warn("RIFTSTRATA_MARINE_SETTLE_HOLD gravity mask budget tile={}",c);invalidateReady(r);return new Step(null,true);
         }
-        if(wet.isEmpty()&&r.contacts.isEmpty())return new Step(null,true,true);
-        return new Step(new Ready(r.identity,chunk,wet,r.born,Stage.GRAVITY,r.contacts.isEmpty()?Set.of():r.owners,new BitSet(),r.contacts.isEmpty()?new BitSet():r.occupied,r.contacts),true);
+        if(wet.isEmpty()&&r.contacts.isEmpty())return r.fences.isEmpty()?new Step(null,true,true):new Step(fenceReady(r,chunk),true);
+        return new Step(new Ready(r.identity,chunk,wet,r.fences,r.born,Stage.GRAVITY,r.contacts.isEmpty()&&r.fences.isEmpty()?Set.of():r.owners,new BitSet(),r.contacts.isEmpty()?new BitSet():r.occupied,r.contacts),true);
     }
     private static synchronized Ready take(ServerLevel level){
         var q=READY.get(level);if(q==null||q.isEmpty()||ACTIVE.containsKey(level))return null;
@@ -404,9 +574,9 @@ public final class MarineFreshSettlement {
     private static synchronized boolean finish(ServerLevel level,Ready old,Ready next){
         if(ACTIVE.get(level)!=old)return false;
         ACTIVE.remove(level);if(old.canceled)return false;if(next==null)return true;
-        if(next.stage==Stage.GRAVITY&&old.stage!=Stage.GRAVITY){
-            var q=READY.get(level);int n=0,rows=0;if(q!=null)for(var r:q)if(r.stage==Stage.GRAVITY){n++;rows+=r.cells.size()+r.contacts.size();}
-            if(n>=MAX_PENDING||rows+next.cells.size()+next.contacts.size()>131072)return false;
+        if(next.stage!=Stage.NEW_CHUNK&&old.stage==Stage.NEW_CHUNK){
+            var q=READY.get(level);int n=0,rows=0;if(q!=null)for(var r:q)if(r.stage!=Stage.NEW_CHUNK){n++;rows+=r.cells.size()+r.contacts.size()+r.fences.size();}
+            if(n>=MAX_PENDING||rows+next.cells.size()+next.contacts.size()+next.fences.size()>131072)return false;
         }
         READY.computeIfAbsent(level,l->new ArrayDeque<>()).addLast(next);return true;
     }

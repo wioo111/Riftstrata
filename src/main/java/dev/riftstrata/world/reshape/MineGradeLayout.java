@@ -1,0 +1,177 @@
+package dev.riftstrata.world.reshape;
+
+import java.util.*;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import net.minecraft.core.*;
+import net.minecraft.nbt.*;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.block.Rotation;
+import static dev.riftstrata.world.reshape.MineCavityPlanner.*;
+
+/** V3 authored Mine topology. Separate from the immutable V1/V2 descriptor.
+ * This contract derives all actual wing aliases, dimensions and port normals
+ * from typed group poses, never from a stored arbitrary asset list. */
+final class MineGradeLayout {
+    static final int VERSION=3;
+    static final String PREFIX="riftstrata:reshape/mine/", GRADE=PREFIX+"grade/";
+    enum Group { ROOT,EAST,SORTING,SHAFT,RAIL_GALLERY,WEST,ORE,DEEP,GRADE_UP,GRADE_DOWN }
+    record Pose(Point delta,Rotation turn){Pose{Objects.requireNonNull(delta);Objects.requireNonNull(turn);}}
+    record Part(String role,String asset,Group group,Point canonical,Point origin,Point size,Rotation turn) {
+        Point actual(Point source){return add(origin,rotate(sub(source,canonical),turn));}
+        Box box(){var p=actual(canonical);var q=actual(add(canonical,new Point(size.x()-1,size.y()-1,size.z()-1)));return bounds(p,q);}
+    }
+    record Port(Group group,Point feet,int normal){}
+    record Edge(String id,Port from,Port to){}
+    record Link(String id,List<Point> feet){Link{feet=List.copyOf(feet);}}
+    record Mouth(Point floor,int normal){}
+    private final int arm,seam,upperHeight,lowerHeight,sortingMouth;private final boolean upperEast,lowerEast;
+    private final ChunkPos root;private final BlockPos origin;private final Rotation turn;
+    private final Map<Group,Pose> poses;private final List<Part> parts;private final List<Link> links;
+    private final List<MineConnectorPlanner.Cell> cells;private final String digest;
+    private MineGradeLayout(int arm,int seam,int upperHeight,int lowerHeight,int sortingMouth,boolean upperEast,boolean lowerEast,ChunkPos root,BlockPos origin,Rotation turn, Map<Group,Pose> poses,List<Part> parts,List<Link> links,List<MineConnectorPlanner.Cell> cells){
+        this.arm=arm;this.seam=seam;this.upperHeight=upperHeight;this.lowerHeight=lowerHeight;this.sortingMouth=sortingMouth;this.upperEast=upperEast;this.lowerEast=lowerEast;this.root=root;this.origin=origin.immutable();this.turn=turn;this.poses=Map.copyOf(poses);this.parts=List.copyOf(parts);this.links=List.copyOf(links);this.cells=List.copyOf(cells);this.digest=hash();
+    }
+    private static Point p(int x,int y,int z){return new Point(x,y,z);}
+    private static final Point ZERO=p(0,0,0);
+    static Point add(Point a,Point b){return p(Math.addExact(a.x(),b.x()),Math.addExact(a.y(),b.y()),Math.addExact(a.z(),b.z()));}
+    static Point sub(Point a,Point b){return p(Math.subtractExact(a.x(),b.x()),Math.subtractExact(a.y(),b.y()),Math.subtractExact(a.z(),b.z()));}
+    static Point rotate(Point a,Rotation r){return switch(r){case NONE->a;case CLOCKWISE_90->p(Math.negateExact(a.z()),a.y(),a.x());case CLOCKWISE_180->p(Math.negateExact(a.x()),a.y(),Math.negateExact(a.z()));case COUNTERCLOCKWISE_90->p(a.z(),a.y(),Math.negateExact(a.x()));};}
+    private static final Point[] DIR={p(1,0,0),p(-1,0,0),p(0,0,1),p(0,0,-1)};
+    static int normal(int n,Rotation r){var a=rotate(DIR[n],r);for(int k=0;k<4;k++)if(a.equals(DIR[k]))return k;throw new IllegalArgumentException("normal");}
+    private static Box bounds(Point a,Point b){return new Box(Math.min(a.x(),b.x()),Math.min(a.y(),b.y()),Math.min(a.z(),b.z()),Math.max(a.x(),b.x()),Math.max(a.y(),b.y()),Math.max(a.z(),b.z()));}
+    private static boolean inside(Box a,Box b){return a.contains(p(b.x0(),b.y0(),b.z0()))&&a.contains(p(b.x1(),b.y1(),b.z1()));}
+    private static Group group(String id){return switch(id){
+        case "front_0","front_1","north_lift_head","northeast_rail_platform","lift_rail","rail_gallery"->Group.ROOT;
+        case "old_side"->Group.EAST;
+        case "western_sorting_hall","lift_sorting","sorting_crosscut"->Group.SORTING;
+        case "south_deep_shaft","shaft_ore","shaft_deep","old_rear"->Group.SHAFT;
+        case "eastern_switchback_gallery","gallery_deep"->Group.RAIL_GALLERY;
+        case "west_crosscut","crosscut_ore"->Group.WEST;
+        case "southwest_ore_galleries"->Group.ORE;
+        case "southeast_deep_chamber"->Group.DEEP;default->throw new IllegalArgumentException("role");};}
+    private static Point point(Vec3i v){return p(v.getX(),v.getY(),v.getZ());}
+    private static Point transform(Port port,Map<Group,Pose> poses){var pose=poses.get(port.group());return add(rotate(port.feet(),pose.turn()),pose.delta());}
+    private static int transformNormal(Port port,Map<Group,Pose> poses){return normal(port.normal(),poses.get(port.group()).turn());}
+    private static Part part(String role,String asset,Group group,Point canonical,Point size,Map<Group,Pose> poses){
+        var pose=Objects.requireNonNull(poses.get(group));return new Part(role,asset,group,canonical,add(rotate(canonical,pose.turn()),pose.delta()),size,pose.turn());
+    }
+    static List<Part> roster(int arm,int seam,int uh,int lh,int sortingMouth,boolean ue,boolean le,Map<Group,Pose> poses){
+        if(arm<0||arm>1||!(seam>=6&&seam<=16||seam==20)||!height(uh)||!height(lh)||sortingMouth!=13&&sortingMouth!=17&&sortingMouth!=26||!poses.keySet().equals(EnumSet.allOf(Group.class))||!poses.get(Group.ROOT).equals(new Pose(ZERO,Rotation.NONE))||poses.get(Group.EAST).turn()!=Rotation.NONE)throw new IllegalArgumentException("profile");
+        var out=new ArrayList<Part>();
+        out.add(part("core_west","riftstrata:ancient/expansion_mine_grade_west_"+arm,Group.ROOT,ZERO,p(10,11,23),poses));
+        out.add(part("west_skin",GRADE+"west_skin_"+String.format(Locale.ROOT,"%02d",seam),Group.ROOT,p(10,0,0),p(1,11,23),poses));
+        out.add(part("core_east",GRADE+"core_east_"+arm,Group.EAST,p(10,0,0),p(9,11,23),poses));
+        out.add(part("east_skin",GRADE+"east_skin_"+String.format(Locale.ROOT,"%02d",seam),Group.EAST,p(9,0,0),p(1,11,23),poses));
+        for(var wing:MineNetworkWing.canonical(arm)){
+            String id=wing.asset().substring(PREFIX.length());String asset=wing.asset();Point pos=point(wing.offset());
+            if(id.startsWith("front_")){asset=GRADE+id;pos=p(6,-1,-12);}
+            if(id.equals("north_lift_head")||id.equals("western_sorting_hall"))asset=GRADE+id;
+            if(id.equals("western_sorting_hall")&&sortingMouth!=13)asset=GRADE+id+"_mouth_"+sortingMouth;
+            if(id.equals("old_rear"))pos=p(6,-1,23);
+            out.add(part(id,asset,group(id),pos,point(wing.size()),poses));
+        }
+        out.add(part("grade_upper",GRADE+"shaft_"+uh+"_"+(ue?"east":"south"),Group.GRADE_UP,ZERO,p(7,uh,7),poses));
+        out.add(part("grade_lower",GRADE+"shaft_"+lh+"_"+(le?"east":"south"),Group.GRADE_DOWN,ZERO,p(7,lh,7),poses));
+        return List.copyOf(out);
+    }
+    private static boolean height(int h){return h==18||h==28;}
+    private static Port port(Group g,int x,int y,int z,int n){return new Port(g,p(x,y,z),n);}
+    private static Port endShaft(Group g,boolean east){return east?port(g,6,1,3,0):port(g,3,1,6,2);}
+    static List<Edge> edges(int seam,int uh,int lh,boolean ue,boolean le){return List.of(
+        new Edge("core_skin_crossing",port(Group.ROOT,10,1,seam,0),port(Group.EAST,9,1,seam,0)),
+        new Edge("upper_shaft_approach",port(Group.ROOT,3,1,22,2),port(Group.GRADE_UP,3,uh-4,0,2)),
+        new Edge("lower_shaft_sorting",endShaft(Group.GRADE_UP,ue),port(Group.SORTING,-35,9,-56,2)),
+        new Edge("rail_gallery",port(Group.ROOT,50,17,-9,2),port(Group.RAIL_GALLERY,50,17,-8,2)),
+        new Edge("sorting_crosscut",port(Group.SORTING,-35,1,-9,2),port(Group.WEST,-35,1,-8,2)),
+        new Edge("old_rear",port(Group.SORTING,-1,9,-26,0),port(Group.SHAFT,8,1,23,2)),
+        new Edge("crosscut_ore",port(Group.WEST,-35,-11,34,2),port(Group.ORE,-35,-11,35,2)),
+        new Edge("shaft_ore",port(Group.SHAFT,-9,-11,44,1),port(Group.ORE,-10,-11,44,1)),
+        new Edge("shaft_deep",port(Group.SHAFT,29,-23,44,0),port(Group.DEEP,30,-23,44,0)),
+        new Edge("gallery_deep_upper",port(Group.RAIL_GALLERY,50,-7,41,2),port(Group.GRADE_DOWN,3,lh-4,0,2)),
+        new Edge("gallery_deep_lower",endShaft(Group.GRADE_DOWN,le),port(Group.DEEP,50,-7,42,2)));
+    }
+    List<Mouth> mouths(){var a=port(Group.SORTING,sortingMouth-56,8,-19,2);var b=port(Group.ROOT,50,16,-57,3);return List.of(new Mouth(transform(a,poses),transformNormal(a,poses)),new Mouth(transform(b,poses),transformNormal(b,poses)));}
+    static Optional<MineGradeLayout> make(int arm,int seam,int uh,int lh,int sortingMouth,boolean ue,boolean le,ChunkPos root,BlockPos origin,Rotation turn,Map<Group,Pose> poses,List<Link> links){
+        try{
+            if(!MineModularLayout.mainHost(root,origin,turn,1,11))return Optional.empty();
+            var parts=roster(arm,seam,uh,lh,sortingMouth,ue,le,poses);var limit=MineModularLayout.localLimit(root,origin,turn);var bodies=new ArrayList<Box>();
+            for(var part:parts){var bb=part.box();
+                // Old authored per-body upper-grade rule remains. The new
+                // vertical shafts are underground and cannot rise above core roof.
+                int ceiling=part.group()==Group.GRADE_UP||part.group()==Group.GRADE_DOWN?Math.addExact(origin.getY(),10):Math.addExact(-13,Math.addExact(part.canonical().y(),part.size().y()-1));
+                if(!inside(limit,bb)||MineModularLayout.worldBox(bb,origin,turn).y1()>ceiling||bodies.stream().anyMatch(old->intersect(old,bb).isPresent()))return Optional.empty();bodies.add(bb);}
+            var specs=edges(seam,uh,lh,ue,le);if(links.size()!=specs.size())return Optional.empty();
+            var budget=new ContinuationBudget();var rows=new LinkedHashMap<Point,MineConnectorPlanner.Cell>();
+            // Exact signed X/Z tile index; all intersecting boxes registered.
+            var tiles=new HashMap<Long,List<Box>>();
+            for(var body:bodies)for(int x=body.x0()>>4;x<=body.x1()>>4;x++)for(int z=body.z0()>>4;z<=body.z1()>>4;z++){budget.op();tiles.computeIfAbsent(ChunkPos.asLong(x,z),k->new ArrayList<>()).add(body);}
+            for(int i=0;i<links.size();i++){
+                var link=links.get(i);var edge=specs.get(i);var feet=link.feet();if(!link.id().equals(edge.id())||feet.size()<2||!feet.get(0).equals(transform(edge.from(),poses))||!feet.get(feet.size()-1).equals(transform(edge.to(),poses)))return Optional.empty();
+                var route=MineConnectorPlanner.cells(feet,transformNormal(edge.from(),poses),transformNormal(edge.to(),poses),limit,p->{budget.op();if(rows.containsKey(p))return true;var tile=tiles.get(ChunkPos.asLong(p.x()>>4,p.z()>>4));if(tile!=null)for(var body:tile){budget.op();if(body.contains(p))return true;}return false;},budget);
+                if(route.isEmpty())return Optional.empty();for(var row:route.get().cells())if(rows.putIfAbsent(row.pos(),row)!=null)return Optional.empty();
+            }
+            return Optional.of(new MineGradeLayout(arm,seam,uh,lh,sortingMouth,ue,le,root,origin,turn,poses,parts,links,new ArrayList<>(rows.values())));
+        }catch(RuntimeException malformed){return Optional.empty();}
+    }
+    private String hash(){
+        try{var md=MessageDigest.getInstance("SHA-256");StringBuilder s=new StringBuilder("3|").append(arm).append('|').append(seam).append('|').append(upperHeight).append('|').append(lowerHeight).append('|').append(sortingMouth).append('|').append(upperEast).append('|').append(lowerEast).append('|').append(root.x).append('|').append(root.z).append('|').append(origin.getX()).append('|').append(origin.getY()).append('|').append(origin.getZ()).append('|').append(turn);
+            for(var g:Group.values())s.append('|').append(g).append(':').append(poses.get(g));
+            for(var part:parts)s.append('|').append(part);for(var link:links)s.append('|').append(link);for(var cell:cells)s.append('|').append(cell);
+            return HexFormat.of().formatHex(md.digest(s.toString().getBytes(StandardCharsets.UTF_8)));
+        }catch(java.security.NoSuchAlgorithmException x){throw new IllegalStateException(x);}
+    }
+    String digest(){return digest;}List<Part> parts(){return parts;}List<Link> links(){return links;}List<MineConnectorPlanner.Cell> cells(){return cells;}
+    int arm(){return arm;}int sortingMouth(){return sortingMouth;}ChunkPos root(){return root;}BlockPos origin(){return origin;}Rotation turn(){return turn;}
+    boolean matches(int arm,ChunkPos root,BlockPos origin,Rotation turn){return this.arm==arm&&this.root.equals(root)&&this.origin.equals(origin)&&this.turn==turn;}
+    List<Part> wings(){return parts.stream().filter(x->!x.role().equals("core_west")).toList();}
+    Point selectedCore(Point p){var role=p.x()<10?"core_west":"core_east";return selected(role,p);}
+    Point selected(String role,Point source){
+        var part=parts.stream().filter(x->x.role().equals(role)).findFirst().orElseThrow();
+        if(role.equals("front_1"))source=new Point(Math.subtractExact(20,source.x()),source.y(),source.z());
+        var q=sub(source,part.canonical());if(q.x()<0||q.y()<0||q.z()<0||q.x()>=part.size().x()||q.y()>=part.size().y()||q.z()>=part.size().z())throw new IllegalArgumentException("source anchor");
+        return part.actual(source);
+    }
+    Set<BlockPos> aperture(boolean floor){
+        var out=new HashSet<BlockPos>();for(var edge:edges(seam,upperHeight,lowerHeight,upperEast,lowerEast))for(var port:List.of(edge.from(),edge.to())){
+            var at=transform(port,poses);var d=DIR[transformNormal(port,poses)];
+            for(int side=-1;side<=1;side++)for(int y=floor?-1:0;y<=(floor?-1:2);y++)out.add(new BlockPos(Math.subtractExact(at.x(),d.z()*side),Math.addExact(at.y(),y),Math.addExact(at.z(),d.x()*side)));
+        }return Set.copyOf(out);
+    }
+    static Point at(Port port,Map<Group,Pose> poses){return transform(port,poses);}
+    static int facing(Port port,Map<Group,Pose> poses){return transformNormal(port,poses);}
+
+    Point sortingDoor(){return selected("western_sorting_hall",new Point(sortingMouth-56,9,-20));}
+    Point sortingWork(){return selected("western_sorting_hall",new Point(-38,9,-40));}
+    Rotation sortingTurn(){return poses.get(Group.SORTING).turn();}
+    private List<Point> linkFeet(String id,boolean reverse){var l=links.stream().filter(v->v.id().equals(id)).findFirst().orElseThrow();var out=new ArrayList<>(l.feet());if(reverse)Collections.reverse(out);return out;}
+    private static void appendPath(List<Point> out,List<Point> next){
+        if(!out.isEmpty()&&!out.get(out.size()-1).equals(next.get(0)))throw new IllegalArgumentException("grade path seam");
+        out.addAll(out.isEmpty()?next:next.subList(1,next.size()));
+    }
+    List<Point> sortingPath(boolean work){
+        var out=new ArrayList<Point>();appendPath(out,MineGradePaths.sorting(sortingMouth,work).stream().map(p->selected("western_sorting_hall",p)).toList());
+        if(!work){
+            appendPath(out,linkFeet("lower_shaft_sorting",true));
+            var shaft=new ArrayList<>(MineGradePaths.shaft(upperHeight,upperEast).stream().map(p->selected("grade_upper",p)).toList());Collections.reverse(shaft);appendPath(out,shaft);
+            appendPath(out,linkFeet("upper_shaft_approach",true));appendPath(out,MineGradePaths.core(arm).stream().map(this::selectedCore).toList());
+        }
+        if(out.size()>2*MineConnectorPlanner.MAX_PATH+128)throw new IllegalArgumentException("grade wayfinding path");return List.copyOf(out);
+    }
+    private static int[] arr(Point p){return new int[]{p.x(),p.y(),p.z()};}
+    private static Point point(int[] a){if(a.length!=3)throw new IllegalArgumentException("point");return p(a[0],a[1],a[2]);}
+    CompoundTag save(){
+        var tag=new CompoundTag();tag.putInt("Version",VERSION);tag.putInt("CoreHeight",11);tag.putInt("Seam",seam);tag.putInt("UpperHeight",upperHeight);tag.putInt("LowerHeight",lowerHeight);tag.putInt("SortingMouth",sortingMouth);tag.putBoolean("UpperEast",upperEast);tag.putBoolean("LowerEast",lowerEast);tag.putString("Digest",digest);
+        var groups=new ListTag();for(var g:Group.values()){var pose=poses.get(g);var row=new CompoundTag();row.putString("Group",g.name());row.putIntArray("Delta",arr(pose.delta()));row.putString("Turn",pose.turn().name());groups.add(row);}tag.put("Groups",groups);
+        var paths=new ListTag();for(var link:links){var row=new CompoundTag();row.putString("Id",link.id());int[] feet=new int[3*link.feet().size()];int i=0;for(var x:link.feet()){for(int a:arr(x))feet[i++]=a;}row.putIntArray("Feet",feet);paths.add(row);}tag.put("Links",paths);return tag;
+    }
+    static Optional<MineGradeLayout> load(CompoundTag tag,int arm,ChunkPos root,BlockPos origin,Rotation turn){
+        try{
+            if(!tag.getAllKeys().equals(Set.of("Version","CoreHeight","Seam","UpperHeight","LowerHeight","SortingMouth","UpperEast","LowerEast","Digest","Groups","Links"))||!tag.contains("Version",Tag.TAG_INT)||tag.getInt("Version")!=VERSION||!tag.contains("CoreHeight",Tag.TAG_INT)||tag.getInt("CoreHeight")!=11||!tag.contains("Seam",Tag.TAG_INT)||!tag.contains("UpperHeight",Tag.TAG_INT)||!tag.contains("LowerHeight",Tag.TAG_INT)||!tag.contains("SortingMouth",Tag.TAG_INT)||!tag.contains("UpperEast",Tag.TAG_BYTE)||!tag.contains("LowerEast",Tag.TAG_BYTE)||!tag.contains("Digest",Tag.TAG_STRING)||!tag.contains("Groups",Tag.TAG_LIST)||!tag.contains("Links",Tag.TAG_LIST)||tag.getByte("UpperEast")<0||tag.getByte("UpperEast")>1||tag.getByte("LowerEast")<0||tag.getByte("LowerEast")>1)return Optional.empty();
+            var groups=tag.getList("Groups",Tag.TAG_COMPOUND);var paths=tag.getList("Links",Tag.TAG_COMPOUND);if(groups.size()!=Group.values().length||paths.size()!=11)return Optional.empty();
+            var poses=new EnumMap<Group,Pose>(Group.class);for(int i=0;i<groups.size();i++){var g=Group.values()[i];var row=groups.getCompound(i);if(!row.getAllKeys().equals(Set.of("Group","Delta","Turn"))||!row.contains("Group",Tag.TAG_STRING)||!row.getString("Group").equals(g.name())||!row.contains("Delta",Tag.TAG_INT_ARRAY)||!row.contains("Turn",Tag.TAG_STRING))return Optional.empty();poses.put(g,new Pose(point(row.getIntArray("Delta")),Rotation.valueOf(row.getString("Turn"))));}
+            var links=new ArrayList<Link>();for(int i=0;i<paths.size();i++){var row=paths.getCompound(i);if(!row.getAllKeys().equals(Set.of("Id","Feet"))||!row.contains("Id",Tag.TAG_STRING)||!row.contains("Feet",Tag.TAG_INT_ARRAY))return Optional.empty();int[] a=row.getIntArray("Feet");if(a.length<6||a.length%3!=0||a.length>3*(MineConnectorPlanner.MAX_PATH+1))return Optional.empty();var feet=new ArrayList<Point>();for(int j=0;j<a.length;j+=3)feet.add(p(a[j],a[j+1],a[j+2]));links.add(new Link(row.getString("Id"),feet));}
+            var l=make(arm,tag.getInt("Seam"),tag.getInt("UpperHeight"),tag.getInt("LowerHeight"),tag.getInt("SortingMouth"),tag.getBoolean("UpperEast"),tag.getBoolean("LowerEast"),root,origin,turn,poses,links);return l.filter(v->v.digest.equals(tag.getString("Digest")));
+        }catch(RuntimeException malformed){return Optional.empty();}
+    }
+}

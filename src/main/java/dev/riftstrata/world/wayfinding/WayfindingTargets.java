@@ -146,7 +146,7 @@ final class WayfindingTargets {
         return PurpleComplexRoute.source(source.nativeFamily(),source.templateId())?
                 source.world(PurpleComplexRoute.AREA_MARK):CrimsonComplexRoute.source(source.nativeFamily(),source.templateId())?
                 source.world(CrimsonComplexRoute.AREA_MARK):MineNetworkRoute.source(source.nativeFamily(),source.templateId())?
-                source.world(MineNetworkRoute.AREA_MARK):RoyalCourtRoute.source(source.nativeFamily(),source.templateId())?
+                source.world(source.mineAreaLocal()):RoyalCourtRoute.source(source.nativeFamily(),source.templateId())?
                 source.world(RoyalCourtRoute.AREA_MARK):source.authoredBox().getCenter();
     }
     private static @Nullable LandmarkObservation surfaceLandmark(ServerLevel level,AdaptiveSurfacePiece source){
@@ -943,8 +943,8 @@ final class WayfindingTargets {
             var st=r.getStartForStructure(type);if(st==null||!st.isValid()||!st.getChunkPos().equals(r.getPos()))continue;
             var p=modernSurface(l,t,st);
             if(p==null||!MineNetworkRoute.source(p.nativeFamily(),p.templateId())||!p.validMineNetwork())continue;
-            if((p.world(MineNetworkRoute.AREA_MARK).equals(door)||p.world(new BlockPos(50,17,-56)).equals(door))
-                    &&p.world(new BlockPos(12,1,8)).equals(source))return true;
+            if((p.world(p.mineAreaLocal()).equals(door)||p.world(new BlockPos(50,17,-56)).equals(door))
+                    &&p.mineCoreAnchor(new BlockPos(12,1,8)).map(p::world).filter(source::equals).isPresent())return true;
         }
         return false;
     }
@@ -1690,7 +1690,7 @@ final class WayfindingTargets {
             var context=net.minecraft.world.level.levelgen.structure.pieces.StructurePieceSerializationContext.fromLevel(level);
             if(AdaptiveSurfacePiece.readStored(context,candidate,identity.nativeFamily(),piece).isEmpty())return null;
             var site=new BlockPos(candidate.getMiddleBlockX(),64,candidate.getMiddleBlockZ());
-            var center=PurpleComplexRoute.source(identity.nativeFamily(),identity.templateId())?identity.world(PurpleComplexRoute.AREA_MARK):CrimsonComplexRoute.source(identity.nativeFamily(),identity.templateId())?identity.world(CrimsonComplexRoute.AREA_MARK):MineNetworkRoute.source(identity.nativeFamily(),identity.templateId())?identity.world(MineNetworkRoute.AREA_MARK):RoyalCourtRoute.source(identity.nativeFamily(),identity.templateId())?identity.world(RoyalCourtRoute.AREA_MARK):identity.authoredBox().getCenter();
+            var center=PurpleComplexRoute.source(identity.nativeFamily(),identity.templateId())?identity.world(PurpleComplexRoute.AREA_MARK):CrimsonComplexRoute.source(identity.nativeFamily(),identity.templateId())?identity.world(CrimsonComplexRoute.AREA_MARK):MineNetworkRoute.source(identity.nativeFamily(),identity.templateId())?identity.world(identity.mineAreaLocal()):RoyalCourtRoute.source(identity.nativeFamily(),identity.templateId())?identity.world(RoyalCourtRoute.AREA_MARK):identity.authoredBox().getCenter();
             if(level.isOutsideBuildHeight(site)||level.isOutsideBuildHeight(center)
                     ||!level.getWorldBorder().isWithinBounds(site)||!level.getWorldBorder().isWithinBounds(center))return null;
             scan.unresolved=false;

@@ -6,14 +6,18 @@ import net.minecraft.core.*;
 import net.minecraft.core.registries.*;
 import net.minecraft.nbt.*;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.*;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.*;
 import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.chunk.*;
 import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
+import net.minecraft.world.level.levelgen.NoiseGeneratorSettings;
 import net.minecraft.world.level.levelgen.structure.*;
 import net.minecraft.world.level.levelgen.structure.pieces.*;
 import net.minecraft.world.level.levelgen.structure.templatesystem.*;
@@ -26,6 +30,8 @@ import net.minecraftforge.registries.*;
  * Full legal vertical write envelope is local, not a spawn/reference volume. */
 public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
     private static final int FORMAT=1;
+    private static final ResourceKey<NoiseGeneratorSettings> FAR_RIFT_NOISE=ResourceKey.create(Registries.NOISE_SETTINGS,new ResourceLocation("riftstrata:far_rift"));
+    private static final ResourceKey<Biome> FAR_RIFT_VOID_WASTES=ResourceKey.create(Registries.BIOME,new ResourceLocation("riftstrata:far_rift_void_wastes"));
     private static final DeferredRegister<StructurePieceType> TYPES=DeferredRegister.create(Registries.STRUCTURE_PIECE,"riftstrata");
     private static final RegistryObject<StructurePieceType> TYPE=TYPES.register("adaptive_surface_piece",()->AdaptiveSurfacePiece::new);
     private static final org.slf4j.Logger LOG=com.mojang.logging.LogUtils.getLogger();
@@ -1071,6 +1077,14 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
         return family.floating()&&(s.is(Blocks.END_STONE)||s.is(Blocks.SMOOTH_BASALT)||s.is(Blocks.BASALT)||s.is(Blocks.BLACKSTONE)
             ||s.is(Blocks.OBSIDIAN)||s.is(Blocks.CHORUS_PLANT)||s.is(Blocks.CHORUS_FLOWER));
     }
+    /** The stock Far Rift void-wastes surface rule itself emits cobbled
+     * deepslate. It is not ordinary Overworld geology. Only the fresh owned
+     * floating writer may accept the exact dry state in its native biome;
+     * both callers already enforce the actual local write/foreign/BE guards. */
+    private boolean freshReplaceable(BlockState s,ProtoChunk supplied,BlockPos at,boolean nativeFar){
+        return replaceable(s)||nativeFar&&s.equals(Blocks.COBBLED_DEEPSLATE.defaultBlockState())
+            &&supplied.getNoiseBiome(at.getX()>>2,at.getY()>>2,at.getZ()>>2).is(FAR_RIFT_VOID_WASTES);
+    }
     private static boolean full(BlockState s,BlockGetter l,BlockPos p){return !s.isAir()&&!s.hasBlockEntity()&&s.getFluidState().isEmpty()&&!(s.getBlock() instanceof FallingBlock)&&s.isCollisionShapeFullBlock(l,p);}
     private static boolean bearing(BlockState s,BlockGetter l,BlockPos p){return (nativeTerrain(s)||s.is(Blocks.BEDROCK))&&full(s,l,p)&&!s.is(BlockTags.LOGS)&&!s.is(BlockTags.LEAVES)&&!s.is(Blocks.SNOW_BLOCK)&&!s.is(Blocks.ICE)&&!s.is(Blocks.CACTUS)&&!s.is(Blocks.MUSHROOM_STEM)&&!s.is(Blocks.BROWN_MUSHROOM_BLOCK)&&!s.is(Blocks.RED_MUSHROOM_BLOCK);}
     private void hold(ChunkPos chunk,String why,BlockPos p){LOG.warn("RIFTSTRATA_ADAPTIVE_SURFACE_HOLD family={} root={} chunk={} reason={} at={}",nativeFamily(),root,chunk,why,p);}
@@ -1110,7 +1124,13 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
         var expected=new LinkedHashMap<BlockPos,Source>(Math.max(16,(int)(sourceRows/.75F)+1));var terrain=new LinkedHashMap<BlockPos,BlockState>();var contacts=new HashSet<BlockPos>();var fossils=new MineFreshFossil.Contacts();var forbidden=new HashSet<BlockPos>();
         for(var p:geom.voids())forbidden.add(world(p));
         for(var col:tileColumns)for(var cell:col){var q=world(cell.local());if(!new ChunkPos(q).equals(chunk)){hold(chunk,"inverse source clip mismatch",q);return;}var rotated=cell.state().rotate(getRotation());expected.put(q,rotated==cell.state()?cell:new Source(cell.local(),rotated,cell.tag()));}
-        var allowed=(java.util.function.Predicate<BlockPos>)(p->inside.test(p)&&!forbidden.contains(p)&&replaceable(region.getBlockState(p)));
+        // One native generator/dimension check per supplied fresh tile.
+        // No additional chunk lookup, scan, or codec work.
+        boolean nativeFar=family.floating()&&supplied.getClass()==ProtoChunk.class&&supplied.getStatus()==ChunkStatus.CARVERS
+            &&region.getLevel().dimension().equals(dev.riftstrata.world.farrift.FarRiftPortal.DIMENSION)
+            &&generator==region.getLevel().getChunkSource().getGenerator()&&generator.getClass()==NoiseBasedChunkGenerator.class
+            &&((NoiseBasedChunkGenerator)generator).stable(FAR_RIFT_NOISE);
+        var allowed=(java.util.function.Predicate<BlockPos>)(p->inside.test(p)&&!forbidden.contains(p)&&freshReplaceable(region.getBlockState(p),proto,p,nativeFar));
         var stone=Blocks.COBBLESTONE.defaultBlockState();
         // Only exact authored body cells, never route/footing/extra writes.
         var decoration=mineLayout!=null?new MineFreshDecoration(region,proto,generator):null;var rail=wetRailSeal();var bypass=railBypassSeal();Map<BlockPos,BlockState> railRetention=rail==null&&bypass==null?Map.of():new LinkedHashMap<>();
@@ -1131,7 +1151,7 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
                 if(!safe||!wetRailRetainable(q,authored)){LOG.warn("RIFTSTRATA_MINE_RAIL_PREWRITE_STATE root={} chunk={} cell={} actual={} expected={}",root,chunk,q,current,authored);hold(chunk,"mine rail bypass source prewrite",q);return;}
                 railRetention.put(q,authored);
             }}
-            if(!replaceable(current)&&!(decoration!=null&&row.getValue().tag()==null&&!row.getValue().state().hasBlockEntity()&&decoration.certify(q,current,row.getValue().state()))){hold(chunk,"protected source",q);return;}
+            if(!freshReplaceable(current,proto,q,nativeFar)&&!(decoration!=null&&row.getValue().tag()==null&&!row.getValue().state().hasBlockEntity()&&decoration.certify(q,current,row.getValue().state()))){hold(chunk,"protected source",q);return;}
             if(!current.getFluidState().isEmpty()&&full(row.getValue().state(),region,q)&&!add(terrain,q,row.getValue().state())){hold(chunk,"wet shell conflict",q);return;}
         }
         // The former side aperture belongs to the selected EAST core placement,

@@ -190,6 +190,14 @@ final class MineConnectorPlanner {
     /** Before consuming a full alternate representative, prove only its
      * mandatory non-direct departure AIR. The first and last cells are
      * opposite corners of the original ordered 3x3 axis-aligned section. */
+    /** Exact original 21-cell section, cache-only necessary fluid proof;
+     * a direct seam has no typed connector rows. No world query here. */
+    static boolean anyDepartureSection(Point start,Point target,int normal,ContinuationBudget b,Predicate<Point> hit){
+        var first=move(start,normal,0);if(first.equals(target))return false;
+        for(int side=-AIR_HALF_WIDTH;side<=AIR_HALF_WIDTH;side++)for(int y=-1;y<=3;y++){b.op();if(hit.test(lane(first,normal,side,y)))return true;}
+        for(int side:new int[]{-GUARD_SIDE,GUARD_SIDE})for(int y=0;y<=2;y++){b.op();if(hit.test(lane(first,normal,side,y)))return true;}
+        return false;
+    }
     static boolean alternateDepartureDry(Point start,Point target,int normal,Box legal,ContinuationBudget b,Predicate<List<Point>> dry){
         var first=move(start,normal,0);if(first.equals(target))return true;
         var air=sectionAir(first,normal,b);b.op();if(!legal.contains(air.get(0)))return false;b.op();if(!legal.contains(air.get(8)))return false;

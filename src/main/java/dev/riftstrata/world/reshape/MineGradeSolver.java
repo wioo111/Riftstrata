@@ -126,16 +126,24 @@ final class MineGradeSolver {
     /** The EAST-only profile memo has an exact historical scope. Other
      * outgoing root edges are evaluated at the concrete root point and are
      * deliberately not recorded in that memo. */
-    private static boolean necessaryOtherRootDepartures(int arm,Profile profile,Point rootPoint,BlockPos origin,Rotation global,Box legal,List<Box> rootParts,EndpointStock stock,MineGradeCavity.Work work,ContinuationBudget budget,MineDryTerrainMemo dryTerrain){
+    private static final int OTHER_ROOT_REJECT=0,OTHER_ROOT_CLEAR=1,OTHER_ROOT_CONDITIONAL=-1;
+    private static int necessaryOtherRootDepartures(int arm,Profile profile,Point rootPoint,BlockPos origin,Rotation global,Box legal,List<Box> rootParts,EndpointStock stock,MineGradeCavity.Work work,ContinuationBudget budget,MineDryTerrainMemo dryTerrain){
+        boolean conditional=false;
         for(var edge:edges(profile)){
             work.op();if(edge.from().group()!=Group.ROOT||edge.to().group()==Group.EAST||edge.id().equals("rail_gallery"))continue;
             if(!necessaryRootEdge(arm,profile,edge,rootPoint,origin,global,legal,rootParts,stock,work,budget,dryTerrain)){
-                if(!edge.id().equals("upper_shaft_approach"))return false;boolean alternate=false;
+                if(!edge.id().equals("upper_shaft_approach"))return OTHER_ROOT_REJECT;boolean alternate=false;
                 for(int port:new int[]{6,2}){work.op();var candidate=new Edge(edge.id(),MineGradeLayout.upperRootPort(port),edge.to());if(necessaryRootEdge(arm,profile,candidate,rootPoint,origin,global,legal,rootParts,stock,work,budget,dryTerrain)){alternate=true;break;}}
-                if(!alternate)return false;
+                if(!alternate){
+                    // The cache may learn a wet low mouth later in this same solve.
+                    // Until the raised trigger is decided, no reusable full rejection.
+                    if(!allLowerUpperDeparturesWet(origin,global,budget,dryTerrain)){conditional=true;continue;}
+                    for(int port:new int[]{12,13}){work.op();var candidate=new Edge(edge.id(),MineGradeLayout.upperRootPort(port),edge.to());if(necessaryRootEdge(arm,profile,candidate,rootPoint,origin,global,legal,rootParts,stock,work,budget,dryTerrain)){alternate=true;break;}}
+                }
+                if(!alternate)return OTHER_ROOT_REJECT;
             }
         }
-        return true;
+        return conditional?OTHER_ROOT_CONDITIONAL:OTHER_ROOT_CLEAR;
     }
     private static boolean necessaryRailDeparture(int arm,Profile profile,Point point,BlockPos origin,Rotation global,Box legal,List<Box> rootParts,EndpointStock stock,MineGradeCavity.Work work,ContinuationBudget budget,MineDryTerrainMemo dry){
         for(var edge:edges(profile)){work.op();if(edge.id().equals("rail_gallery"))return necessaryRootEdge(arm,profile,edge,point,origin,global,legal,rootParts,stock,work,budget,dry);}
@@ -159,7 +167,7 @@ final class MineGradeSolver {
     private static FullDepartureKey fullDepartureKey(int arm,Profile profile,DepartureKey east,MineGradeCavity.Work work){
         if(east==null)return null;
         var outgoing=new ArrayList<Edge>();var rotations=new ArrayList<List<Rotation>>();var geometries=new ArrayList<List<List<Box>>>();
-        var all=new ArrayList<>(edges(profile));for(var edge:List.copyOf(all)){work.op();if(edge.id().equals("upper_shaft_approach"))for(int port:new int[]{6,2}){work.op();all.add(new Edge(edge.id(),MineGradeLayout.upperRootPort(port),edge.to()));}}for(int port=1;port<=MineRailBypass.MAX_PORT;port++)for(var edge:edges(profile.withRail(port)))if(edge.id().equals("rail_gallery"))all.add(edge);
+        var all=new ArrayList<>(edges(profile));for(var edge:List.copyOf(all)){work.op();if(edge.id().equals("upper_shaft_approach"))for(int port:new int[]{6,2,12,13}){work.op();all.add(new Edge(edge.id(),MineGradeLayout.upperRootPort(port),edge.to()));}}for(int port=1;port<=MineRailBypass.MAX_PORT;port++)for(var edge:edges(profile.withRail(port)))if(edge.id().equals("rail_gallery"))all.add(edge);
         for(var edge:all){
             work.op();if(edge.from().group()!=Group.ROOT||edge.to().group()==Group.EAST)continue;
             outgoing.add(edge);var ts=List.of(turns(edge.to().group()));rotations.add(ts);
@@ -240,7 +248,13 @@ final class MineGradeSolver {
     }
     private boolean separated(List<Box> a,List<Box> b){if(a==null||b==null)return false;for(var x:a)for(var y:b){work.op();if(intersect(x,y).isPresent())return false;}return true;}
     private List<Edge> activeEdges(){return MineGradeLayout.edges(profile.seam,profile.upper,profile.lower,profile.upperEast,profile.lowerEast,profile.railPort,upperPort);}
-    private boolean knownUpperDepartureWet(int port){var p=MineGradeLayout.upperRootPort(port);return dryTerrain.knownWetSection(gap(p.feet(),p.normal(),1),p.normal(),origin,global,budget);}
+    private static boolean knownUpperDepartureWet(int port,BlockPos origin,Rotation global,ContinuationBudget budget,MineDryTerrainMemo dryTerrain){var p=MineGradeLayout.upperRootPort(port);return dryTerrain.knownWetSection(gap(p.feet(),p.normal(),1),p.normal(),origin,global,budget);}
+    private static boolean allLowerUpperDeparturesWet(BlockPos origin,Rotation global,ContinuationBudget budget,MineDryTerrainMemo dryTerrain){return knownUpperDepartureWet(0,origin,global,budget,dryTerrain)&&knownUpperDepartureWet(6,origin,global,budget,dryTerrain)&&knownUpperDepartureWet(2,origin,global,budget,dryTerrain);}
+    private boolean knownUpperDepartureWet(int port){return knownUpperDepartureWet(port,origin,global,budget,dryTerrain);}
+    private boolean raisedUpperDepartureKnownWet(Point q,Rotation turn,int port){
+        var a=MineGradeLayout.upperRootPort(port);var c=MineGradeLayout.upperShaftPort(profile.upper);
+        return dryTerrain.knownWetDeparture(at(a,placed),add(q,rotate(c.feet(),turn)),facing(a,placed),origin,global,budget);
+    }
     private boolean alternateUpperDepartureDry(Point q,Rotation turn,int port){
         var a=MineGradeLayout.upperRootPort(port);var c=MineGradeLayout.upperShaftPort(profile.upper);
         var start=at(a,placed);var target=add(q,rotate(c.feet(),turn));
@@ -421,6 +435,17 @@ final class MineGradeSolver {
                     var choice=new Choice(q,turn,port);if(seen.contains(choice)||!alternateUpperDepartureDry(q,turn,port))continue;alternateOffered++;alignedOffered++;
                     got=tryChoice(group,choice,roster,depth,seen);if(got!=null)return got;
                 }
+                // Only when every original low mouth is positively wet, test at most
+                // two higher authored landings with the same aligned X/Z cavity.
+                // Every trial uses the original work/continuation/representative cap.
+                if(group==Group.GRADE_UP&&upperPort==0&&alignedOffered<2&&alternateOffered<2&&seen.size()<MAX_REPRESENTATIVES-2&&allLowerUpperDeparturesWet(origin,global,budget,dryTerrain))for(int port:new int[]{12,13}){
+                    work.op();if(alignedOffered>=2||alternateOffered>=2||seen.size()>=MAX_REPRESENTATIVES-2)break;
+                    var raised=add(q,p(0,MineGradeLayout.upperFloor(port)-1,0));var choice=new Choice(raised,turn,port);
+                    if(!dom.contains(raised)||seen.contains(choice)||raisedUpperDepartureKnownWet(raised,turn,port))continue;
+                    var exactRaised=new Box(raised.x(),raised.y(),raised.z(),raised.x(),raised.y(),raised.z());
+                    if(cavity.nearestWithin(raised,Set.of(),List.of(exactRaised)).isEmpty()||!alternateUpperDepartureDry(raised,turn,port))continue;
+                    alternateOffered++;alignedOffered++;got=tryChoice(group,choice,roster,depth,seen);if(got!=null)return got;
+                }
             }
             boolean sameGrade=guides.stream().map(g->g.desired().y()).distinct().count()==1;
             if(!sameGrade&&group==Group.GRADE_DOWN&&guides.size()==2){
@@ -468,7 +493,7 @@ final class MineGradeSolver {
                     var legal=placementLimit(root,origin,turn,writeFloor);boolean rootClear=true;for(var body:rootParts){work.op();if(body.y0()<legal.y0()){rootClear=false;break;}}
                     if(!rootClear){allRejected=false;allFullRejected=false;continue;}
                     if(!necessaryRootDeparture(arm,profile,point,origin,turn,legal,rootParts,endpointStock,work,budget,dryTerrain))continue;allRejected=false;
-                    if(!necessaryOtherRootDepartures(arm,profile,point,origin,turn,legal,rootParts,endpointStock,work,budget,dryTerrain))continue;
+                    int other=necessaryOtherRootDepartures(arm,profile,point,origin,turn,legal,rootParts,endpointStock,work,budget,dryTerrain);if(other!=OTHER_ROOT_CLEAR){if(other==OTHER_ROOT_CONDITIONAL)allFullRejected=false;continue;}
                     // Legacy exact route stays first. If its necessary gate
                     // proves no direct/dry/sealed passage, use an existing-room
                     // authored bypass, not extra root/depth/seed searching.

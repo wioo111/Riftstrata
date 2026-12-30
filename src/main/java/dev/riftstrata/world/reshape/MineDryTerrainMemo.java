@@ -146,6 +146,11 @@ final class MineDryTerrainMemo implements AutoCloseable {
     boolean knownWetSection(MineCavityPlanner.Point center,int normal,BlockPos origin,Rotation turn,MineCavityPlanner.ContinuationBudget budget){
         if(unavailable)throw unknown();for(int side=-1;side<=1;side++)for(int y=0;y<=2;y++){budget.op();if(wet.contains(railWorld(MineConnectorPlanner.lane(center,normal,side,y),origin,turn)))return true;}return false;
     }
+    /** Only already sampled nonempty fluid may prune these typed rows.
+     * An absent memo entry, including an out-of-domain coordinate, stays unknown. */
+    boolean knownWetDeparture(MineCavityPlanner.Point start,MineCavityPlanner.Point target,int normal,BlockPos origin,Rotation turn,MineCavityPlanner.ContinuationBudget budget){
+        return MineConnectorPlanner.anyDepartureSection(start,target,normal,budget,p->wet.contains(origin.offset(StructureTemplate.transform(new BlockPos(p.x(),p.y(),p.z()),Mirror.NONE,turn,BlockPos.ZERO))));
+    }
     /** Pure native water only; waterlogged blocks and all lava remain
      * refusals. Existing dry calls retain their exact fast path. */
     static boolean dryOrPureWater(BlockState s){return s.getFluidState().isEmpty()||s.is(Blocks.WATER)&&s.getFluidState().is(FluidTags.WATER);}

@@ -86,10 +86,11 @@ final class MineGradeLayout {
     private static Port endShaft(Group g,boolean east){return east?port(g,6,1,3,0):port(g,3,1,6,2);}
     static List<Edge> edges(int seam,int uh,int lh,boolean ue,boolean le){return edges(seam,uh,lh,ue,le,0);}
     static Port upperRootPort(int port){return port(Group.ROOT,upperCenter(port),1,22,2);}
+    static Port upperShaftPort(int uh){return port(Group.GRADE_UP,3,uh-4,0,2);}
     static List<Edge> edges(int seam,int uh,int lh,boolean ue,boolean le,int railPort){return edges(seam,uh,lh,ue,le,railPort,0);}
     static List<Edge> edges(int seam,int uh,int lh,boolean ue,boolean le,int railPort,int upperPort){return List.of(
         new Edge("core_skin_crossing",port(Group.ROOT,10,1,seam,0),port(Group.EAST,9,1,seam,0)),
-        new Edge("upper_shaft_approach",upperRootPort(upperPort),port(Group.GRADE_UP,3,uh-4,0,2)),
+        new Edge("upper_shaft_approach",upperRootPort(upperPort),upperShaftPort(uh)),
         new Edge("lower_shaft_sorting",endShaft(Group.GRADE_UP,ue),port(Group.SORTING,-35,9,-56,2)),
         new Edge("rail_gallery",railPort==0?port(Group.ROOT,50,17,-9,2):MineRailBypass.rootPort(railPort),port(Group.RAIL_GALLERY,50,17,-8,2)),
         new Edge("sorting_crosscut",port(Group.SORTING,-35,1,-9,2),port(Group.WEST,-35,1,-8,2)),

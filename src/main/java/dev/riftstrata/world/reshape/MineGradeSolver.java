@@ -241,6 +241,11 @@ final class MineGradeSolver {
     private boolean separated(List<Box> a,List<Box> b){if(a==null||b==null)return false;for(var x:a)for(var y:b){work.op();if(intersect(x,y).isPresent())return false;}return true;}
     private List<Edge> activeEdges(){return MineGradeLayout.edges(profile.seam,profile.upper,profile.lower,profile.upperEast,profile.lowerEast,profile.railPort,upperPort);}
     private boolean knownUpperDepartureWet(int port){var p=MineGradeLayout.upperRootPort(port);return dryTerrain.knownWetSection(gap(p.feet(),p.normal(),1),p.normal(),origin,global,budget);}
+    private boolean alternateUpperDepartureDry(Point q,Rotation turn,int port){
+        var a=MineGradeLayout.upperRootPort(port);var c=MineGradeLayout.upperShaftPort(profile.upper);
+        var start=at(a,placed);var target=add(q,rotate(c.feet(),turn));
+        return MineConnectorPlanner.alternateDepartureDry(start,target,facing(a,placed),legal,budget,air->dryTerrain.mandatoryDry(air,origin,global,budget));
+    }
     private MineGradeLayout finish(){
         // Both source port profiles are finite and explicit. Keep the
         // original proposed profile if this exact conservative proof passes.
@@ -412,8 +417,8 @@ final class MineGradeSolver {
                 // two authored aperture profiles; no new native probe outside the original
                 // connector, no reset of the common representative or work budget.
                 if(group==Group.GRADE_UP&&upperPort==0&&alignedOffered<2&&alternateOffered<2&&knownUpperDepartureWet(0))for(int port:new int[]{6,2}){
-                    work.op();if(alignedOffered>=2||alternateOffered>=2||seen.size()>=MAX_REPRESENTATIVES-2)break;if(knownUpperDepartureWet(port))continue;
-                    var choice=new Choice(q,turn,port);if(seen.contains(choice))continue;alternateOffered++;alignedOffered++;
+                    work.op();if(alignedOffered>=2||alternateOffered>=2||seen.size()>=MAX_REPRESENTATIVES-2)break;
+                    var choice=new Choice(q,turn,port);if(seen.contains(choice)||!alternateUpperDepartureDry(q,turn,port))continue;alternateOffered++;alignedOffered++;
                     got=tryChoice(group,choice,roster,depth,seen);if(got!=null)return got;
                 }
             }

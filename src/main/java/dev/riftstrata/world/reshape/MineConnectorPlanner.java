@@ -187,6 +187,14 @@ final class MineConnectorPlanner {
     private static List<Point> sectionAir(Point at,int normal,ContinuationBudget b){
         var air=new ArrayList<Point>(9);for(int side=-AIR_HALF_WIDTH;side<=AIR_HALF_WIDTH;side++)for(int y=0;y<=2;y++){b.op();air.add(lane(at,normal,side,y));}return List.copyOf(air);
     }
+    /** Before consuming a full alternate representative, prove only its
+     * mandatory non-direct departure AIR. The first and last cells are
+     * opposite corners of the original ordered 3x3 axis-aligned section. */
+    static boolean alternateDepartureDry(Point start,Point target,int normal,Box legal,ContinuationBudget b,Predicate<List<Point>> dry){
+        var first=move(start,normal,0);if(first.equals(target))return true;
+        var air=sectionAir(first,normal,b);b.op();if(!legal.contains(air.get(0)))return false;b.op();if(!legal.contains(air.get(8)))return false;
+        return dry.test(air);
+    }
     static boolean necessaryDeparture(Point from,int normal,Box legal,Predicate<Point> blocked,ContinuationBudget b,Predicate<List<Point>> dry){
         b.op();if(normal<0||normal>3||!legal.contains(from))return false;
         var first=move(from,normal,0);return section(first,normal,legal,blocked,b)&&dry.test(sectionAir(first,normal,b));

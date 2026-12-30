@@ -144,10 +144,11 @@ public final class AdaptiveBuriedSites {
             AdaptiveSurfacePiece.Family family,List<MineNetworkWing> canonical,NativeStructureProtection.Survey survey,MineModularAdmission.Known known,Map<BlockPos,Boolean> biomeByQuart,int remaining){
         if(remaining<1||remaining>MINE_GEOMETRY_ALTERNATIVES)return AdaptiveStockSurfaceStructure.Plan.unknown();
         var w=MineModularLayout.worldLimit(c.chunkPos());var envelope=new BoundingBox(w.x0(),w.y0(),w.z0(),w.x1(),w.y1(),w.z1());
-        var resolved=survey.completeMineStockBoxes(MINE_STOCK_REACH,envelope);if(resolved.isEmpty()||known.include(resolved.get()).isEmpty())return AdaptiveStockSurfaceStructure.Plan.unknown();
+        var exactStock=new HashMap<NativeStructureProtection.Survey.EvidenceKey,NativeStructureProtection.Survey.StockAuthority>();var resolved=survey.completeMineStockBoxes(MINE_STOCK_REACH,envelope,exactStock);if(resolved.isEmpty()||known.include(resolved.get()).isEmpty())return AdaptiveStockSurfaceStructure.Plan.unknown();
+        var frozenStock=Map.copyOf(exactStock);var initialStock=known.all().stream().map(b->new BoundingBox(b.minX(),b.minY(),b.minZ(),b.maxX(),b.maxY(),b.maxZ())).toList();
         try(var dryTerrain=new MineDryTerrainMemo(c)){
         for(int attempt=0;attempt<remaining;attempt++){
-            var selected=MineModularAdmission.propose(c,source,host,family,canonical,known,biomeByQuart,!family.lowRoofMine(),dryTerrain);
+            var selected=MineModularAdmission.propose(c,source,host,family,canonical,known,biomeByQuart,!family.lowRoofMine(),dryTerrain,survey,initialStock,frozenStock);
             if(selected.status()==MineCavityPlanner.Status.NO_CANDIDATE&&!family.lowRoofMine()&&attempt+1<remaining){
                 // A second, separately authored complete room profile is only
                 // eligible after the original modular profile exhausted its
@@ -158,35 +159,16 @@ public final class AdaptiveBuriedSites {
                 source=reduced.get();family=family.lowRoofVariant();continue;
             }
             if(selected.status()!=MineCavityPlanner.Status.PROPOSED)return selected.status()==MineCavityPlanner.Status.UNKNOWN?AdaptiveStockSurfaceStructure.Plan.unknown():AdaptiveStockSurfaceStructure.Plan.absent();
-            var moved=selected.source();var layout=selected.layout();if(layout.isGrade())family=family.gradeVariant();var routes=new ArrayList<SurfaceRoute>();
+            if(selected.layout().isGrade()){var ready=selected.prepared();return ready!=null&&ready.status()==AdaptiveStockSurfaceStructure.Status.COMPLETE&&ready.anchor().equals(selected.host())?ready:AdaptiveStockSurfaceStructure.Plan.unknown();}
+            if(selected.prepared()!=null)return AdaptiveStockSurfaceStructure.Plan.unknown();
+            var moved=selected.source();var layout=selected.layout();var routes=new ArrayList<SurfaceRoute>();
             for(var port:AdaptiveSurfacePiece.portsFor(family,layout)){var p=moved.getPosition().offset(net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate.transform(port.local(),Mirror.NONE,moved.getRotation(),BlockPos.ZERO));routes.add(SurfaceRoute.adapt(c,p,moved.getRotation().rotate(port.direction())));}
-            if(layout.isGrade()&&routes.stream().anyMatch(r->!r.external()))return AdaptiveStockSurfaceStructure.Plan.absent();
             var piece=new AdaptiveSurfacePiece(c.structureTemplateManager(),moved,c.chunkPos(),family,routes,List.of(),List.of(),layout.wings(),List.of(),layout);
             if(!piece.validSurface())return AdaptiveStockSurfaceStructure.Plan.unknown();
-            // Last independent check of the full new authored/typed/external
-            // route write bounds. The safety floor is not a saved-layout rule.
-            // Foundation bearing (including native bedrock) may still be read
-            // below the source floor by the existing strict support path.
-            if(layout.isGrade()&&piece.getBoundingBox().minY()<dryTerrain.gradeWriteFloor().orElseThrow())return AdaptiveStockSurfaceStructure.Plan.absent();
             var plan=AdaptiveStockSurfaceStructure.Plan.complete(c,selected.host(),piece);var bounds=plan.protection().searchBounds();
             if(bounds.minX()<envelope.minX()||bounds.maxX()>envelope.maxX()||bounds.minZ()<envelope.minZ()||bounds.maxZ()>envelope.maxZ())return AdaptiveStockSurfaceStructure.Plan.unknown();
-            if(layout.isGrade()&&!plan.protection().captureMineSupportStock(known.all()))return AdaptiveStockSurfaceStructure.Plan.unknown();
-            var proof=plan.protection().modularPreflight(layout.isGrade()?dryTerrain:null);
+            var proof=plan.protection().modularPreflight(null);
             if(proof!=NativeStructureProtection.Verdict.CLEAR)return proof==NativeStructureProtection.Verdict.UNKNOWN?AdaptiveStockSurfaceStructure.Plan.unknown():AdaptiveStockSurfaceStructure.Plan.absent();
-            if(layout.isGrade()){
-                var transfers=plan.protection().mineSupportTransfers(dryTerrain);
-                if(transfers.isEmpty())return AdaptiveStockSurfaceStructure.Plan.unknown();
-                if(!transfers.get().isEmpty()){
-                    // Immutable typed support patch is selected before final
-                    // stock protection; recompute the same exact write profile
-                    // with the already established shared native column memo.
-                    piece=new AdaptiveSurfacePiece(c.structureTemplateManager(),moved,c.chunkPos(),family,routes,List.of(),List.of(),layout.wings(),List.of(),layout,transfers.get());
-                    if(!piece.validSurface())return AdaptiveStockSurfaceStructure.Plan.unknown();
-                    plan=AdaptiveStockSurfaceStructure.Plan.complete(c,selected.host(),piece);
-                    proof=plan.protection().modularPreflight(dryTerrain);
-                    if(proof!=NativeStructureProtection.Verdict.CLEAR)return proof==NativeStructureProtection.Verdict.UNKNOWN?AdaptiveStockSurfaceStructure.Plan.unknown():AdaptiveStockSurfaceStructure.Plan.absent();
-                }
-            }
             var result=reserveWithSurvey(plan,family,survey);if(result.status()!=AdaptiveStockSurfaceStructure.Status.ABSENT)return result;
             if(attempt+1>=remaining)return AdaptiveStockSurfaceStructure.Plan.absent();
             var added=known.collect(survey,MINE_VERTICAL_STOCK,c.chunkPos());if(added.isEmpty())return AdaptiveStockSurfaceStructure.Plan.unknown();
@@ -194,6 +176,30 @@ public final class AdaptiveBuriedSites {
         }
         return AdaptiveStockSurfaceStructure.Plan.absent();
         }
+    }
+    /** Certify the exact complete detached grade candidate before the search
+     * freezes it. A known conflict may backtrack; uncertainty stops the attempt. */
+    static MineGradeAdmission.Evaluation gradeCandidate(Structure.GenerationContext c,PoolElementStructurePiece source,BlockPos host,AdaptiveSurfacePiece.Family family,MineGradeLayout chosen,List<BoundingBox> frozen,MineModularAdmission.Known known,NativeStructureProtection.Survey survey,Map<BlockPos,Boolean> biomeByQuart,MineDryTerrainMemo dryTerrain,MineGradeAdmission admission){
+        var unknown=MineGradeAdmission.Evaluation.rejected(AdaptiveStockSurfaceStructure.Plan.unknown());var absent=MineGradeAdmission.Evaluation.rejected(AdaptiveStockSurfaceStructure.Plan.absent());
+        try{
+            if(!family.lowRoofMine()||!dryTerrain.matches(c)||chosen==null)return unknown;
+            var origin=source.getPosition();var turn=source.getRotation();var movedOrigin=chosen.origin();var movedHost=host.offset(movedOrigin.subtract(origin));var quart=new BlockPos(QuartPos.fromBlock(movedHost.getX()),QuartPos.fromBlock(movedHost.getY()),QuartPos.fromBlock(movedHost.getZ()));
+            if(!Boolean.TRUE.equals(biomeByQuart.get(quart))||!MineModularLayout.mainHost(c.chunkPos(),movedOrigin,turn,1,11))return unknown;
+            var moved=gradeSource(c,source,family,movedOrigin).orElse(null);if(moved==null)return unknown;var layout=MineModularLayout.fromGrade(chosen);var gradeFamily=family.gradeVariant();
+            var w=MineModularLayout.worldLimit(c.chunkPos());var envelope=new BoundingBox(w.x0(),w.y0(),w.z0(),w.x1(),w.y1(),w.z1());
+            var frozenKeys=new HashSet<String>();for(var b:frozen){admission.work().op();frozenKeys.add(Arrays.toString(AdaptiveSurfacePiece.array(b)));}var currentKeys=new HashSet<String>();for(var b:known.all()){admission.work().op();currentKeys.add(Arrays.toString(AdaptiveSurfacePiece.array(b)));}if(!frozenKeys.equals(currentKeys)||!admission.stockStable(survey.mineStockSnapshot(MINE_VERTICAL_STOCK).orElseThrow(),envelope))return unknown;
+            var routes=new ArrayList<SurfaceRoute>();for(var port:AdaptiveSurfacePiece.portsFor(gradeFamily,layout)){admission.work().op();var p=moved.getPosition().offset(net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate.transform(port.local(),Mirror.NONE,moved.getRotation(),BlockPos.ZERO));routes.add(SurfaceRoute.adapt(c,p,moved.getRotation().rotate(port.direction()),admission));}if(routes.stream().anyMatch(r->!r.external()))return absent;
+            var piece=new AdaptiveSurfacePiece(c.structureTemplateManager(),moved,c.chunkPos(),gradeFamily,routes,List.of(),List.of(),layout.wings(),List.of(),layout,List.of(),admission,false);if(!piece.validSurface())return unknown;if(piece.getBoundingBox().minY()<dryTerrain.gradeWriteFloor().orElseThrow())return absent;
+            var plan=new AdaptiveStockSurfaceStructure.Plan(AdaptiveStockSurfaceStructure.Status.COMPLETE,movedHost,piece,piece.protection(c,admission,false));var bounds=plan.protection().searchBounds();if(bounds.minX()<envelope.minX()||bounds.maxX()>envelope.maxX()||bounds.minZ()<envelope.minZ()||bounds.maxZ()>envelope.maxZ())return unknown;
+            if(!plan.protection().captureMineSupportStock(frozen))return unknown;var proof=plan.protection().modularPreflight(dryTerrain);if(proof!=NativeStructureProtection.Verdict.CLEAR)return proof==NativeStructureProtection.Verdict.UNKNOWN?unknown:absent;
+            var transfers=plan.protection().mineSupportTransfers(dryTerrain);if(transfers.isEmpty())return unknown;
+            if(!transfers.get().isEmpty()){admission.transferPhase();piece=new AdaptiveSurfacePiece(c.structureTemplateManager(),moved,c.chunkPos(),gradeFamily,routes,List.of(),List.of(),layout.wings(),List.of(),layout,transfers.get(),admission,true);if(!piece.validSurface())return unknown;plan=new AdaptiveStockSurfaceStructure.Plan(AdaptiveStockSurfaceStructure.Status.COMPLETE,movedHost,piece,piece.protection(c,admission,true));proof=plan.protection().modularPreflight(dryTerrain);if(proof!=NativeStructureProtection.Verdict.CLEAR)return proof==NativeStructureProtection.Verdict.UNKNOWN?unknown:absent;}
+            var protection=plan.protection();for(var e:new TreeMap<>(MINE_STOCK_REACH).entrySet()){var verdict=survey.checkMineStock(e.getKey(),protection.searchBounds(),e.getValue(),box->{admission.work().op();if(box.intersects(envelope)&&!frozenKeys.contains(Arrays.toString(AdaptiveSurfacePiece.array(box))))return NativeStructureProtection.Verdict.UNKNOWN;return protection.relation(box);},admission::observeStock);if(verdict!=NativeStructureProtection.Verdict.CLEAR)return verdict==NativeStructureProtection.Verdict.UNKNOWN?unknown:absent;}
+            int higherBefore=admission.higherCount();var higher=survey.checkHigher("riftstrata:"+gradeFamily.id,protection.searchBounds(),plan.logicalBoxes(),box->{admission.work().op();return protection.relation(box);},admission::observeHigher);
+            var cached=survey.cachedMineStockBoxes(MINE_VERTICAL_STOCK,envelope);if(cached.isEmpty()||!admission.stockStable(survey.mineStockSnapshot(MINE_VERTICAL_STOCK).orElseThrow(),envelope))return unknown;for(var b:cached.get()){admission.work().op();if(!frozenKeys.contains(Arrays.toString(AdaptiveSurfacePiece.array(b))))return unknown;}
+            if(higher!=NativeStructureProtection.Verdict.CLEAR)return higher==NativeStructureProtection.Verdict.UNKNOWN||admission.higherCount()!=higherBefore?unknown:absent;
+            return new MineGradeAdmission.Evaluation(plan,moved,layout);
+        }catch(RuntimeException failure){return unknown;}
     }
     private static Optional<PoolElementStructurePiece> lowRoofSource(Structure.GenerationContext c,PoolElementStructurePiece source,AdaptiveSurfacePiece.Family family){
         try{

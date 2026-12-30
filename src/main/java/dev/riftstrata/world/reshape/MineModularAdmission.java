@@ -26,7 +26,7 @@ final class MineModularAdmission {
         }
         List<BoundingBox> all(){return List.copyOf(boxes.values());}
     }
-    record Proposal(Status status,PoolElementStructurePiece source,BlockPos host,MineModularLayout layout){}
+    record Proposal(Status status,PoolElementStructurePiece source,BlockPos host,MineModularLayout layout,AdaptiveStockSurfaceStructure.Plan prepared){Proposal(Status status,PoolElementStructurePiece source,BlockPos host,MineModularLayout layout){this(status,source,host,layout,null);}}
     private record Selection(BlockPos origin,BlockPos host,List<MineNetworkWing> wings,List<MineModularLayout.Link> links){}
     private static Point point(BlockPos p){return new Point(p.getX(),p.getY(),p.getZ());}
     private static BlockPos pos(Point p){return new BlockPos(p.x(),p.y(),p.z());}
@@ -87,7 +87,7 @@ final class MineModularAdmission {
         }
         return true;
     }
-    static Proposal propose(Structure.GenerationContext c,PoolElementStructurePiece source,BlockPos host,AdaptiveSurfacePiece.Family family,List<MineNetworkWing> canonical,Known known,Map<BlockPos,Boolean> biomeByQuart,boolean allowHostQueries,MineDryTerrainMemo dryTerrain){
+    static Proposal propose(Structure.GenerationContext c,PoolElementStructurePiece source,BlockPos host,AdaptiveSurfacePiece.Family family,List<MineNetworkWing> canonical,Known known,Map<BlockPos,Boolean> biomeByQuart,boolean allowHostQueries,MineDryTerrainMemo dryTerrain,NativeStructureProtection.Survey survey,List<BoundingBox> initialStock,Map<NativeStructureProtection.Survey.EvidenceKey,NativeStructureProtection.Survey.StockAuthority> frozenStock){
         try{
             if(!family.mineComplex()||!MineNetworkWing.exact(canonical,family.mineArm())||c.heightAccessor().getMinBuildHeight()!=-64||c.heightAccessor().getMaxBuildHeight()!=320||known.all().isEmpty())return new Proposal(Status.UNKNOWN,null,null,null);
             var origin=source.getPosition();var turn=source.getRotation();var bb=source.getBoundingBox();
@@ -134,12 +134,12 @@ final class MineModularAdmission {
                 if(oldNorth.nearest(new Point(0,0,0),Set.of(),true).isEmpty()){
                     if(c.chunkGenerator().getSeaLevel()!=63)return new Proposal(Status.UNKNOWN,null,null,null);
                     if(dryTerrain==null||!dryTerrain.matches(c))return new Proposal(Status.UNKNOWN,null,null,null);
-                    var grade=MineGradeSolver.solve(family.mineArm(),root,origin,turn,stock,northUnit.domain(),eligibleHostQuarts,gradeWork,dryTerrain);
+                    var frozen=initialStock;
+                    if(!frozen.stream().map(b->Arrays.toString(AdaptiveSurfacePiece.array(b))).toList().equals(known.all().stream().map(b->Arrays.toString(AdaptiveSurfacePiece.array(b))).toList()))return new Proposal(Status.UNKNOWN,null,null,null);
+                    var admission=new MineGradeAdmission(c,dryTerrain,(candidate,gate)->AdaptiveBuriedSites.gradeCandidate(c,source,host,family,candidate,frozen,known,survey,biomeByQuart,dryTerrain,gate),frozenStock);
+                    var grade=MineGradeSolver.solve(family.mineArm(),root,origin,turn,stock,northUnit.domain(),eligibleHostQuarts,gradeWork,dryTerrain,admission);
                     if(grade.status()!=Status.PROPOSED||grade.layout()==null)return new Proposal(Status.UNKNOWN,null,null,null);
-                    var movedOrigin=grade.layout().origin();var movedHost=host.offset(movedOrigin.subtract(origin));
-                    if(!Boolean.TRUE.equals(biomeByQuart.get(quart(movedHost)))||!MineModularLayout.mainHost(root,movedOrigin,turn,1,11))return new Proposal(Status.UNKNOWN,null,null,null);
-                    var moved=AdaptiveBuriedSites.gradeSource(c,source,family,movedOrigin).orElse(null);if(moved==null)return new Proposal(Status.UNKNOWN,null,null,null);
-                    return new Proposal(Status.PROPOSED,moved,movedHost,MineModularLayout.fromGrade(grade.layout()));
+                    var accepted=admission.consume(grade.layout());return new Proposal(Status.PROPOSED,accepted.source(),accepted.plan().anchor(),accepted.layout(),accepted.plan());
                 }
             }
             var outcome=plan(units,stock,(placed,complete,budget)->{

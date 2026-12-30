@@ -43,11 +43,12 @@ public record SurfaceRoute(BlockPos start,Direction forward,int endGrade,int len
         var state=g.getBaseColumn(p.getX(),p.getZ(),c.heightAccessor(),c.randomState()).getBlock(top);
         return state.is(Blocks.WATER)||state.is(Blocks.LAVA)?top:sea-1;
     }
-    public static SurfaceRoute adapt(Structure.GenerationContext c,BlockPos start,Direction forward){
+    public static SurfaceRoute adapt(Structure.GenerationContext c,BlockPos start,Direction forward){return adapt(c,start,forward,null);}
+    static SurfaceRoute adapt(Structure.GenerationContext c,BlockPos start,Direction forward,MineGradeAdmission admission){
         var g=c.chunkGenerator();int sea=g.getSeaLevel(),min=c.heightAccessor().getMinBuildHeight()+1,max=c.heightAccessor().getMaxBuildHeight()-5;
         for(int length:new int[]{16,24}){
-            var q=start.relative(forward,length);int grade=g.getBaseHeight(q.getX(),q.getZ(),Heightmap.Types.WORLD_SURFACE_WG,c.heightAccessor(),c.randomState())-1;
-            var col=g.getBaseColumn(q.getX(),q.getZ(),c.heightAccessor(),c.randomState());
+            var q=start.relative(forward,length);int grade=(admission!=null?admission.height(q.getX(),q.getZ(),Heightmap.Types.WORLD_SURFACE_WG):g.getBaseHeight(q.getX(),q.getZ(),Heightmap.Types.WORLD_SURFACE_WG,c.heightAccessor(),c.randomState()))-1;
+            var col=(admission!=null?admission.endpointColumn(q.getX(),q.getZ()):g.getBaseColumn(q.getX(),q.getZ(),c.heightAccessor(),c.randomState()));
             // The native fluid level is exclusive: a solid grade at sea is dry when its actual headroom is air.
             if(grade>=Math.max(min,sea)&&grade<=max){
                 var floor=col.getBlock(grade);
@@ -56,13 +57,13 @@ public record SurfaceRoute(BlockPos start,Direction forward,int endGrade,int len
                     return new SurfaceRoute(start,forward,grade,length,sea,Mode.DRY);
             }
             if(grade<sea&&sea+1<=max){
-                var out=q.relative(forward);var next=g.getBaseColumn(out.getX(),out.getZ(),c.heightAccessor(),c.randomState());
+                var out=q.relative(forward);var next=(admission!=null?admission.endpointColumn(out.getX(),out.getZ()):g.getBaseColumn(out.getX(),out.getZ(),c.heightAccessor(),c.randomState()));
                 if(col.getBlock(sea-1).is(Blocks.WATER)&&col.getBlock(sea-1).getFluidState().isSource()
                     &&next.getBlock(sea-1).is(Blocks.WATER)&&next.getBlock(sea-1).getFluidState().isSource())
                     return new SurfaceRoute(start,forward,sea+1,length,sea,Mode.WET);
             }
         }
-        var q=start.relative(forward,24);int grade=g.getBaseHeight(q.getX(),q.getZ(),Heightmap.Types.WORLD_SURFACE_WG,c.heightAccessor(),c.randomState())-1;
+        var q=start.relative(forward,24);int grade=(admission!=null?admission.height(q.getX(),q.getZ(),Heightmap.Types.WORLD_SURFACE_WG):g.getBaseHeight(q.getX(),q.getZ(),Heightmap.Types.WORLD_SURFACE_WG,c.heightAccessor(),c.randomState()))-1;
         return new SurfaceRoute(start,forward,Math.max(Math.max(min,sea+1),Math.min(max,grade)),24,sea,Mode.OWNED_LANDING);
     }
     /** A steep descending Court approach uses a covered retaining passage

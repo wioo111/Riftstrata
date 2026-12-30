@@ -230,7 +230,7 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
         var cols=new HashMap<Long,List<Source>>();var seen=new HashSet<BlockPos>();var voids=new HashSet<BlockPos>();
         var residents=new ArrayList<Resident>();var anchors=new HashSet<BlockPos>();
         if(!appendGeometry(source,size,offset,cols,seen,voids,residents,anchors))return null;
-        cols.replaceAll((k,v)->{v.sort(Comparator.comparingInt(q->q.local().getY()));return List.copyOf(v);});
+        cols.replaceAll((k,v)->{authoredWork(v.size());v.sort(Comparator.comparingInt(q->q.local().getY()));return List.copyOf(v);});
         return new Geometry(Map.copyOf(cols),List.copyOf(residents),Set.copyOf(voids),List.of());
     }
     private Geometry sharedPart(StructureTemplate source,Vec3i size,BlockPos offset){
@@ -248,8 +248,8 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
         }
         return false;
     }
-    private static List<Source> mergeSorted(List<Source> a,List<Source> b){
-        var out=new ArrayList<Source>(a.size()+b.size());int i=0,j=0;
+    private List<Source> mergeSorted(List<Source> a,List<Source> b){
+        authoredWork((long)a.size()+b.size());var out=new ArrayList<Source>(a.size()+b.size());int i=0,j=0;
         while(i<a.size()&&j<b.size()){
             var x=a.get(i);var y=b.get(j);int u=x.local().getY(),v=y.local().getY();
             if(u==v)return null; // previous global source-position guard, exact duplicate
@@ -258,18 +258,18 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
         while(i<a.size())out.add(a.get(i++));while(j<b.size())out.add(b.get(j++));
         return List.copyOf(out);
     }
-    private static Geometry mergeParts(List<Geometry> parts){
+    private Geometry mergeParts(List<Geometry> parts){
         var columns=new HashMap<Long,List<Source>>();var voids=new HashSet<BlockPos>();
         var residents=new ArrayList<Resident>();var anchors=new HashSet<BlockPos>();
         for(var part:parts){
-            for(var p:part.voids())if(!voids.add(p)||containsY(columns.get(key(p.getX(),p.getZ())),p.getY()))return null;
+            authoredWork(part.voids().size());for(var p:part.voids())if(!voids.add(p)||containsY(columns.get(key(p.getX(),p.getZ())),p.getY()))return null;
             for(var entry:part.columns().entrySet()){
-                for(var row:entry.getValue())if(voids.contains(row.local()))return null;
+                authoredWork(entry.getValue().size());for(var row:entry.getValue())if(voids.contains(row.local()))return null;
                 var prior=columns.get(entry.getKey());
                 if(prior==null)columns.put(entry.getKey(),entry.getValue()); // reuse already immutable single-part column
                 else{var merged=mergeSorted(prior,entry.getValue());if(merged==null)return null;columns.put(entry.getKey(),merged);}
             }
-            for(var resident:part.residents()){
+            authoredWork(part.residents().size());for(var resident:part.residents()){
                 if(!anchors.add(resident.local()))return null;residents.add(resident);
             }
         }
@@ -282,6 +282,9 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
     private volatile SignatureMemo signatureMemo;
     private record RouteIndex(List<SurfaceRoute.Cell> ordered,Map<Long,List<SurfaceRoute.Cell>> byTile){}
     private volatile WeakReference<RouteIndex> routeIndexMemo;
+    private MineGradeAdmission geometryAdmission;private boolean geometryTransfer;private RouteIndex prospectiveRouteIndex;
+    private void authoredWork(long n){if(geometryAdmission!=null)geometryAdmission.authored(geometryTransfer,n);}
+    private void roleWork(long n){if(geometryAdmission!=null)geometryAdmission.role(geometryTransfer,n);}
     public AdaptiveSurfacePiece(StructureTemplateManager manager,PoolElementStructurePiece source,ChunkPos root,Family family,List<SurfaceRoute> routes){
         this(manager,source,root,family,routes,List.of(),List.of(),List.of());
     }
@@ -299,7 +302,11 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
         this(manager,source,root,family,routes,children,wings,mineWings,royalWings,mineLayout,List.of());
     }
     AdaptiveSurfacePiece(StructureTemplateManager manager,PoolElementStructurePiece source,ChunkPos root,Family family,List<SurfaceRoute> routes,List<WaystationChild> children,List<FloatingDistrictWing> wings,List<MineNetworkWing> mineWings,List<RoyalCourtWing> royalWings,MineModularLayout mineLayout,List<MineSupportTransfer> mineSupports){
-        super(manager,source.getElement(),source.getPosition(),source.getGroundLevelDelta(),source.getRotation(),whole(source.getBoundingBox(),routes,family,source.getPosition(),source.getRotation(),children,wings,mineWings,royalWings,mineLayout));
+        this(manager,source,root,family,routes,children,wings,mineWings,royalWings,mineLayout,mineSupports,null,false);
+    }
+    AdaptiveSurfacePiece(StructureTemplateManager manager,PoolElementStructurePiece source,ChunkPos root,Family family,List<SurfaceRoute> routes,List<WaystationChild> children,List<FloatingDistrictWing> wings,List<MineNetworkWing> mineWings,List<RoyalCourtWing> royalWings,MineModularLayout mineLayout,List<MineSupportTransfer> mineSupports,MineGradeAdmission admission,boolean transfer){
+        super(manager,source.getElement(),source.getPosition(),source.getGroundLevelDelta(),source.getRotation(),prospectiveWhole(source.getBoundingBox(),routes,family,source.getPosition(),source.getRotation(),children,wings,mineWings,royalWings,mineLayout,admission,transfer));
+        this.geometryAdmission=admission;this.geometryTransfer=transfer;if(admission!=null)admission.checkPhase(transfer);
         this.manager=manager;this.root=root;this.family=family;this.routes=List.copyOf(routes);this.authored=source.getBoundingBox();this.children=List.copyOf(children);this.wings=List.copyOf(wings);this.mineWings=List.copyOf(mineWings);this.royalWings=List.copyOf(royalWings);this.mineLayout=mineLayout;this.mineSupports=List.copyOf(mineSupports);mineSupportFloors=MineSupportTransfer.index(this.mineSupports,false);mineSupportAnchors=MineSupportTransfer.index(this.mineSupports,true);
         valid=identity()&&geometry().isPresent();if(!valid)throw new IllegalArgumentException("surface source contract");
     }
@@ -467,20 +474,21 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
         return List.copyOf(result.values());
     }
     private RouteIndex routeIndex(){
-        var memo=routeIndexMemo;var hit=memo==null?null:memo.get();if(hit!=null)return hit;
+        if(geometryAdmission!=null&&prospectiveRouteIndex!=null)return prospectiveRouteIndex;
+        var memo=routeIndexMemo;var hit=memo==null?null:memo.get();if(hit!=null){if(geometryAdmission!=null)prospectiveRouteIndex=hit;return hit;}
         // Exactly this piece's finite, immutable native route descriptors.
         // Keep the pre-existing ordered rows, including duplicate positions
         // across routes (the tile writer must still reject those). A weak
         // instance-only value can be collected under memory pressure and
         // contains no world/chunk reference.
         var ordered=new ArrayList<SurfaceRoute.Cell>();var byTile=new HashMap<Long,List<SurfaceRoute.Cell>>();
-        for(var route:routes)for(var row:routeCells(route,family)){
-            ordered.add(row);long tile=new ChunkPos(row.pos()).toLong();
+        for(var route:routes){roleWork(4847);for(var row:routeCells(route,family)){
+            roleWork(1);ordered.add(row);long tile=new ChunkPos(row.pos()).toLong();
             byTile.computeIfAbsent(tile,k->new ArrayList<>()).add(row);
-        }
-        if(mineLayout!=null)for(var row:mineLayout.worldCells(getPosition(),getRotation())){ordered.add(row);long tile=new ChunkPos(row.pos()).toLong();byTile.computeIfAbsent(tile,k->new ArrayList<>()).add(row);}
+        }}
+        if(mineLayout!=null){if(geometryAdmission!=null)roleWork(mineLayout.localCells().size());for(var row:mineLayout.worldCells(getPosition(),getRotation())){roleWork(1);ordered.add(row);long tile=new ChunkPos(row.pos()).toLong();byTile.computeIfAbsent(tile,k->new ArrayList<>()).add(row);}}
         byTile.replaceAll((k,v)->List.copyOf(v));
-        var made=new RouteIndex(List.copyOf(ordered),Map.copyOf(byTile));routeIndexMemo=new WeakReference<>(made);return made;
+        var made=new RouteIndex(List.copyOf(ordered),Map.copyOf(byTile));routeIndexMemo=new WeakReference<>(made);if(geometryAdmission!=null)prospectiveRouteIndex=made;return made;
     }
     private Map<BlockPos,BlockState> corruptionPad(){
         if(!family.corruption()||family.complexPurple())return Map.of();var out=new LinkedHashMap<BlockPos,BlockState>();
@@ -515,6 +523,10 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
         return out;
     }
     private boolean mouthColumn(BlockPos local){return !family.waystation()&&!family.mine()&&!family.micro()&&!family.corruption()&&Math.abs(local.getX()-family.front())<=1&&local.getZ()>=0&&local.getZ()<=4;}
+    private static BoundingBox prospectiveWhole(BoundingBox b,List<SurfaceRoute> routes,Family family,BlockPos origin,Rotation turn,List<WaystationChild> children,List<FloatingDistrictWing> wings,List<MineNetworkWing> mineWings,List<RoyalCourtWing> royalWings,MineModularLayout mineLayout,MineGradeAdmission admission,boolean transfer){
+        if(admission!=null)admission.role(transfer,2L*routes.size()*4847+(mineLayout==null?0:mineLayout.localCells().size())+children.size()+wings.size()+mineWings.size()+royalWings.size());
+        return whole(b,routes,family,origin,turn,children,wings,mineWings,royalWings,mineLayout);
+    }
     private static BoundingBox whole(BoundingBox b,List<SurfaceRoute> routes,Family family,BlockPos origin,Rotation turn,List<WaystationChild> children,List<FloatingDistrictWing> wings,List<MineNetworkWing> mineWings,List<RoyalCourtWing> royalWings,MineModularLayout mineLayout){
         int x0=b.minX(),y0=b.minY(),z0=b.minZ(),x1=b.maxX(),y1=b.maxY(),z1=b.maxZ();
         for(var r:routes)for(var c:routeCells(r,family)){var p=c.pos();x0=Math.min(x0,p.getX());x1=Math.max(x1,p.getX());y0=Math.min(y0,p.getY());y1=Math.max(y1,p.getY());z0=Math.min(z0,p.getZ());z1=Math.max(z1,p.getZ());}
@@ -533,7 +545,7 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
         var expected=BoundingBox.fromCorners(a,b);if(!Arrays.equals(array(expected),array(authored)))return false;
         for(int i=0;i<routes.size();i++){var p=portsFor(family,mineLayout).get(i);var route=routes.get(i);
             if(!route.start().equals(world(p.local()))||route.forward()!=getRotation().rotate(p.direction())||route.retainedDry()&&!family.royalCourt())return false;}
-        var bound=whole(authored,routes,family,getPosition(),getRotation(),children,wings,mineWings,royalWings,mineLayout);
+        var bound=prospectiveWhole(authored,routes,family,getPosition(),getRotation(),children,wings,mineWings,royalWings,mineLayout,geometryAdmission,geometryTransfer);
         // PoolElementStructurePiece's NBT constructor temporarily resets its
         // boundingBox to the main template. Validate this complete derived
         // native envelope before the decoded full bounds are restored.
@@ -545,6 +557,12 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
      * vertical marked bits, not NoiseColumn arrays or any world state. */
     public final class Protection {
         private final Structure.GenerationContext context;
+        private MineGradeAdmission admission;private final boolean transferPhase;private boolean frozenProspective;private Set<Long> prospectiveKeys=Set.of();
+        private void prospectiveWork(){if(admission!=null)admission.structural(transferPhase,1);}
+        private void prospectiveRow(){if(admission!=null)admission.row(transferPhase);}
+        private void prospectiveSupport(){if(admission!=null)admission.support(transferPhase);}
+        private void prospectiveStockVisit(){if(admission!=null)admission.stockVisit(transferPhase);}
+        private void prospectiveStockCapture(){if(admission!=null)admission.stockCapture(transferPhase);}
         private final Map<Long,BitSet> columns=new HashMap<>();
         private final Map<Long,List<SurfaceRoute.Cell>> routeColumns=new HashMap<>();private final Map<Long,List<Integer>> modularFootings=new HashMap<>();
         // Lazy immutable rigid source intervals only on columns actually
@@ -607,18 +625,18 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
             var tiles=new HashMap<Long,List<BoundingBox>>();var b=getBoundingBox();long visits=0;
             for(var box:stock)for(int x=Math.max(b.minX(),box.minX())>>4;x<=Math.min(b.maxX(),box.maxX())>>4;x++)
                 for(int z=Math.max(b.minZ(),box.minZ())>>4;z<=Math.min(b.maxZ(),box.maxZ())>>4;z++){
-                    if(++visits>100000)return false;tiles.computeIfAbsent(ChunkPos.asLong(x,z),k->new ArrayList<>()).add(box);
+                    if(++visits>100000)return false;prospectiveStockCapture();tiles.computeIfAbsent(ChunkPos.asLong(x,z),k->new ArrayList<>()).add(box);
                 }
             transferStock=tiles;return true;
         }
         private boolean stockAt(BlockPos p){
             for(var box:transferStock.getOrDefault(new ChunkPos(p).toLong(),List.of())){
-                if(++transferStockVisits>1000000)throw new IllegalStateException("bounded mine support stock");
+                if(++transferStockVisits>1000000)throw new IllegalStateException("bounded mine support stock");prospectiveStockVisit();
                 if(box.isInside(p))return true;
             }return false;
         }
         private boolean candidateBeam(BlockPos p,MineDryTerrainMemo terrain){
-            if(p.getY()<min+1||!transferFree(source,p)||stockAt(p))return false;var old=terrain.column(p.getX(),p.getZ()).getBlock(p.getY());
+            if(p.getY()<min+1||!transferFree(source,p)||stockAt(p))return false;prospectiveSupport();var old=terrain.column(p.getX(),p.getZ()).getBlock(p.getY());
             // Original conflicted footing already traversed this cell;
             // only empty dry native space may gain a new beam.
             return old.isAir()&&old.getFluidState().isEmpty();
@@ -627,7 +645,7 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
             var col=terrain.column(floor.getX(),floor.getZ());
             for(int y=floor.getY()-1;y>=min+1;y--){
                 var p=floor.atY(y);if(!transferFree(source,p)||stockAt(p))return OptionalInt.empty();
-                var old=col.getBlock(y);if(modularBearing(old,EmptyBlockGetter.INSTANCE,p)&&old.getFluidState().isEmpty())return OptionalInt.of(y);
+                prospectiveSupport();var old=col.getBlock(y);if(modularBearing(old,EmptyBlockGetter.INSTANCE,p)&&old.getFluidState().isEmpty())return OptionalInt.of(y);
                 if(!old.isAir()||!old.getFluidState().isEmpty())return OptionalInt.empty();
             }return OptionalInt.empty();
         }
@@ -640,13 +658,14 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
             try{
                 var out=new ArrayList<MineSupportTransfer>();var selected=new HashMap<BlockPos,Integer>();
                 for(var floor:transferConflicts.keySet().stream().sorted(MineSupportTransfer.ORDER).toList()){
+                    prospectiveWork();
                     if(transferConflicts.get(floor)>=floor.getY()-1||modularFootings.getOrDefault(key(floor.getX(),floor.getZ()),List.of()).size()!=1||!modularFootings.get(key(floor.getX(),floor.getZ())).contains(floor.getY())||!candidateBeam(floor.below(),terrain))return Optional.empty();
                     MineSupportTransfer best=null;
                     for(var direction:List.of(Direction.EAST,Direction.NORTH,Direction.WEST,Direction.SOUTH)){
-                        var d=getRotation().rotate(direction);
+                        prospectiveWork();var d=getRotation().rotate(direction);
                         for(int n=1;n<=MineSupportTransfer.MAX_SPAN;n++){
-                            var at=floor.relative(d,n);if(!new ChunkPos(floor).equals(new ChunkPos(at)))break;
-                            var span=new ArrayList<BlockPos>();for(int k=0;k<=n;k++)span.add(floor.relative(d,k));
+                            prospectiveWork();var at=floor.relative(d,n);if(!new ChunkPos(floor).equals(new ChunkPos(at)))break;
+                            var span=new ArrayList<BlockPos>();for(int k=0;k<=n;k++){prospectiveWork();span.add(floor.relative(d,k));}
                             if(source.parts().stream().noneMatch(part->span.stream().allMatch(p->transferFloor(part,p)))||span.stream().anyMatch(p->!transferFloorEligible(source,p)))break;
                             if(transferConflicts.containsKey(at)){if(!candidateBeam(at.below(),terrain))break;continue;}
                             var bearing=candidateBearing(at,terrain);if(bearing.isEmpty())break;
@@ -661,13 +680,14 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
                 return MineSupportTransfer.valid(out,getBoundingBox())?Optional.of(List.copyOf(out)):Optional.empty();
             }catch(RuntimeException unknown){return Optional.empty();}
         }
-        Protection(Structure.GenerationContext context){
-            this.context=context;min=context.heightAccessor().getMinBuildHeight();max=context.heightAccessor().getMaxBuildHeight()-1;
+        Protection(Structure.GenerationContext context){this(context,null,false);}
+        Protection(Structure.GenerationContext context,MineGradeAdmission admission,boolean transfer){
+            this.context=context;this.admission=admission;this.transferPhase=transfer;if(admission!=null){admission.checkPhase(transfer);if(geometryAdmission!=admission||geometryTransfer!=transfer)throw new MineGradeCavity.Limit();}min=context.heightAccessor().getMinBuildHeight();max=context.heightAccessor().getMaxBuildHeight()-1;
             source=geometry().orElse(null);shaftNoWrite=shaftNoWrites();if(source==null){unavailable=true;return;}
             // Independent room floors remain supported even when two selected
             // modules share XZ at different levels. Old layout unchanged.
-            if(mineLayout!=null){for(var part:source.parts())for(var col:part.columns().values()){if(col.isEmpty()){unavailable=true;return;}var row=col.get(0);if(full(row.state(),EmptyBlockGetter.INSTANCE,row.local())&&!spanningShaftRoof(row.local())){var p=world(row.local());modularFootings.computeIfAbsent(key(p.getX(),p.getZ()),k->new ArrayList<>()).add(p.getY());}}modularFootings.replaceAll((k,v)->v.stream().distinct().sorted().toList());}
-            for(var row:routeIndex().ordered()){var p=row.pos();routeColumns.computeIfAbsent(key(p.getX(),p.getZ()),k->new ArrayList<>()).add(row);}
+            if(mineLayout!=null){for(var part:source.parts())for(var col:part.columns().values()){prospectiveWork();if(col.isEmpty()){unavailable=true;return;}var row=col.get(0);if(full(row.state(),EmptyBlockGetter.INSTANCE,row.local())&&!spanningShaftRoof(row.local())){var p=world(row.local());modularFootings.computeIfAbsent(key(p.getX(),p.getZ()),k->new ArrayList<>()).add(p.getY());}}modularFootings.replaceAll((k,v)->v.stream().distinct().sorted().toList());}
+            for(var row:routeIndex().ordered()){prospectiveWork();var p=row.pos();routeColumns.computeIfAbsent(key(p.getX(),p.getZ()),k->new ArrayList<>()).add(row);}
             if(family.micro()||family.corruption())for(var p:(family.micro()?microPad():corruptionPad()).keySet())microColumns.computeIfAbsent(key(p.getX(),p.getZ()),k->new ArrayList<>()).add(p);
             if(family.floating())for(var p:floatingPad())floatingFloors.put(key(p.getX(),p.getZ()),p);
         }
@@ -685,7 +705,7 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
         private void modularFooting(BitSet bits,net.minecraft.world.level.NoiseColumn col,BlockPos p,int floor,Map<Integer,BlockState> planned){
             boolean rail=wetRailFloor(p.atY(floor)),shaft=shaftFooting(p.atY(floor));
             var work=new ArrayList<Integer>();
-            for(int y=floor-1;y>=min;y--){if(++modularSupportVisits>1000000){unavailable=true;return;}var at=p.atY(y);if(shaftNoWrite.contains(at)){unavailable=true;return;}put(bits,y);if(!transferStock.isEmpty()&&stockAt(at)){transferConflicts.putIfAbsent(p.atY(floor),y);if(transferConflicts.size()>MineSupportTransfer.MAX_TRANSFERS){unavailable=true;return;}}if(rail&&!MineDryTerrainMemo.dryOrPureWater(col.getBlock(y))||shaft&&!col.getBlock(y).getFluidState().isEmpty()){unavailable=true;return;}
+            for(int y=floor-1;y>=min;y--){if(++modularSupportVisits>1000000){unavailable=true;return;}prospectiveSupport();var at=p.atY(y);if(shaftNoWrite.contains(at)){unavailable=true;return;}put(bits,y);if(!transferStock.isEmpty()&&stockAt(at)){transferConflicts.putIfAbsent(p.atY(floor),y);if(transferConflicts.size()>MineSupportTransfer.MAX_TRANSFERS){unavailable=true;return;}}if(rail&&!MineDryTerrainMemo.dryOrPureWater(col.getBlock(y))||shaft&&!col.getBlock(y).getFluidState().isEmpty()){unavailable=true;return;}
                 var prior=planned.get(y);
                 if(prior!=null){if(full(prior,EmptyBlockGetter.INSTANCE,at)){for(int w:work)planned.put(w,Blocks.COBBLESTONE.defaultBlockState());return;}unavailable=true;return;}
                 var old=col.getBlock(y);if(modularBearing(old,EmptyBlockGetter.INSTANCE,at)){for(int w:work)planned.put(w,Blocks.COBBLESTONE.defaultBlockState());return;}
@@ -694,7 +714,7 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
         }
         private BitSet profile(long key,int x,int z,List<Source> rows,List<SurfaceRoute.Cell> specials){return profile(key,x,z,rows,specials,null);}
         private BitSet profile(long key,int x,int z,List<Source> rows,List<SurfaceRoute.Cell> specials,net.minecraft.world.level.NoiseColumn supplied){
-            var cached=columns.get(key);if(cached!=null)return cached;var bits=new BitSet(max-min+1);
+            var cached=columns.get(key);if(cached!=null)return cached;if(frozenProspective)throw new IllegalStateException("uncertified frozen grade column");var bits=new BitSet(max-min+1);
             if(rows==null&&specials==null&&!floatingFloors.containsKey(key)&&!microColumns.containsKey(key))return bits;
             if(microColumns.containsKey(key))for(var p:microColumns.get(key))put(bits,p.getY());
             if(family.floating()){
@@ -718,7 +738,8 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
             }
             boolean routeClear=!family.mine()&&highest!=null&&highest.state().isAir();
             var p=new BlockPos(x,0,z);var gen=context.chunkGenerator();
-            var col=supplied!=null?supplied:sourceFoot||sourceClear||routeFoot?gen.getBaseColumn(x,z,context.heightAccessor(),context.randomState()):null;
+            if(admission!=null&&(sourceClear||routeClear))throw new IllegalStateException("unexpected grade surface height");
+            var col=supplied!=null?supplied:sourceFoot||sourceClear||routeFoot?(admission!=null?admission.column(x,z):gen.getBaseColumn(x,z,context.heightAccessor(),context.randomState())):null;
             int top=sourceClear||routeClear?gen.getBaseHeight(x,z,Heightmap.Types.WORLD_SURFACE_WG,context.heightAccessor(),context.randomState())-1:min-1;
             if(rows!=null){
                 int lo=world(rows.get(0).local()).getY(),hi=world(rows.get(rows.size()-1).local()).getY();
@@ -742,14 +763,14 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
                 for(int floor:floors){
                     var at=p.atY(floor);var t=mineSupportFloors.get(at);
                     if(t!=null){
-                        var beam=at.below();var existing=col.getBlock(beam.getY());
+                        var beam=at.below();prospectiveSupport();var existing=col.getBlock(beam.getY());
                         if(planned.containsKey(beam.getY())||!existing.isAir()||!existing.getFluidState().isEmpty()){unavailable=true;return bits;}
                         put(bits,beam.getY());planned.put(beam.getY(),Blocks.COBBLESTONE.defaultBlockState());continue;
                     }
                     var anchor=mineSupportAnchors.get(at);
                     if(anchor!=null){
                         for(int y=floor-1;y>=anchor.bearingY();y--){
-                            if(++modularSupportVisits>1000000||planned.containsKey(y)){unavailable=true;return bits;}var q=p.atY(y);var old=col.getBlock(y);put(bits,y);
+                            if(++modularSupportVisits>1000000||planned.containsKey(y)){unavailable=true;return bits;}prospectiveSupport();var q=p.atY(y);var old=col.getBlock(y);put(bits,y);
                             if(y==anchor.bearingY()){if(!modularBearing(old,EmptyBlockGetter.INSTANCE,q)||!old.getFluidState().isEmpty()){unavailable=true;return bits;}}
                             else{if(!old.isAir()||!old.getFluidState().isEmpty()){unavailable=true;return bits;}planned.put(y,Blocks.COBBLESTONE.defaultBlockState());}
                         }continue;
@@ -776,33 +797,44 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
         NativeStructureProtection.Verdict modularPreflight(MineDryTerrainMemo dryTerrain){
             if(mineLayout==null||source==null||unavailable||mineLayout.isGrade()!=(dryTerrain!=null)||dryTerrain!=null&&!dryTerrain.matches(context))return NativeStructureProtection.Verdict.UNKNOWN;
             try{
-                var keys=new TreeSet<Long>();for(var col:source.columns().values()){if(col.isEmpty())return NativeStructureProtection.Verdict.UNKNOWN;var p=world(col.get(0).local());keys.add(key(p.getX(),p.getZ()));}keys.addAll(routeColumns.keySet());if(keys.size()>MineDryTerrainMemo.MAX_COLUMNS)return NativeStructureProtection.Verdict.UNKNOWN;
-                var shaft=shaftConservation();var internal=new HashSet<BlockPos>();var internalRows=mineLayout.worldCells(getPosition(),getRotation());var raisedDry=raisedUpperDeparture();int raisedSeen=0;for(var row:internalRows)if(row.state().isAir())internal.add(row.pos());var drains=shaftDrains(shaft,internalRows,null);var rail=wetRailSeal();var bypass=railBypassSeal();
+                var keys=new TreeSet<Long>();for(var col:source.columns().values()){prospectiveWork();if(col.isEmpty())return NativeStructureProtection.Verdict.UNKNOWN;var p=world(col.get(0).local());keys.add(key(p.getX(),p.getZ()));}keys.addAll(routeColumns.keySet());if(keys.size()>MineDryTerrainMemo.MAX_COLUMNS)return NativeStructureProtection.Verdict.UNKNOWN;
+                var shaft=shaftConservation();var internal=new HashSet<BlockPos>();var internalRows=mineLayout.worldCells(getPosition(),getRotation());var raisedDry=raisedUpperDeparture();int raisedSeen=0;for(var row:internalRows){prospectiveWork();if(row.state().isAir())internal.add(row.pos());}var drains=shaftDrains(shaft,internalRows,null);var rail=wetRailSeal();var bypass=railBypassSeal();
                 long rowsChecked=0;for(long k:keys){var p=BlockPos.of(k);int x=p.getX(),z=p.getZ();var rows=sourceColumn(source,x,z);var specials=routeColumns.get(k);var col=dryTerrain==null?context.chunkGenerator().getBaseColumn(x,z,context.heightAccessor(),context.randomState()):dryTerrain.column(x,z);
-                    if(rows!=null)for(var row:rows){if(++rowsChecked>250000)return NativeStructureProtection.Verdict.UNKNOWN;var at=world(row.local());if(at.getY()<min+1||at.getY()>max-1)return NativeStructureProtection.Verdict.CONFLICT;var observed=col.getBlock(at.getY());if(!modularNatural(observed)||shaftNoWrite.contains(at)||upperApertureAir(row.local())&&!observed.getFluidState().isEmpty()||shaft!=null&&shaft.authored(row.local())&&!observed.getFluidState().isEmpty()&&(row.tag()!=null||!shaft.sourceWaterOuterBrick(row.local(),row.state(),observed)&&!permitShaftDrain(drains,at,row.state(),observed)))return NativeStructureProtection.Verdict.CONFLICT;
+                    if(rows!=null)for(var row:rows){if(++rowsChecked>250000)return NativeStructureProtection.Verdict.UNKNOWN;prospectiveRow();var at=world(row.local());if(at.getY()<min+1||at.getY()>max-1)return NativeStructureProtection.Verdict.CONFLICT;var observed=col.getBlock(at.getY());if(!modularNatural(observed)||shaftNoWrite.contains(at)||upperApertureAir(row.local())&&!observed.getFluidState().isEmpty()||shaft!=null&&shaft.authored(row.local())&&!observed.getFluidState().isEmpty()&&(row.tag()!=null||!shaft.sourceWaterOuterBrick(row.local(),row.state(),observed)&&!permitShaftDrain(drains,at,row.state(),observed)))return NativeStructureProtection.Verdict.CONFLICT;
                         if(rail!=null){var local=railPoint(row.local());if(rail.sourceAir().contains(local)&&(rail.dryAir().contains(local)?!observed.getFluidState().isEmpty():!MineDryTerrainMemo.dryOrPureWater(observed))||rail.sourceShell().contains(local)&&!MineDryTerrainMemo.dryOrPureWater(observed))return NativeStructureProtection.Verdict.CONFLICT;}
                         if(bypass!=null){var local=railPoint(row.local());if(MineRailBypass.closedTubeFoot(local)&&!MineDryTerrainMemo.dryOrPureWater(observed))return NativeStructureProtection.Verdict.CONFLICT;if(bypass.air().contains(local)||bypass.full().contains(local)||bypass.fixtures().contains(local)){if(bypass.dryAir().contains(local)?!observed.getFluidState().isEmpty():!MineDryTerrainMemo.dryOrPureWater(observed))return NativeStructureProtection.Verdict.CONFLICT;}}}
-                    if(specials!=null){var seen=new HashSet<BlockPos>();for(var row:specials){if(++rowsChecked>250000)return NativeStructureProtection.Verdict.UNKNOWN;var at=row.pos();if(!seen.add(at)||rows!=null&&containsY(rows,at.getY()-getPosition().getY())||at.getY()<min+1||at.getY()>max-1)return NativeStructureProtection.Verdict.CONFLICT;var observed=col.getBlock(at.getY());if(!modularNatural(observed))return NativeStructureProtection.Verdict.CONFLICT;
+                    if(specials!=null){var seen=new HashSet<BlockPos>();for(var row:specials){if(++rowsChecked>250000)return NativeStructureProtection.Verdict.UNKNOWN;prospectiveRow();var at=row.pos();if(!seen.add(at)||rows!=null&&containsY(rows,at.getY()-getPosition().getY())||at.getY()<min+1||at.getY()>max-1)return NativeStructureProtection.Verdict.CONFLICT;var observed=col.getBlock(at.getY());if(!modularNatural(observed))return NativeStructureProtection.Verdict.CONFLICT;
                         if(raisedDry.contains(at)){if(!observed.getFluidState().isEmpty())return NativeStructureProtection.Verdict.CONFLICT;raisedSeen++;}observeShaftCollar(drains,at,observed);boolean wetRailCell=rail!=null&&rail.route().containsKey(railLocal(at));if(bypass!=null&&bypass.route().containsKey(railLocal(at))&&!MineDryTerrainMemo.dryOrPureWater(observed))return NativeStructureProtection.Verdict.CONFLICT;if(wetRailCell?!MineDryTerrainMemo.dryOrPureWater(observed):internal.contains(at)&&!observed.getFluidState().isEmpty())return NativeStructureProtection.Verdict.CONFLICT;}}
-                    profile(k,x,z,rows,specials,col);if(unavailable)return NativeStructureProtection.Verdict.UNKNOWN;
+                    prospectiveWork();profile(k,x,z,rows,specials,col);if(unavailable)return NativeStructureProtection.Verdict.UNKNOWN;
                 }
-                return raisedSeen==raisedDry.size()&&dryShaftCollars(drains)?NativeStructureProtection.Verdict.CLEAR:NativeStructureProtection.Verdict.CONFLICT;
+                var verdict=raisedSeen==raisedDry.size()&&dryShaftCollars(drains)?NativeStructureProtection.Verdict.CLEAR:NativeStructureProtection.Verdict.CONFLICT;
+                if(admission!=null&&verdict==NativeStructureProtection.Verdict.CLEAR){if(!columns.keySet().containsAll(keys))return NativeStructureProtection.Verdict.UNKNOWN;prospectiveKeys=Set.copyOf(keys);}return verdict;
             }catch(RuntimeException unavailable){return NativeStructureProtection.Verdict.UNKNOWN;}
         }
+        void freezeGradeAdmission(MineGradeAdmission owner){
+            if(admission!=owner||frozenProspective||unavailable||prospectiveKeys.isEmpty()||!columns.keySet().containsAll(prospectiveKeys))throw new MineGradeCavity.Limit();
+            if(geometryAdmission!=owner||geometryTransfer!=transferPhase)throw new MineGradeCavity.Limit();
+            frozenProspective=true;admission=null;geometryAdmission=null;prospectiveRouteIndex=null;
+        }
         public NativeStructureProtection.Verdict relation(BoundingBox foreign){
+            if(admission==null&&!frozenProspective)return relationUnchecked(foreign);
+            try{return relationUnchecked(foreign);}catch(RuntimeException unknown){return NativeStructureProtection.Verdict.UNKNOWN;}
+        }
+        private NativeStructureProtection.Verdict relationUnchecked(BoundingBox foreign){
             if(unavailable)return NativeStructureProtection.Verdict.UNKNOWN;
             var b=getBoundingBox();if(foreign.maxX()<b.minX()||foreign.minX()>b.maxX()||foreign.maxZ()<b.minZ()||foreign.minZ()>b.maxZ()||foreign.maxY()<min||foreign.minY()>max)return NativeStructureProtection.Verdict.CLEAR;
             int low=Math.max(min,foreign.minY())-min,high=Math.min(max,foreign.maxY())-min;
             for(int x=Math.max(b.minX(),foreign.minX());x<=Math.min(b.maxX(),foreign.maxX());x++)for(int z=Math.max(b.minZ(),foreign.minZ());z<=Math.min(b.maxZ(),foreign.maxZ());z++){
-                long key=key(x,z);var rows=sourceColumn(source,x,z);var specials=routeColumns.get(key);
+                if(admission!=null)admission.relation(transferPhase,1);long key=key(x,z);var rows=sourceColumn(source,x,z);var specials=routeColumns.get(key);
                 if(rows==null&&specials==null&&!floatingFloors.containsKey(key)&&!microColumns.containsKey(key))continue;
-                var bits=profile(key,x,z,rows,specials);if(unavailable)return NativeStructureProtection.Verdict.UNKNOWN;int hit=bits.nextSetBit(low);
+                if(admission!=null)admission.relation(transferPhase,1);var bits=profile(key,x,z,rows,specials);if(unavailable)return NativeStructureProtection.Verdict.UNKNOWN;int hit=bits.nextSetBit(low);
                 if(hit>=0&&hit<=high)return NativeStructureProtection.Verdict.CONFLICT;
             }
             return NativeStructureProtection.Verdict.CLEAR;
         }
     }
     public Protection protection(Structure.GenerationContext c){return new Protection(c);}
+    Protection protection(Structure.GenerationContext c,MineGradeAdmission admission,boolean transfer){return new Protection(c,admission,transfer);}
     private Set<BlockPos> floatingPad(){
         var g=geometry().orElse(null);return floatingPad(g==null?List.of():g.columns().values());
     }
@@ -839,24 +871,24 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
         // containing sources from different resource generations.
         return manager.get(rootId).orElse(null)==root;
     }
-    private static Geometry relocatePart(Geometry g,BlockPos delta){
+    private Geometry relocatePart(Geometry g,BlockPos delta){
         if(delta.equals(BlockPos.ZERO))return g;var columns=new HashMap<Long,List<Source>>();var voids=new HashSet<BlockPos>();var residents=new ArrayList<Resident>();
-        for(var col:g.columns().values())for(var row:col){var p=row.local().offset(delta);columns.computeIfAbsent(key(p.getX(),p.getZ()),k->new ArrayList<>()).add(new Source(p,row.state(),row.tag()));}
-        columns.replaceAll((k,v)->List.copyOf(v));for(var p:g.voids())voids.add(p.offset(delta));
-        for(var r:g.residents())residents.add(new Resident(r.local().offset(delta),r.pos().add(delta.getX(),delta.getY(),delta.getZ()),r.tag()));
+        for(var col:g.columns().values())for(var row:col){authoredWork(1);var p=row.local().offset(delta);columns.computeIfAbsent(key(p.getX(),p.getZ()),k->new ArrayList<>()).add(new Source(p,row.state(),row.tag()));}
+        columns.replaceAll((k,v)->List.copyOf(v));authoredWork(g.voids().size());for(var p:g.voids())voids.add(p.offset(delta));
+        authoredWork(g.residents().size());for(var r:g.residents())residents.add(new Resident(r.local().offset(delta),r.pos().add(delta.getX(),delta.getY(),delta.getZ()),r.tag()));
         return new Geometry(Map.copyOf(columns),List.copyOf(residents),Set.copyOf(voids),List.of());
     }
-    private static Geometry rotatePart(Geometry g,BlockPos base,BlockPos selected,Rotation turn){
+    private Geometry rotatePart(Geometry g,BlockPos base,BlockPos selected,Rotation turn){
         if(turn==Rotation.NONE)return relocatePart(g,selected.subtract(base));
         var columns=new HashMap<Long,List<Source>>();var voids=new HashSet<BlockPos>();var residents=new ArrayList<Resident>();
         for(var col:g.columns().values())for(var row:col){
-            var tag=row.tag();if(tag!=null&&(!tag.getString("id").equals("minecraft:barrel")||!tag.getAllKeys().equals(Set.of("id","LootTable"))||!tag.contains("LootTable",Tag.TAG_STRING)))return null;
+            authoredWork(1);var tag=row.tag();if(tag!=null&&(!tag.getString("id").equals("minecraft:barrel")||!tag.getAllKeys().equals(Set.of("id","LootTable"))||!tag.contains("LootTable",Tag.TAG_STRING)))return null;
             var p=selected.offset(StructureTemplate.transform(row.local().subtract(base),Mirror.NONE,turn,BlockPos.ZERO));
             columns.computeIfAbsent(key(p.getX(),p.getZ()),k->new ArrayList<>()).add(new Source(p,row.state().rotate(turn),tag));
         }
-        columns.replaceAll((k,v)->v.stream().sorted(Comparator.comparingInt(r->r.local().getY())).toList());
-        for(var p:g.voids())voids.add(selected.offset(StructureTemplate.transform(p.subtract(base),Mirror.NONE,turn,BlockPos.ZERO)));
-        for(var r:g.residents()){
+        columns.replaceAll((k,v)->{authoredWork(v.size());return v.stream().sorted(Comparator.comparingInt(r->r.local().getY())).toList();});
+        authoredWork(g.voids().size());for(var p:g.voids())voids.add(selected.offset(StructureTemplate.transform(p.subtract(base),Mirror.NONE,turn,BlockPos.ZERO)));
+        authoredWork(g.residents().size());for(var r:g.residents()){
             if(!r.tag().getAllKeys().equals(Set.of("id","PersistenceRequired"))||!r.tag().contains("PersistenceRequired",Tag.TAG_BYTE)||r.tag().getByte("PersistenceRequired")!=1)return null;
             var at=selected.offset(StructureTemplate.transform(r.local().subtract(base),Mirror.NONE,turn,BlockPos.ZERO));
             var local=r.pos().subtract(base.getX(),base.getY(),base.getZ());var v=StructureTemplate.transform(local,Mirror.NONE,turn,BlockPos.ZERO).add(selected.getX(),selected.getY(),selected.getZ());
@@ -893,7 +925,7 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
         }catch(RuntimeException malformed){return Optional.empty();}
     }
     public static boolean minePathState(BlockState actual,BlockState expected){return actual!=null&&actual.getFluidState().isEmpty()&&equivalent(actual,expected);}
-    private static Source localSource(Geometry g,BlockPos p){var rows=g.columns().get(key(p.getX(),p.getZ()));if(rows==null)return null;for(var row:rows)if(row.local().equals(p))return row;return null;}
+    private Source localSource(Geometry g,BlockPos p){roleWork(1);var rows=g.columns().get(key(p.getX(),p.getZ()));if(rows==null)return null;for(var row:rows)if(row.local().equals(p))return row;return null;}
     private MineShaftConservation.Proof shaftConservation(){return mineLayout!=null&&mineLayout.isGrade()?mineLayout.grade().shaftConservation():null;}
     /** A fresh invocation only: no shared world state, no extra native query.
      * Complete prospective/actual observations must precede a needed drain. */
@@ -904,6 +936,7 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
     }
     private List<ShaftDrain> shaftDrains(MineShaftConservation.Proof shaft,List<SurfaceRoute.Cell> internal,ChunkPos only){
         if(shaft==null)return List.of();
+        if(geometryAdmission!=null){long n=internal.size()+4L*11;for(var selected:shaft.shafts()){var p=selected.profile();n+=8L*(long)p.rows().size()+8L*p.drainage().collars().size();}roleWork(n);}
         return shaft.drainProofs(getPosition(),getRotation(),mineLayout.grade().links(),internal,only).stream().map(ShaftDrain::new).toList();
     }
     private static boolean permitShaftDrain(List<ShaftDrain> drains,BlockPos at,BlockState expected,BlockState observed){
@@ -930,28 +963,28 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
     }
     private boolean spanningShaftRoof(BlockPos local){var p=shaftConservation();return p!=null&&p.spans().contains(local);}
     private boolean shaftFooting(BlockPos floor){var p=shaftConservation();if(p==null)return false;var local=StructureTemplate.transform(floor.subtract(getPosition()),Mirror.NONE,MineModularLayout.inverse(getRotation()),BlockPos.ZERO);return p.footings().contains(local);}
-    private Set<BlockPos> shaftNoWrites(){var proof=shaftConservation();if(proof==null)return Set.of();var out=new HashSet<BlockPos>();for(var p:proof.omitted())out.add(world(p));return Set.copyOf(out);}
+    private Set<BlockPos> shaftNoWrites(){var proof=shaftConservation();if(proof==null)return Set.of();var out=new HashSet<BlockPos>();roleWork(proof.omitted().size());for(var p:proof.omitted())out.add(world(p));return Set.copyOf(out);}
     /** Exact expected new NBT rows and deliberately absent cells, validated
      * once per native template/source identity. No inferred void from a block. */
     private boolean validShaftConservation(Geometry geom){
         var proof=shaftConservation();if(proof==null)return true;
         for(var shaft:proof.shafts())for(var e:shaft.profile().rows().entrySet()){
-            var row=localSource(geom,shaft.at(e.getKey()));if(row==null||row.tag()!=null||!row.state().equals(e.getValue().rotate(shaft.part().turn())))return false;
+            roleWork(1);var row=localSource(geom,shaft.at(e.getKey()));if(row==null||row.tag()!=null||!row.state().equals(e.getValue().rotate(shaft.part().turn())))return false;
         }
-        for(var q:proof.omitted())if(localSource(geom,q)!=null||geom.voids().contains(q))return false;
+        roleWork(proof.omitted().size());for(var q:proof.omitted())if(localSource(geom,q)!=null||geom.voids().contains(q))return false;
         var noWrites=shaftNoWrites();var boundary=new HashSet<BlockPos>();
         // Whole-layout six-face separation: the omitted natural pocket may
         // not open directly into another source room or a typed route.
         for(var q:proof.omitted())for(var side:Direction.values()){
-            var near=q.relative(side);if(proof.omitted().contains(near))continue;
+            roleWork(1);var near=q.relative(side);if(proof.omitted().contains(near))continue;
             var row=localSource(geom,near);if(row!=null&&!full(row.state(),EmptyBlockGetter.INSTANCE,near))return false;
             boundary.add(world(near));
         }
-        for(var row:routeIndex().ordered())if(noWrites.contains(row.pos())||boundary.contains(row.pos())&&!full(row.state(),EmptyBlockGetter.INSTANCE,row.pos()))return false;
+        var exactRoute=routeIndex().ordered();roleWork(exactRoute.size());for(var row:exactRoute)if(noWrites.contains(row.pos())||boundary.contains(row.pos())&&!full(row.state(),EmptyBlockGetter.INSTANCE,row.pos()))return false;
         // Both declared roof and exact native foundation roots are mandatory
         // source rows; no arbitrary source column may acquire this role.
-        for(var q:proof.spans()){var rows=geom.parts().stream().map(g->localSource(g,q)).filter(Objects::nonNull).toList();if(rows.size()!=1||!rows.get(0).state().equals(Blocks.DEEPSLATE_BRICKS.defaultBlockState()))return false;}
-        for(var q:proof.anchors()){var row=localSource(geom,q);if(row==null||!row.state().equals(Blocks.DEEPSLATE_BRICKS.defaultBlockState()))return false;}
+        for(var q:proof.spans()){roleWork(1);var rows=geom.parts().stream().map(g->localSource(g,q)).filter(Objects::nonNull).toList();if(rows.size()!=1||!rows.get(0).state().equals(Blocks.DEEPSLATE_BRICKS.defaultBlockState()))return false;}
+        for(var q:proof.anchors()){roleWork(1);var row=localSource(geom,q);if(row==null||!row.state().equals(Blocks.DEEPSLATE_BRICKS.defaultBlockState()))return false;}
         return true;
     }
     private MineConnectorPlanner.RailSeal wetRailSeal(){return mineLayout!=null&&mineLayout.isGrade()?mineLayout.grade().wetRailSeal():null;}
@@ -976,21 +1009,24 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
     }
     private boolean upperApertureExact(Geometry g){
         if(mineLayout==null||!mineLayout.isGrade()||mineLayout.grade().upperPort()==0)return true;
-        int port=mineLayout.grade().upperPort(),center=MineGradeLayout.upperCenter(port),height=MineGradeLayout.upperFloor(port);var brick=Blocks.DEEPSLATE_BRICKS.defaultBlockState();var air=Blocks.AIR.defaultBlockState();
-        for(int x=0;x<=9;x++)for(int y=0;y<=height+3;y++){
+        return upperApertureRows(mineLayout.grade().upperPort(),p->{var row=localSource(g,p);return row==null||row.tag()!=null?null:row.state();},this::roleWork);
+    }
+    static boolean upperApertureRows(int port,java.util.function.Function<BlockPos,BlockState> source,java.util.function.LongConsumer charge){
+        int center=MineGradeLayout.upperCenter(port),height=MineGradeLayout.upperFloor(port);var brick=Blocks.DEEPSLATE_BRICKS.defaultBlockState();var air=Blocks.AIR.defaultBlockState();
+        for(int x=0;x<=9;x++)for(int y=0;y<=height+3;y++){charge.accept(1);
             boolean open=x>=center-1&&x<=center+1&&y>=height&&y<=height+2;
             boolean old=x>=2&&x<=4&&y>=1&&y<=3;
             boolean ring=(x==center-2||x==center+2)&&y>=height&&y<=height+2||x>=center-1&&x<=center+1&&(y==height-1||y==height+3);
-            if(open||old||ring){var row=localSource(g,new BlockPos(x,y,22));if(row==null||row.tag()!=null||!row.state().equals(open?air:brick))return false;}
+            if(open||old||ring){var row=source.apply(new BlockPos(x,y,22));if(row==null||!row.equals(open?air:brick))return false;}
         }
         for(int z=20;z<=21;z++)for(int x=center-1;x<=center+1;x++)for(int y=height;y<=height+2;y++){
-            var row=localSource(g,new BlockPos(x,y,z));if(row==null||row.tag()!=null||!row.state().equals(air))return false;
+            charge.accept(1);var row=source.apply(new BlockPos(x,y,z));if(row==null||!row.equals(air))return false;
         }
         if(MineGradeLayout.raisedUpperPort(port)){
             var stair=Blocks.DEEPSLATE_BRICK_STAIRS.defaultBlockState().setValue(StairBlock.FACING,Direction.WEST).setValue(StairBlock.HALF,net.minecraft.world.level.block.state.properties.Half.BOTTOM).setValue(StairBlock.SHAPE,net.minecraft.world.level.block.state.properties.StairsShape.STRAIGHT).setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED,false);
             for(int z=20;z<=21;z++)for(int x=2;x<=7;x++)for(int y=1;y<=height+1;y++){
-                var p=new BlockPos(x,y,z);int role=MineGradeLayout.raisedUpperRole(port,p);if(role==0)continue;
-                var row=localSource(g,p);if(row==null||row.tag()!=null||!row.state().equals(role==1?brick:role==2?stair:air))return false;
+                charge.accept(1);var p=new BlockPos(x,y,z);int role=MineGradeLayout.raisedUpperRole(port,p);if(role==0)continue;
+                var row=source.apply(p);if(row==null||!row.equals(role==1?brick:role==2?stair:air))return false;
             }
         }return true;
     }
@@ -1011,25 +1047,25 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
         return validMineSupportGeometry(g);
     }
     private boolean transferFloor(Geometry part,BlockPos floor){
-        var col=sourceColumn(part,floor.getX(),floor.getZ());if(col==null||col.isEmpty())return false;var row=col.get(0);
+        roleWork(1);var col=sourceColumn(part,floor.getX(),floor.getZ());if(col==null||col.isEmpty())return false;var row=col.get(0);
         return world(row.local()).equals(floor)&&row.tag()==null&&full(row.state(),EmptyBlockGetter.INSTANCE,row.local());
     }
     private boolean transferFree(Geometry geom,BlockPos p){
-        var rows=sourceColumn(geom,p.getX(),p.getZ());if(rows!=null&&containsY(rows,p.getY()-getPosition().getY()))return false;
+        roleWork(1);var rows=sourceColumn(geom,p.getX(),p.getZ());if(rows!=null&&containsY(rows,p.getY()-getPosition().getY()))return false;
         var local=StructureTemplate.transform(p.subtract(getPosition()),Mirror.NONE,MineModularLayout.inverse(getRotation()),BlockPos.ZERO);
         if(geom.voids().contains(local)||shaftConservation()!=null&&shaftConservation().omitted().contains(local))return false;
         var tile=routeIndex().byTile().getOrDefault(new ChunkPos(p).toLong(),List.of());return tile.stream().noneMatch(row->row.pos().equals(p));
     }
     private boolean transferFloorEligible(Geometry geom,BlockPos floor){
-        if(wetRailFloor(floor)||shaftFooting(floor)||geom.parts().stream().filter(part->transferFloor(part,floor)).count()!=1)return false;
+        roleWork(1);if(wetRailFloor(floor)||shaftFooting(floor)||geom.parts().stream().filter(part->transferFloor(part,floor)).count()!=1)return false;
         // A second authored or route floor in the same column must retain
         // its original staged support order; do not transfer it.
-        if(geom.parts().stream().anyMatch(part->{var col=sourceColumn(part,floor.getX(),floor.getZ());return col!=null&&!col.isEmpty()&&!world(col.get(0).local()).equals(floor)&&full(col.get(0).state(),EmptyBlockGetter.INSTANCE,col.get(0).local());}))return false;
+        if(geom.parts().stream().anyMatch(part->{roleWork(1);var col=sourceColumn(part,floor.getX(),floor.getZ());return col!=null&&!col.isEmpty()&&!world(col.get(0).local()).equals(floor)&&full(col.get(0).state(),EmptyBlockGetter.INSTANCE,col.get(0).local());}))return false;
         return transferFree(geom,floor.below())&&routeIndex().byTile().getOrDefault(new ChunkPos(floor).toLong(),List.of()).stream().noneMatch(row->row.foundation()&&row.pos().getX()==floor.getX()&&row.pos().getZ()==floor.getZ());
     }
     private boolean validMineSupportGeometry(Geometry geom){
         for(var t:mineSupports){
-            var span=t.span();if(geom.parts().stream().noneMatch(part->span.stream().allMatch(floor->transferFloor(part,floor)))||span.stream().anyMatch(p->!transferFloorEligible(geom,p)))return false;
+            roleWork(1);var span=t.span();if(geom.parts().stream().noneMatch(part->span.stream().allMatch(floor->transferFloor(part,floor)))||span.stream().anyMatch(p->!transferFloorEligible(geom,p)))return false;
             for(int y=t.anchor().getY()-1;y>=t.bearingY();y--)if(!transferFree(geom,t.anchor().atY(y)))return false;
         }
         return true;
@@ -1052,6 +1088,7 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
             // children; identity-compare every actual current native source.
             var local=composite;
             if(local!=null&&local.identity().matches(source.get(),canonical,templates,family)&&mineApertures(local.geometry()))return Optional.of(local.geometry());
+            if(geometryAdmission!=null&&local!=null)return Optional.empty(); // never rebuild changed candidate source identity
             composite=null; // stale current-root/child identity no longer owns this value
             var shared=compositeLookup(source.get(),canonical,templates,family);if(shared!=null&&mineApertures(shared)&&validShaftConservation(shared)){
                 composite=new LocalComposite(compositeIdentity(source.get(),canonical,templates,family,shared),shared);return Optional.of(shared);
@@ -1082,10 +1119,11 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
         CACHE.put(source.get(),g);return Optional.of(g);
     }
     private boolean appendGeometry(StructureTemplate template,Vec3i size,BlockPos offset,Map<Long,List<Source>> cols,Set<BlockPos> seen,Set<BlockPos> voids,List<Resident> residents,Set<BlockPos> anchors){
-        var n=template.save(new CompoundTag());if(n.contains("palettes"))return false;var palette=n.getList("palette",Tag.TAG_COMPOUND);
+        long volume=(long)size.getX()*size.getY()*size.getZ();authoredWork(volume);var n=template.save(new CompoundTag());if(n.contains("palettes"))return false;var palette=n.getList("palette",Tag.TAG_COMPOUND);
+        if(geometryAdmission!=null&&(palette.isEmpty()||palette.size()>volume||n.getList("blocks",Tag.TAG_COMPOUND).size()>volume||n.getList("entities",Tag.TAG_COMPOUND).size()>1+MineNetworkWing.residentCount()))return false;authoredWork(palette.size());
         var states=new ArrayList<BlockState>();for(var row:palette)states.add(NbtUtils.readBlockState(BuiltInRegistries.BLOCK.asLookup(),(CompoundTag)row));
         for(var raw:n.getList("blocks",Tag.TAG_COMPOUND)){
-            var row=(CompoundTag)raw;var q=row.getList("pos",Tag.TAG_INT);int i=row.getInt("state");
+            authoredWork(1);var row=(CompoundTag)raw;var q=row.getList("pos",Tag.TAG_INT);int i=row.getInt("state");
             if(q.size()!=3||i<0||i>=states.size())return false;var local=new BlockPos(q.getInt(0),q.getInt(1),q.getInt(2));
             if(local.getX()<0||local.getX()>=size.getX()||local.getY()<0||local.getY()>=size.getY()||local.getZ()<0||local.getZ()>=size.getZ())return false;
             var p=local.offset(offset);if(!seen.add(p))return false;
@@ -1096,7 +1134,7 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
             cols.computeIfAbsent(key(p.getX(),p.getZ()),k->new ArrayList<>()).add(new Source(p,state,data));
         }
         for(var raw:n.getList("entities",Tag.TAG_COMPOUND)){
-            var row=(CompoundTag)raw;var q=row.getList("blockPos",Tag.TAG_INT);var p=row.getList("pos",Tag.TAG_DOUBLE);var data=row.getCompound("nbt");
+            authoredWork(1);var row=(CompoundTag)raw;var q=row.getList("blockPos",Tag.TAG_INT);var p=row.getList("pos",Tag.TAG_DOUBLE);var data=row.getCompound("nbt");
             if(q.size()!=3||p.size()!=3||!data.contains("id",Tag.TAG_STRING))return false;
             var at=new BlockPos(q.getInt(0),q.getInt(1),q.getInt(2)).offset(offset);var vec=new Vec3(p.getDouble(0)+offset.getX(),p.getDouble(1)+offset.getY(),p.getDouble(2)+offset.getZ());
             if(!anchors.add(at)||!residentSource(family,at,vec,data))return false;

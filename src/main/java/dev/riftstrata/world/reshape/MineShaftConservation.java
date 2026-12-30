@@ -130,11 +130,18 @@ final class MineShaftConservation {
          * role. No other block or fluid, no omitted pocket or support, and no
          * path cell gets this permission. Caller must still own the fresh row. */
         boolean sourceWaterOuterBrick(BlockPos at,BlockState expected,BlockState observed){
-            if(!observed.equals(Blocks.WATER.defaultBlockState())||!observed.getFluidState().is(net.minecraft.world.level.material.Fluids.WATER)||!observed.getFluidState().isSource()
-                ||!BRICK.equals(expected)||expected.hasBlockEntity()||expected.hasProperty(BlockStateProperties.WATERLOGGED)||!expected.getFluidState().isEmpty()
-                ||!expected.isCollisionShapeFullBlock(net.minecraft.world.level.EmptyBlockGetter.INSTANCE,at))return false;
+            if(!sourceWaterOuterBrickState(at,expected,observed))return false;
             for(var shaft:shafts)if(shaft.outerBrick(at,expected))return true;return false;
         }
+    }
+    private static boolean sourceWaterOuterBrickState(BlockPos at,BlockState expected,BlockState observed){
+        return observed.equals(Blocks.WATER.defaultBlockState())&&observed.getFluidState().is(net.minecraft.world.level.material.Fluids.WATER)&&observed.getFluidState().isSource()
+            &&BRICK.equals(expected)&&!expected.hasBlockEntity()&&!expected.hasProperty(BlockStateProperties.WATERLOGGED)&&expected.getFluidState().isEmpty()
+            &&expected.isCollisionShapeFullBlock(net.minecraft.world.level.EmptyBlockGetter.INSTANCE,at);
+    }
+    /** Same exact shell predicate for a prospective selected shaft; complete proof still required. */
+    static boolean sourceWaterOuterBrick(Selected shaft,BlockPos at,BlockState expected,BlockState observed){
+        return sourceWaterOuterBrickState(at,expected,observed)&&shaft.outerBrick(at,expected);
     }
     private static BlockPos az(boolean south,int a,int b,int y){return south?new BlockPos(b,y,a):new BlockPos(a,y,b);}
     static String asset(int height,boolean east,boolean conserve){return MineGradeLayout.GRADE+"shaft_"+height+"_"+(east?"east":"south")+(conserve?SUFFIX:"");}

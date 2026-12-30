@@ -190,6 +190,32 @@ public final class NativeStructureProtection {
         private final Structure.GenerationContext c;
         private final ChunkGeneratorStructureState state;
         private record Key(ResourceLocation set,long root){}
+        /** Immutable observations of existing actual detached evidence, not
+         * new native lookup or a cached candidate-specific relation. */
+        record EvidenceKey(String target,long root){}
+        record BoxSignature(int minX,int minY,int minZ,int maxX,int maxY,int maxZ){
+            boolean intersectsXZ(BoundingBox b){return minX<=b.maxX()&&maxX>=b.minX()&&minZ<=b.maxZ()&&maxZ>=b.minZ();}
+        }
+        record StockAuthority(Verdict verdict,boolean relocatedOcean,List<BoxSignature> boxes,BoxSignature outpost,BoxSignature pyramid,Optional<List<BoxSignature>> extensions){
+            boolean relevant(BoundingBox b){return boxes.stream().anyMatch(x->x.intersectsXZ(b))||extensions.orElse(List.of()).stream().anyMatch(x->x.intersectsXZ(b));}
+        }
+        record DirectedAuthority(Verdict verdict,List<String> memberOrder,List<BoxSignature> logical,boolean knownProvider,boolean reversePresent,long resolutionEpoch){
+            boolean sameAbsent(DirectedAuthority other){return verdict==Verdict.CLEAR&&other.verdict==Verdict.CLEAR&&knownProvider&&other.knownProvider&&!reversePresent&&!other.reversePresent&&logical.isEmpty()&&other.logical.isEmpty()&&memberOrder.equals(other.memberOrder);}
+        }
+        interface StockObserver{Verdict verify(EvidenceKey key,StockAuthority authority);}
+        interface DirectedObserver{Verdict verify(EvidenceKey key,DirectedAuthority authority);}
+        private record DirectedMemo(DirectedStart plan,DirectedAuthority authority){}
+        private static BoxSignature boxToken(BoundingBox b){return b==null?null:new BoxSignature(b.minX(),b.minY(),b.minZ(),b.maxX(),b.maxY(),b.maxZ());}
+        private static final Comparator<BoxSignature> BOX_ORDER=Comparator.comparingInt(BoxSignature::minX).thenComparingInt(BoxSignature::minY).thenComparingInt(BoxSignature::minZ).thenComparingInt(BoxSignature::maxX).thenComparingInt(BoxSignature::maxY).thenComparingInt(BoxSignature::maxZ);
+        private static List<BoxSignature> boxTokens(List<BoundingBox> bs){return bs.stream().map(Survey::boxToken).sorted(BOX_ORDER).toList();}
+        private static EvidenceKey evidenceKey(Key k){return new EvidenceKey(k.set().toString(),k.root());}
+        private static StockAuthority stockAuthority(Start start){return new StockAuthority(start.verdict(),start.relocatedOcean(),boxTokens(start.boxes()),boxToken(start.outpostEnvelope()),boxToken(start.desertPyramidColumns()),start.mineExtensions().map(Survey::boxTokens));}
+        private static DirectedAuthority directedAuthority(DirectedStart plan,List<String> members,boolean known,long epoch){return new DirectedAuthority(plan.verdict(),List.copyOf(members),boxTokens(plan.logical()),known,plan.reverse()!=null,epoch);}
+        Optional<Map<EvidenceKey,StockAuthority>> mineStockSnapshot(Set<String> ids){
+            var out=new HashMap<EvidenceKey,StockAuthority>();for(var e:memo.starts.entrySet())if(ids.contains(e.getKey().set().toString())){if(out.size()>=256)return Optional.empty();out.put(evidenceKey(e.getKey()),stockAuthority(e.getValue()));}
+            return Optional.of(Map.copyOf(out));
+        }
+
         /**
          * One detached native admission tree, on its existing generation thread.
          * Nested lower-rank inspections have identical immutable seed/generator/
@@ -203,8 +229,8 @@ public final class NativeStructureProtection {
             final Map<Key,Start> starts=new LinkedHashMap<>(64,.75f,true){
                 @Override protected boolean removeEldestEntry(Map.Entry<Key,Start> e){return size()>256;}
             };
-            final Map<Key,DirectedStart> directedStarts=new LinkedHashMap<>(16,.75f,true){
-                @Override protected boolean removeEldestEntry(Map.Entry<Key,DirectedStart> e){return size()>16;}
+            long directedResolutionEpoch; final Map<Key,DirectedMemo> directedStarts=new LinkedHashMap<>(16,.75f,true){
+                @Override protected boolean removeEldestEntry(Map.Entry<Key,DirectedMemo> e){return size()>16;}
             };
             Memo(Structure.GenerationContext c,ChunkGeneratorStructureState s){context=c;state=s;}
             boolean same(Structure.GenerationContext c,ChunkGeneratorStructureState s){
@@ -247,7 +273,8 @@ public final class NativeStructureProtection {
          * early return, or new attempt budget. A complete snapshot is
          * returned only if all exact keys fit the existing LRU and all
          * native Starts are resolved; strict final reserve remains mandatory. */
-        Optional<List<BoundingBox>> completeMineStockBoxes(Map<String,Integer> reaches,BoundingBox search){
+        Optional<List<BoundingBox>> completeMineStockBoxes(Map<String,Integer> reaches,BoundingBox search){return completeMineStockBoxes(reaches,search,null); }
+        Optional<List<BoundingBox>> completeMineStockBoxes(Map<String,Integer> reaches,BoundingBox search,Map<EvidenceKey,StockAuthority> snapshot){
             try{
                 if(reaches.isEmpty()||reaches.size()>9)return Optional.empty();
                 var sets=c.registryAccess().registryOrThrow(Registries.STRUCTURE_SET);
@@ -276,6 +303,7 @@ public final class NativeStructureProtection {
                 // All relevant keys were touched on this existing thread.
                 // Verify no unexpected nested activity/eviction hid any key.
                 if(!memo.starts.keySet().containsAll(all.keySet()))return Optional.empty();
+                if(snapshot!=null){if(!snapshot.isEmpty())return Optional.empty();var exact=new HashMap<EvidenceKey,StockAuthority>();for(var entry:memo.starts.entrySet())if(all.containsKey(entry.getKey()))exact.put(evidenceKey(entry.getKey()),stockAuthority(entry.getValue()));if(exact.size()!=all.size())return Optional.empty();snapshot.putAll(exact);}
                 return Optional.of(List.copyOf(out));
             }catch(RuntimeException unavailable){return Optional.empty();}
         }
@@ -435,6 +463,9 @@ public final class NativeStructureProtection {
         public Verdict checkMineStock(String id,BoundingBox search,int reach,Function<BoundingBox,Verdict> relation){
             return checkStock(id,search,reach,relation,false,true);
         }
+        Verdict checkMineStock(String id,BoundingBox search,int reach,Function<BoundingBox,Verdict> relation,StockObserver observer){
+            return checkStock(id,search,reach,relation,false,true,Objects.requireNonNull(observer));
+        }
         /** A marine writer must conservatively avoid the genuine exact
          * horizontal native template footprint of those two mobile stock
          * families: later native feature placement determines their final Y.
@@ -444,6 +475,9 @@ public final class NativeStructureProtection {
             return checkStock(id,search,reach,relation,id.equals("minecraft:ocean_ruins")||id.equals("minecraft:shipwrecks"),false);
         }
         private Verdict checkStock(String id,BoundingBox search,int reach,Function<BoundingBox,Verdict> relation,boolean mobileOcean,boolean mine){
+            return checkStock(id,search,reach,relation,mobileOcean,mine,null);
+        }
+        private Verdict checkStock(String id,BoundingBox search,int reach,Function<BoundingBox,Verdict> relation,boolean mobileOcean,boolean mine,StockObserver observer){
             var key=new ResourceLocation(id);
             if(!key.getNamespace().equals("minecraft"))return Verdict.UNKNOWN;
             try{
@@ -455,6 +489,7 @@ public final class NativeStructureProtection {
                 for(var root:roots){
                     var k=new Key(key,root.toLong());var start=memo.starts.get(k);
                     if(start==null){start=stock(set,root);if(start.verdict()!=Verdict.UNKNOWN)memo.starts.put(k,start);}
+                    if(observer!=null){var observed=observer.verify(evidenceKey(k),stockAuthority(start));if(observed!=Verdict.CLEAR)return Verdict.UNKNOWN;}
                     if(start.verdict()!=Verdict.CLEAR)return start.verdict();
                     if(mobileOcean&&!start.boxes().isEmpty()&&!start.relocatedOcean())return Verdict.UNKNOWN;
                     var protectedBoxes=mine?start.mineBoxes():Optional.of(start.boxes());
@@ -474,16 +509,18 @@ public final class NativeStructureProtection {
         /** Cache the actual first valid winner for this immutable detached
          * survey. Repeated same-root geometry alternatives re-use it, including
          * a terminal UNKNOWN. The relation is still evaluated on each caller. */
-        private DirectedStart directed(StructureSet set,ChunkPos root,DirectedProvider provider){
+        private DirectedMemo directed(StructureSet set,ChunkPos root,DirectedProvider provider,boolean known,long epoch){
+            var members=new ArrayList<String>();
             for(var entry:nativeMemberOrder(set,state.getLevelSeed(),root)){
-                if(++nativeAttempts>96)return DirectedStart.unknown();
-                var member=entry.structure().value();
+                if(++nativeAttempts>96){var plan=DirectedStart.unknown();return new DirectedMemo(plan,directedAuthority(plan,members,known,epoch));}
+                var member=entry.structure().value();var memberId=entry.structure().unwrapKey().map(k->k.location().toString()).orElse("");
+                members.add(memberId+"|"+member.getClass().getName());
                 var context=new Structure.GenerationContext(c.registryAccess(),c.chunkGenerator(),c.biomeSource(),c.randomState(),
                         c.structureTemplateManager(),c.seed(),root,c.heightAccessor(),member.biomes()::contains);
                 var plan=provider.plan(member,context,state);
-                if(plan.verdict()!=Verdict.CLEAR||!plan.logical().isEmpty())return plan;
+                if(plan.verdict()!=Verdict.CLEAR||!plan.logical().isEmpty())return new DirectedMemo(plan,directedAuthority(plan,members,known,epoch));
             }
-            return DirectedStart.absent();
+            var plan=DirectedStart.absent();return new DirectedMemo(plan,directedAuthority(plan,members,known,epoch));
         }
         /** One-way actual ranked native admission, with two-way physical
          * protection of local authored writer extents. The provider must
@@ -492,6 +529,10 @@ public final class NativeStructureProtection {
          * undecidable provider must never become a fictitious absent start. */
         public Verdict checkDirected(String caller,String target,BoundingBox search,int reach,List<BoundingBox> ownLogical,
                 Function<BoundingBox,Verdict> forward,DirectedProvider provider){
+            return checkDirected(caller,target,search,reach,ownLogical,forward,provider,null,false);
+        }
+        private Verdict checkDirected(String caller,String target,BoundingBox search,int reach,List<BoundingBox> ownLogical,
+                Function<BoundingBox,Verdict> forward,DirectedProvider provider,DirectedObserver observer,boolean known){
             int a=rank(caller),b=rank(target);
             if(a<0||b<0||ownLogical.isEmpty()||ownLogical.size()>512)return Verdict.UNKNOWN;
             if(otherworld(caller)!=otherworld(target))return Verdict.CLEAR;
@@ -506,17 +547,19 @@ public final class NativeStructureProtection {
                     return Verdict.CLEAR;
                 var candidates=roots(set,search,reach);if(candidates==null)return Verdict.UNKNOWN;
                 for(var root:candidates){
-                    var key=new Key(new ResourceLocation(target),root.toLong());var plan=memo.directedStarts.get(key);
-                    if(plan==null){
+                    var key=new Key(new ResourceLocation(target),root.toLong());var resolved=memo.directedStarts.get(key);
+                    if(resolved==null){
                         var previous=ACTIVE.get();ACTIVE.set(memo);
                         try{
                             // Do not computeIfAbsent: lower-ranked providers
                             // may insert other exact keys into the same memo.
-                            plan=directed(set,root,provider);if(plan.verdict()!=Verdict.UNKNOWN)memo.directedStarts.put(key,plan);
+                            long epoch=Math.incrementExact(memo.directedResolutionEpoch);memo.directedResolutionEpoch=epoch;resolved=directed(set,root,provider,known,epoch);if(resolved.plan().verdict()!=Verdict.UNKNOWN)memo.directedStarts.put(key,resolved);
                         }finally{
                             if(previous==null)ACTIVE.remove();else ACTIVE.set(previous);
                         }
                     }
+                    var plan=resolved.plan();
+                    if(observer!=null){var authority=resolved.authority();if(!authority.knownProvider()||!authority.equals(directedAuthority(plan,authority.memberOrder(),true,authority.resolutionEpoch()))||observer.verify(evidenceKey(key),authority)!=Verdict.CLEAR)return Verdict.UNKNOWN;}
                     if(plan.verdict()!=Verdict.CLEAR)return plan.verdict();
                     if(plan.logical().isEmpty())continue;
                     for(var box:plan.logical()){var hit=forward.apply(box);if(hit!=Verdict.CLEAR)return hit;}
@@ -535,11 +578,15 @@ public final class NativeStructureProtection {
          */
         public Verdict checkHigher(String caller,BoundingBox search,List<BoundingBox> ownLogical,
                 Function<BoundingBox,Verdict> relation){
+            return checkHigher(caller,search,ownLogical,relation,null);
+        }
+        Verdict checkHigher(String caller,BoundingBox search,List<BoundingBox> ownLogical,
+                Function<BoundingBox,Verdict> relation,DirectedObserver observer){
             int n=rank(caller);if(n<0)return Verdict.UNKNOWN;
             var familyOrder=order(caller);
             for(int i=0;i<n;i++){
                 var target=familyOrder.get(i);
-                var verdict=checkDirected(caller,target,search,8,ownLogical,relation,NativeStructureProtection::knownDirected);
+                var verdict=checkDirected(caller,target,search,8,ownLogical,relation,NativeStructureProtection::knownDirected,observer,true);
                 if(verdict!=Verdict.CLEAR)return verdict;
             }
             return Verdict.CLEAR;

@@ -142,6 +142,10 @@ final class MineDryTerrainMemo implements AutoCloseable {
         }
         return true;
     }
+    /** Only already observed exact wet AIR coordinates, no new column or terrain read. */
+    boolean knownWetSection(MineCavityPlanner.Point center,int normal,BlockPos origin,Rotation turn,MineCavityPlanner.ContinuationBudget budget){
+        if(unavailable)throw unknown();for(int side=-1;side<=1;side++)for(int y=0;y<=2;y++){budget.op();if(wet.contains(railWorld(MineConnectorPlanner.lane(center,normal,side,y),origin,turn)))return true;}return false;
+    }
     /** Pure native water only; waterlogged blocks and all lava remain
      * refusals. Existing dry calls retain their exact fast path. */
     static boolean dryOrPureWater(BlockState s){return s.getFluidState().isEmpty()||s.is(Blocks.WATER)&&s.getFluidState().is(FluidTags.WATER);}

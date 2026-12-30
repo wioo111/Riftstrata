@@ -779,7 +779,7 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
                 var keys=new TreeSet<Long>();for(var col:source.columns().values()){if(col.isEmpty())return NativeStructureProtection.Verdict.UNKNOWN;var p=world(col.get(0).local());keys.add(key(p.getX(),p.getZ()));}keys.addAll(routeColumns.keySet());if(keys.size()>MineDryTerrainMemo.MAX_COLUMNS)return NativeStructureProtection.Verdict.UNKNOWN;
                 var shaft=shaftConservation();var internal=new HashSet<BlockPos>();var internalRows=mineLayout.worldCells(getPosition(),getRotation());for(var row:internalRows)if(row.state().isAir())internal.add(row.pos());var drains=shaftDrains(shaft,internalRows,null);var rail=wetRailSeal();var bypass=railBypassSeal();
                 long rowsChecked=0;for(long k:keys){var p=BlockPos.of(k);int x=p.getX(),z=p.getZ();var rows=sourceColumn(source,x,z);var specials=routeColumns.get(k);var col=dryTerrain==null?context.chunkGenerator().getBaseColumn(x,z,context.heightAccessor(),context.randomState()):dryTerrain.column(x,z);
-                    if(rows!=null)for(var row:rows){if(++rowsChecked>250000)return NativeStructureProtection.Verdict.UNKNOWN;var at=world(row.local());if(at.getY()<min+1||at.getY()>max-1)return NativeStructureProtection.Verdict.CONFLICT;var observed=col.getBlock(at.getY());if(!modularNatural(observed)||shaftNoWrite.contains(at)||shaft!=null&&shaft.authored(row.local())&&!observed.getFluidState().isEmpty()&&(row.tag()!=null||!shaft.sourceWaterOuterBrick(row.local(),row.state(),observed)&&!permitShaftDrain(drains,at,row.state(),observed)))return NativeStructureProtection.Verdict.CONFLICT;
+                    if(rows!=null)for(var row:rows){if(++rowsChecked>250000)return NativeStructureProtection.Verdict.UNKNOWN;var at=world(row.local());if(at.getY()<min+1||at.getY()>max-1)return NativeStructureProtection.Verdict.CONFLICT;var observed=col.getBlock(at.getY());if(!modularNatural(observed)||shaftNoWrite.contains(at)||upperApertureAir(row.local())&&!observed.getFluidState().isEmpty()||shaft!=null&&shaft.authored(row.local())&&!observed.getFluidState().isEmpty()&&(row.tag()!=null||!shaft.sourceWaterOuterBrick(row.local(),row.state(),observed)&&!permitShaftDrain(drains,at,row.state(),observed)))return NativeStructureProtection.Verdict.CONFLICT;
                         if(rail!=null){var local=railPoint(row.local());if(rail.sourceAir().contains(local)&&(rail.dryAir().contains(local)?!observed.getFluidState().isEmpty():!MineDryTerrainMemo.dryOrPureWater(observed))||rail.sourceShell().contains(local)&&!MineDryTerrainMemo.dryOrPureWater(observed))return NativeStructureProtection.Verdict.CONFLICT;}
                         if(bypass!=null){var local=railPoint(row.local());if(MineRailBypass.closedTubeFoot(local)&&!MineDryTerrainMemo.dryOrPureWater(observed))return NativeStructureProtection.Verdict.CONFLICT;if(bypass.air().contains(local)||bypass.full().contains(local)||bypass.fixtures().contains(local)){if(bypass.dryAir().contains(local)?!observed.getFluidState().isEmpty():!MineDryTerrainMemo.dryOrPureWater(observed))return NativeStructureProtection.Verdict.CONFLICT;}}}
                     if(specials!=null){var seen=new HashSet<BlockPos>();for(var row:specials){if(++rowsChecked>250000)return NativeStructureProtection.Verdict.UNKNOWN;var at=row.pos();if(!seen.add(at)||rows!=null&&containsY(rows,at.getY()-getPosition().getY())||at.getY()<min+1||at.getY()>max-1)return NativeStructureProtection.Verdict.CONFLICT;var observed=col.getBlock(at.getY());if(!modularNatural(observed))return NativeStructureProtection.Verdict.CONFLICT;
@@ -830,8 +830,9 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
         return rows;
     }
     private static long key(int x,int z){return BlockPos.asLong(x,0,z);}
+    private ResourceLocation selectedRootTemplate(){return new ResourceLocation(mineLayout!=null&&mineLayout.isGrade()?mineLayout.grade().rootAsset():family.templateId());}
     private boolean currentSourceSnapshot(StructureTemplate root,List<GeometryPart> roster,List<StructureTemplate> nativeParts){
-        var rootId=new ResourceLocation(family.templateId());
+        var rootId=selectedRootTemplate();
         if(manager.get(rootId).orElse(null)!=root||roster.size()!=nativeParts.size())return false;
         for(int i=0;i<roster.size();i++)if(manager.get(new ResourceLocation(roster.get(i).asset())).orElse(null)!=nativeParts.get(i))return false;
         // A native reload during the recheck must not leave an aggregate
@@ -968,8 +969,22 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
         if(seal.sourceAir().contains(at))return state.isAir();
         return seal.sourceShell().contains(at)&&full(state,EmptyBlockGetter.INSTANCE,p);
     }
+    private boolean upperApertureAir(BlockPos local){return mineLayout!=null&&mineLayout.isGrade()&&mineLayout.grade().upperDrySource(local);}
+    private boolean upperApertureExact(Geometry g){
+        if(mineLayout==null||!mineLayout.isGrade()||mineLayout.grade().upperPort()==0)return true;
+        int center=mineLayout.grade().upperPort();var brick=Blocks.DEEPSLATE_BRICKS.defaultBlockState();var air=Blocks.AIR.defaultBlockState();
+        for(int x=0;x<=9;x++)for(int y=0;y<=4;y++){
+            boolean open=x>=center-1&&x<=center+1&&y>=1&&y<=3;
+            boolean old=x>=2&&x<=4&&y>=1&&y<=3;
+            boolean ring=(x==center-2||x==center+2)&&y>=1&&y<=3||x>=center-1&&x<=center+1&&(y==0||y==4);
+            if(open||old||ring){var row=localSource(g,new BlockPos(x,y,22));if(row==null||row.tag()!=null||!row.state().equals(open?air:brick))return false;}
+        }
+        for(int z=20;z<=21;z++)for(int x=center-1;x<=center+1;x++)for(int y=1;y<=3;y++){
+            var row=localSource(g,new BlockPos(x,y,z));if(row==null||row.tag()!=null||!row.state().equals(air))return false;
+        }return true;
+    }
     private boolean mineApertures(Geometry g){
-        if(mineLayout==null)return true;
+        if(mineLayout==null)return true;if(!upperApertureExact(g))return false;
         for(var p:mineLayout.apertureAir()){var row=localSource(g,p);if(row==null||row.tag()!=null||!row.state().isAir())return false;}
         for(var p:mineLayout.apertureFloors()){var row=localSource(g,p);if(row==null||row.tag()!=null||!full(row.state(),EmptyBlockGetter.INSTANCE,p))return false;}
         var rail=wetRailSeal();if(rail!=null){
@@ -1009,7 +1024,7 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
         return true;
     }
     private Optional<Geometry> geometry(){
-        if(family==null)return Optional.empty();var source=manager.get(new ResourceLocation(family.templateId()));
+        if(family==null)return Optional.empty();var source=manager.get(selectedRootTemplate());
         if(source.isEmpty()||!source.get().getSize().equals(family.size)){composite=null;return Optional.empty();}
         var cached=family.composite()?null:CACHE.get(source.get());if(cached!=null)return Optional.of(cached);
         var parts=new ArrayList<GeometryPart>();for(var child:children)parts.add(new GeometryPart(child.asset(),child.offset(),child.size()));
@@ -1203,6 +1218,7 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
         for(var row:expected.entrySet()){
             var q=row.getKey();if(!inside.test(q)||forbidden.contains(q)){hold(chunk,"protected source",q);return;}
             var current=region.getBlockState(q);
+            if(upperApertureAir(row.getValue().local())&&!current.getFluidState().isEmpty()){hold(chunk,"upper aperture dry source prewrite",q);return;}
             if(shaft!=null&&shaft.authored(row.getValue().local())&&!current.getFluidState().isEmpty()){
                 if(decoration==null||!decoration.exactStockTile()||row.getValue().tag()!=null){hold(chunk,"shaft dry source prewrite",q);return;}
                 if(shaft.sourceWaterOuterBrick(row.getValue().local(),row.getValue().state(),current)){
@@ -1358,7 +1374,7 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
         var pending=new ArrayList<PendingSource>();
         StructurePlaceSettings settings=null;
         if(!expected.isEmpty()){
-            var source=manager.get(new ResourceLocation(family.templateId()));
+            var source=manager.get(selectedRootTemplate());
             if(source.isEmpty()){hold(chunk,"source absent at prewrite",getPosition());return;}
             var clip=new BoundingBox(chunk.getMinBlockX(),writable.minY(),chunk.getMinBlockZ(),chunk.getMaxBlockX(),writable.maxY(),chunk.getMaxBlockZ());
             settings=new StructurePlaceSettings().setRotation(getRotation()).setRotationPivot(BlockPos.ZERO).setBoundingBox(clip)
@@ -1425,7 +1441,7 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
             // The only extra native reads are one final exact dry readback
             // per actually deferred AIR after its original intended write.
             if(deferredAir.contains(p)){if(!now.equals(Blocks.AIR.defaultBlockState())&&!MineShaftConservation.pureSourceWater(now)){hold(chunk,"shaft deferred pre-drain state changed",p);return;}continue;}
-            if((shaftWaterShell!=null&&shaftWaterShell.contains(p)||drainBoundary.contains(p)?!now.equals(cell.state()):!equivalent(now,cell.state()))||drainBody.contains(p)&&!now.getFluidState().isEmpty()){hold(chunk,"source readback",p);return;}
+            if((shaftWaterShell!=null&&shaftWaterShell.contains(p)||drainBoundary.contains(p)||upperApertureAir(cell.local())?!now.equals(cell.state()):!equivalent(now,cell.state()))||drainBody.contains(p)&&!now.getFluidState().isEmpty()){hold(chunk,"source readback",p);return;}
             if(cell.tag()!=null){var be=region.getBlockEntity(p);if(be==null||!cell.tag().getString("id").equals(be.saveWithFullMetadata().getString("id"))){hold(chunk,"source block entity missing",p);return;}
                 var n=be.saveWithoutMetadata();if(cell.tag().contains("LootTable",Tag.TAG_STRING)&&!cell.tag().getString("LootTable").equals(n.getString("LootTable"))
                     ||cell.tag().contains("Items",Tag.TAG_LIST)&&!cell.tag().getList("Items",Tag.TAG_COMPOUND).equals(n.getList("Items",Tag.TAG_COMPOUND))

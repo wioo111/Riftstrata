@@ -464,7 +464,8 @@ public final class CragBurrower extends Monster implements GeoEntity {
     private final class AmbushGoal extends Goal {
         private LivingEntity victim;
         private Vec3 heading = Vec3.ZERO;
-        private int age;
+        private int age, dashTicks = DASH_TICKS;
+        private static final int MAX_DASH_TICKS = 7;
         private boolean hit;
 
         AmbushGoal() { setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK)); }
@@ -476,7 +477,7 @@ public final class CragBurrower extends Monster implements GeoEntity {
 
         @Override public boolean canContinueToUse() {
             return isAlive() && !isInWater()
-                && age < WARNING_TICKS + DASH_TICKS + RECOVERY_TICKS
+                && age < WARNING_TICKS + dashTicks + RECOVERY_TICKS
                 && (age >= WARNING_TICKS + DASH_TICKS || victim == getTarget() && targetIsReachable(victim, 36));
         }
 
@@ -487,6 +488,7 @@ public final class CragBurrower extends Monster implements GeoEntity {
             Vec3 delta = victim.position().subtract(position());
             heading = new Vec3(delta.x, 0, delta.z).normalize();
             age = 0;
+            dashTicks = DASH_TICKS;
             hit = false;
             getNavigation().stop();
             entityData.set(PHASE, WINDUP);
@@ -499,8 +501,43 @@ public final class CragBurrower extends Monster implements GeoEntity {
             playSound(CragBurrowerSounds.WARN.get(), .52f, .83f);
         }
 
+        /** Geometry only, sampled once at launch along the original warned heading.
+         * Never implies contact, support, visibility, movement or a hit. */
+        private int launchDashTicks() {
+            AABB projected = getBoundingBox().inflate(.16, .08, .16);
+            AABB launchVictim = victim.getBoundingBox();
+            Vec3 step = heading.scale(.62);
+            for (int i = 0; i <= MAX_DASH_TICKS; i++) {
+                if (projected.intersects(launchVictim)) return Math.max(DASH_TICKS, i);
+                if (i < MAX_DASH_TICKS) projected = projected.move(step);
+            }
+            return DASH_TICKS;
+        }
+
         @Override public void tick() {
             if (!(level() instanceof ServerLevel world)) return;
+            if (age == WARNING_TICKS) dashTicks = launchDashTicks();
+            // The original fifth-step terminal contact remains authoritative even
+            // when launch geometry allowed a later step. It must not move again.
+            boolean baseTerminalChecked = age == WARNING_TICKS + DASH_TICKS && dashTicks > DASH_TICKS;
+            if (baseTerminalChecked && !hit && targetIsReachable(victim, 4)
+                && getBoundingBox().inflate(.16, .08, .16).intersects(victim.getBoundingBox())) {
+                hit = true;
+                doHurtTarget(victim);
+                dashTicks = DASH_TICKS;
+                recover();
+                age++;
+                return;
+            }
+            // Preserve the original unconditional recovery admission after five steps.
+            // Only new extension movement requires the original victim still valid.
+            if (age >= WARNING_TICKS + DASH_TICKS && age < WARNING_TICKS + dashTicks
+                && (victim != getTarget() || !targetIsReachable(victim, 36))) {
+                dashTicks = age - WARNING_TICKS;
+                recover();
+                age++;
+                return;
+            }
             if (age < WARNING_TICKS) {
                 stopHorizontal();
                 if (age == 0 || age == 6) {
@@ -508,7 +545,7 @@ public final class CragBurrower extends Monster implements GeoEntity {
                     world.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, floor),
                         getX(), getY() + .15, getZ(), 7, .35, .10, .30, .06);
                 }
-            } else if (age < WARNING_TICKS + DASH_TICKS) {
+            } else if (age < WARNING_TICKS + dashTicks) {
                 // Check the *whole* next bounding box and the foothold before moving.
                 // Normal entity movement still collides; a wall never becomes passable.
                 Vec3 step = heading.scale(.62);
@@ -518,18 +555,22 @@ public final class CragBurrower extends Monster implements GeoEntity {
                 if (!world.hasChunksAt(min, max) || !world.noCollision(CragBurrower.this, next)
                     || !hasDrySupport(world, next)) {
                     recover();
-                    age = WARNING_TICKS + DASH_TICKS;
+                    age = WARNING_TICKS + dashTicks;
                 } else {
                     entityData.set(PHASE, DASH);
                     setDeltaMovement(step.x, getDeltaMovement().y, step.z);
-                    if (!hit && getBoundingBox().inflate(.16, .08, .16).intersects(victim.getBoundingBox())
+                    // On the first extension tick the same pre-move contact
+                    // was already evaluated by the original terminal check above.
+                    if (!baseTerminalChecked && !hit && getBoundingBox().inflate(.16, .08, .16).intersects(victim.getBoundingBox())
                         && targetIsReachable(victim, 4)) {
                         hit = true;
                         doHurtTarget(victim);
+                        if (age < WARNING_TICKS + DASH_TICKS) dashTicks = DASH_TICKS;
                     }
                 }
             } else {
-                if (age == WARNING_TICKS + DASH_TICKS && !hit
+                if (age == WARNING_TICKS + dashTicks && !hit
+                    && (dashTicks == DASH_TICKS || victim == getTarget())
                     && targetIsReachable(victim, 4)
                     && getBoundingBox().inflate(.16, .08, .16).intersects(victim.getBoundingBox())) {
                     hit = true;

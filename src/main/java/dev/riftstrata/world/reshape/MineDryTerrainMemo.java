@@ -125,19 +125,23 @@ final class MineDryTerrainMemo implements AutoCloseable {
     /** Probe only proven mandatory AIR cells, using the same transient
      * columns and exact coordinate wet memo as the eventual full route. */
     boolean mandatoryDry(java.util.List<MineCavityPlanner.Point> points,BlockPos origin,Rotation turn,MineCavityPlanner.ContinuationBudget budget){
+        return mandatoryDry(points,origin,turn,budget,null);
+    }
+    /** Optional exact coordinate capture from the existing completed false return; no extra read. */
+    boolean mandatoryDry(java.util.List<MineCavityPlanner.Point> points,BlockPos origin,Rotation turn,MineCavityPlanner.ContinuationBudget budget,java.util.function.Consumer<BlockPos> observedWet){
         if(unavailable)throw unknown();
         var air=new ArrayList<BlockPos>(points.size());
         if(points.size()!=9)throw unknown();
         for(var p:points){
             budget.op();var world=origin.offset(StructureTemplate.transform(new BlockPos(p.x(),p.y(),p.z()),Mirror.NONE,turn,BlockPos.ZERO));
             if(world.getY()<context.heightAccessor().getMinBuildHeight()+1||world.getY()>=context.heightAccessor().getMaxBuildHeight()-1)throw unknown();
-            if(wet.contains(world))return false;air.add(world);
+            if(wet.contains(world)){if(observedWet!=null)observedWet.accept(world);return false;}air.add(world);
         }
         for(var world:air){
             budget.op();
             if(!column(world.getX(),world.getZ()).getBlock(world.getY()).getFluidState().isEmpty()){
                 if(wet.size()>=MineCavityPlanner.MAX_LINK_CELLS)throw unknown();
-                wet.add(world);return false;
+                wet.add(world);if(observedWet!=null)observedWet.accept(world);return false;
             }
         }
         return true;
@@ -145,6 +149,9 @@ final class MineDryTerrainMemo implements AutoCloseable {
     /** Only already observed exact wet AIR coordinates, no new column or terrain read. */
     boolean knownWetSection(MineCavityPlanner.Point center,int normal,BlockPos origin,Rotation turn,MineCavityPlanner.ContinuationBudget budget){
         if(unavailable)throw unknown();for(int side=-1;side<=1;side++)for(int y=0;y<=2;y++){budget.op();if(wet.contains(railWorld(MineConnectorPlanner.lane(center,normal,side,y),origin,turn)))return true;}return false;
+    }
+    BlockPos knownWetSectionWitness(MineCavityPlanner.Point center,int normal,BlockPos origin,Rotation turn,MineCavityPlanner.ContinuationBudget budget){
+        if(unavailable)throw unknown();for(int side=-1;side<=1;side++)for(int y=0;y<=2;y++){budget.op();var world=railWorld(MineConnectorPlanner.lane(center,normal,side,y),origin,turn);if(wet.contains(world))return world;}return null;
     }
     /** Only already sampled nonempty fluid may prune these typed rows.
      * An absent memo entry, including an out-of-domain coordinate, stays unknown. */

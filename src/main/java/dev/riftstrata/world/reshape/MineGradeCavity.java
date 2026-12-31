@@ -12,10 +12,17 @@ final class MineGradeCavity {
         void op(){if(++operations>MAX_OPERATIONS)throw new Limit();}
         void node(){if(++nodes>MAX_NODES)throw new Limit();}
         void frontier(int n){peak=Math.max(peak,n);if(n>MAX_REGIONS)throw new Limit();}
+        boolean canAfford(long n){return n>=0&&n<=MAX_OPERATIONS-operations;}
         long operations(){return operations;}int nodes(){return nodes;}int peak(){return peak;}
     }
     static final class Limit extends RuntimeException {}
-    private final Box domain;private final List<Box> eligible;private final Map<Integer,List<Box>> cuts=new HashMap<>();
+    private static final long MAX_INDEX_NODES=2L*MAX_PARTS*(MAX_STOCK+25)-1;
+    private static final class CutBucket {
+        final List<Box> rows=new ArrayList<>();long scanned;CutTree tree;boolean disabled;
+    }
+    private record CutTree(Box bounds,Box leaf,int index,CutTree left,CutTree right){}
+    private final Box domain;private final List<Box> eligible;private final Map<Integer,CutBucket> cuts=new HashMap<>();
+    private long indexedNodes;
     private final Work work;
     private static boolean inside(Box a,Box b){return a.contains(new Point(b.x0(),b.y0(),b.z0()))&&a.contains(new Point(b.x1(),b.y1(),b.z1()));}
     MineGradeCavity(List<Box> parts,List<Box> stock,Box domain,List<Box> eligible,Work work){
@@ -28,10 +35,44 @@ final class MineGradeCavity {
         var unique=new LinkedHashSet<Box>();
         for(var part:parts)for(var obstacle:stock){
             work.op();var hit=intersect(domain,forbidden(part,obstacle));if(hit.isEmpty()||!unique.add(hit.get()))continue;
-            var box=hit.get();for(int x=Math.floorDiv(box.x0(),16);x<=Math.floorDiv(box.x1(),16);x++){work.op();cuts.computeIfAbsent(x,k->new ArrayList<>()).add(box);}
+            var box=hit.get();for(int x=Math.floorDiv(box.x0(),16);x<=Math.floorDiv(box.x1(),16);x++){work.op();cuts.computeIfAbsent(x,k->new CutBucket()).rows.add(box);}
         }
     }
-    private Box containing(Point p){work.op();var list=cuts.get(Math.floorDiv(p.x(),16));if(list!=null)for(var cut:list){work.op();if(cut.contains(p))return cut;}return null;}
+    // Each subtree covers a contiguous original insertion-order interval. Bounds
+    // only prune impossible point containment; the first original cut is returned.
+    private static Box union(Box a,Box b){return new Box(Math.min(a.x0(),b.x0()),Math.min(a.y0(),b.y0()),Math.min(a.z0(),b.z0()),Math.max(a.x1(),b.x1()),Math.max(a.y1(),b.y1()),Math.max(a.z1(),b.z1()));}
+    private CutTree build(List<Box> rows,int lo,int hi){
+        work.op();
+        if(hi-lo==1){var b=rows.get(lo);return new CutTree(b,b,lo,null,null);}
+        int mid=lo+(hi-lo)/2;var l=build(rows,lo,mid);var r=build(rows,mid,hi);
+        return new CutTree(union(l.bounds(),r.bounds()),null,-1,l,r);
+    }
+    private CutTree first(CutTree tree,Point p){
+        work.op();
+        if(!tree.bounds().contains(p))return null;
+        if(tree.leaf()!=null)return tree;
+        var q=first(tree.left(),p);return q!=null?q:first(tree.right(),p);
+    }
+    private Box containing(Point p){
+        work.op();
+        var b=cuts.get(Math.floorDiv(p.x(),16));if(b==null)return null;
+        long cost=2L*b.rows.size()-1;
+        // Charge the complete build and every visited node under the original Work.
+        // An optional index cannot consume the last budget merely to construct it.
+        if(!b.disabled&&b.tree==null&&b.rows.size()>1&&b.scanned>=cost&&cost<=MAX_INDEX_NODES-indexedNodes&&work.canAfford(2L*cost)){
+            b.tree=build(b.rows,0,b.rows.size());indexedNodes+=cost;
+        }
+        if(b.tree!=null&&work.canAfford(cost)){
+            long start=work.operations();var hit=first(b.tree,p);
+            long original=hit==null?b.rows.size():hit.index()+1L;
+            // Exact original linear comparisons for this same query, without re-scanning.
+            // A poor-pruning query disables only this bucket's optional acceleration.
+            if(work.operations()-start>=original){b.disabled=true;b.tree=null;}
+            return hit==null?null:hit.leaf();
+        }
+        for(var cut:b.rows){work.op(); b.scanned++;if(cut.contains(p))return cut;}
+        return null;
+    }
     private record Candidate(Box box,long distance){}
     private static final Comparator<Candidate> ORDER=Comparator.comparingLong(Candidate::distance).thenComparingInt(a->a.box().x0()).thenComparingInt(a->a.box().y0()).thenComparingInt(a->a.box().z0()).thenComparingInt(a->a.box().x1()).thenComparingInt(a->a.box().y1()).thenComparingInt(a->a.box().z1());
     private Candidate rank(Box b,Point desired){work.op();return new Candidate(b,b.clamp(desired).distance(desired));}

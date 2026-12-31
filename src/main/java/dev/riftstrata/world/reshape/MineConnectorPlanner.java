@@ -29,14 +29,46 @@ final class MineConnectorPlanner {
     static Point lane(Point p,int d,int side,int y){return shift(p,-DIR[d][1]*side,y,DIR[d][0]*side);}
     private static boolean free(Point p,Box legal,Predicate<Point> blocked,ContinuationBudget b){b.op();return legal.contains(p)&&!blocked.test(p);}
     /** Conservative local 3-wide air, floor/roof and side walls envelope. */
+    /** An exact geometry-only authority may discharge the same 21 section
+     * cells at once. Null declines; the existing ordered point proof remains
+     * the only path for arbitrary predicates or unsupported arithmetic. */
+    interface SectionBlocked extends Predicate<Point>{Boolean sectionClear(Point p,int d,Box legal,ContinuationBudget b);}
+    interface FrozenSectionBlocked extends FrozenBlocked,SectionBlocked{}
     private static boolean section(Point p,int d,Box legal,Predicate<Point> blocked,ContinuationBudget b){
+        if(blocked instanceof SectionBlocked fast){
+            b.op();
+            // A conservative arithmetic admission only, not a geometric
+            // rejection. Preserve original first-point fallback at extremes.
+            if(d>=0&&d<4&&p.x()>Integer.MIN_VALUE+2&&p.x()<Integer.MAX_VALUE-2&&p.z()>Integer.MIN_VALUE+2&&p.z()<Integer.MAX_VALUE-2&&p.y()>Integer.MIN_VALUE+1&&p.y()<Integer.MAX_VALUE-3){
+                Boolean exact=fast.sectionClear(p,d,legal,b);if(exact!=null)return exact;
+            }
+        }
         for(int side=-AIR_HALF_WIDTH;side<=AIR_HALF_WIDTH;side++)for(int y=-1;y<=3;y++)if(!free(lane(p,d,side,y),legal,blocked,b))return false;
         for(int side:new int[]{-GUARD_SIDE,GUARD_SIDE})for(int y=0;y<=2;y++)if(!free(lane(p,d,side,y),legal,blocked,b))return false;
+        return true;
+    }
+    private static Box sectionBox(Point p,int d,int width,int low,int high,ContinuationBudget b){
+        b.op();var a=lane(p,d,-width,low);var z=lane(p,d,width,high);
+        return new Box(Math.min(a.x(),z.x()),Math.min(a.y(),z.y()),Math.min(a.z(),z.z()),Math.max(a.x(),z.x()),Math.max(a.y(),z.y()),Math.max(a.z(),z.z()));
+    }
+    // Core 3 by 5 plus middle 5 by 3 overlap in the exact nine AIR cells:
+    // 15+15-9=21. The four outer floor/roof corners remain excluded.
+    static Box[] sectionSlabs(Point p,int d,Box legal,ContinuationBudget b){
+        var core=sectionBox(p,d,AIR_HALF_WIDTH,-1,3,b);var middle=sectionBox(p,d,GUARD_SIDE,0,2,b);
+        for(var slab:new Box[]{core,middle}){b.op();if(!legal.contains(new Point(slab.x0(),slab.y0(),slab.z0()))||!legal.contains(new Point(slab.x1(),slab.y1(),slab.z1())))return null;}
+        return new Box[]{core,middle};
+    }
+    /** Exact original 21 distinct positions, dynamic typed-cell membership
+     * only. Static box authority and legal extrema are proven separately. */
+    static boolean sectionCellsClear(Point p,int d,Predicate<Point> hit,ContinuationBudget b){
+        for(int side=-AIR_HALF_WIDTH;side<=AIR_HALF_WIDTH;side++)for(int y=-1;y<=3;y++){b.op();if(hit.test(lane(p,d,side,y)))return false;}
+        for(int side:new int[]{-GUARD_SIDE,GUARD_SIDE})for(int y=0;y<=2;y++){b.op();if(hit.test(lane(p,d,side,y)))return false;}
         return true;
     }
     /** One immutable grade-positive invocation only. Section directions
      * differing only by sign cover the exact same 21 cells. An exception
      * leaves no entry; overflow falls through to the original full proof. */
+    interface FrozenBlocked extends Predicate<Point>{void checkRevision();}
     static final class SectionMemo {
         private record Key(Point point,int axis){}
         private final Box legal;
@@ -46,15 +78,27 @@ final class MineConnectorPlanner {
         SectionMemo(Box legal,Predicate<Point> blocked,ContinuationBudget budget){
             this.legal=Objects.requireNonNull(legal);this.blocked=Objects.requireNonNull(blocked);this.budget=Objects.requireNonNull(budget);
         }
+        private boolean frozenCore(){
+            if(!(blocked instanceof FrozenBlocked frozen))return false;
+            budget.op();frozen.checkRevision();return true;
+        }
         private boolean clear(Point p,int d){
-            budget.op();var key=new Key(p,d>>1);Boolean known=facts.get(key);if(known!=null)return known;
+            budget.op();var key=new Key(p,d>>1);Boolean known=facts.get(key);if(known!=null){
+                if(blocked instanceof FrozenSectionBlocked frozen){budget.op();frozen.checkRevision();}
+                return known;
+            }
             boolean valid=section(p,d,legal,blocked,budget);
             if(facts.size()<MAX_ROUTE_CELLS)facts.put(key,valid);
             return valid;
         }
     }
     private static boolean add(Map<Point,Cell> out,Point p,Kind kind,boolean foundation,Box legal,Predicate<Point> blocked,ContinuationBudget b){
-        b.op();if(out.size()>=MAX_ROUTE_CELLS||!legal.contains(p)||blocked.test(p))return false;
+        return add(out,p,kind,foundation,legal,blocked,b,false);
+    }
+    private static boolean add(Map<Point,Cell> out,Point p,Kind kind,boolean foundation,Box legal,Predicate<Point> blocked,ContinuationBudget b,boolean sectionProved){
+        // The current frozen SectionMemo has already checked these exact
+        // fifteen lane cells. Keep legal, typed merge and insertion quotas.
+        b.op();if(out.size()>=MAX_ROUTE_CELLS||!legal.contains(p)||!sectionProved&&blocked.test(p))return false;
         var old=out.get(p);if(old!=null)return old.kind==kind&&old.foundation==foundation;
         b.cell();out.put(p,new Cell(p,kind,foundation));return true;
     }
@@ -83,10 +127,11 @@ final class MineConnectorPlanner {
             int[] axes=dirs[i-1]==dirs[i]?new int[]{dirs[i]}:new int[]{dirs[i-1],dirs[i]};
             for(int d:axes){
                 if(!(proof==null?section(at,d,legal,blocked,budget):proof.clear(at,d)))return Optional.empty();
+                boolean reuse=proof!=null&&proof.frozenCore();
                 for(int side=-1;side<=1;side++){
-                    if(!add(out,lane(at,d,side,-1),floor,true,legal,blocked,budget))return Optional.empty();
-                    for(int y=0;y<=2;y++)if(!add(out,lane(at,d,side,y),Kind.AIR,false,legal,blocked,budget))return Optional.empty();
-                    if(!add(out,lane(at,d,side,3),Kind.ROOF,false,legal,blocked,budget))return Optional.empty();
+                    if(!add(out,lane(at,d,side,-1),floor,true,legal,blocked,budget,reuse))return Optional.empty();
+                    for(int y=0;y<=2;y++)if(!add(out,lane(at,d,side,y),Kind.AIR,false,legal,blocked,budget,reuse))return Optional.empty();
+                    if(!add(out,lane(at,d,side,3),Kind.ROOF,false,legal,blocked,budget,reuse))return Optional.empty();
                 }
                 for(int side:new int[]{-2,2})for(int y=0;y<=2;y++){budget.op();sideWalls.add(lane(at,d,side,y));if(sideWalls.size()>MAX_ROUTE_CELLS)return Optional.empty();}
             }

@@ -798,16 +798,23 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
             if(mineLayout==null||source==null||unavailable||mineLayout.isGrade()!=(dryTerrain!=null)||dryTerrain!=null&&!dryTerrain.matches(context))return NativeStructureProtection.Verdict.UNKNOWN;
             try{
                 var keys=new TreeSet<Long>();for(var col:source.columns().values()){prospectiveWork();if(col.isEmpty())return NativeStructureProtection.Verdict.UNKNOWN;var p=world(col.get(0).local());keys.add(key(p.getX(),p.getZ()));}keys.addAll(routeColumns.keySet());if(keys.size()>MineDryTerrainMemo.MAX_COLUMNS)return NativeStructureProtection.Verdict.UNKNOWN;
-                var shaft=shaftConservation();var internal=new HashSet<BlockPos>();var internalRows=mineLayout.worldCells(getPosition(),getRotation());var raisedDry=raisedUpperDeparture();int raisedSeen=0;for(var row:internalRows){prospectiveWork();if(row.state().isAir())internal.add(row.pos());}var drains=shaftDrains(shaft,internalRows,null);var rail=wetRailSeal();var bypass=railBypassSeal();
+                var shaft=shaftConservation();var internal=new HashSet<BlockPos>();var internalRows=mineLayout.worldCells(getPosition(),getRotation());var raisedDry=raisedUpperDeparture();int raisedSeen=0;int closurePort=mineLayout.isGrade()?mineLayout.grade().upperPort():0;var closureWet=new HashSet<BlockPos>();var closureDry=new HashSet<BlockPos>();var boundaryDry=new HashSet<BlockPos>();var boundaryProof=MineRaisedClosure.boundary(closurePort,p->{var r=localSource(source,p);return r==null||r.tag()!=null?null:r.state();},n->prospectiveWork());if(boundaryProof.isEmpty())return NativeStructureProtection.Verdict.CONFLICT;var closureBoundary=boundaryProof.get();if((closurePort==24||(closurePort==25||closurePort==26))&&(raisedDry.size()!=42||!MineRaisedClosure.sameClip(closurePort,new BlockPos(3,MineGradeLayout.upperFloor(closurePort),22),closureBoundary,q0->world(q0),n->prospectiveWork())))return NativeStructureProtection.Verdict.CONFLICT;for(var row:internalRows){prospectiveWork();if(row.state().isAir())internal.add(row.pos());}var drains=shaftDrains(shaft,internalRows,null);var rail=wetRailSeal();var bypass=railBypassSeal();
                 long rowsChecked=0;for(long k:keys){var p=BlockPos.of(k);int x=p.getX(),z=p.getZ();var rows=sourceColumn(source,x,z);var specials=routeColumns.get(k);var col=dryTerrain==null?context.chunkGenerator().getBaseColumn(x,z,context.heightAccessor(),context.randomState()):dryTerrain.column(x,z);
-                    if(rows!=null)for(var row:rows){if(++rowsChecked>250000)return NativeStructureProtection.Verdict.UNKNOWN;prospectiveRow();var at=world(row.local());if(at.getY()<min+1||at.getY()>max-1)return NativeStructureProtection.Verdict.CONFLICT;var observed=col.getBlock(at.getY());if(!modularNatural(observed)||shaftNoWrite.contains(at)||upperApertureAir(row.local())&&!observed.getFluidState().isEmpty()||shaft!=null&&shaft.authored(row.local())&&!observed.getFluidState().isEmpty()&&(row.tag()!=null||!shaft.sourceWaterOuterBrick(row.local(),row.state(),observed)&&!permitShaftDrain(drains,at,row.state(),observed)))return NativeStructureProtection.Verdict.CONFLICT;
+                    if(rows!=null)for(var row:rows){if(++rowsChecked>250000)return NativeStructureProtection.Verdict.UNKNOWN;prospectiveRow();var at=world(row.local());if(at.getY()<min+1||at.getY()>max-1)return NativeStructureProtection.Verdict.CONFLICT;var observed=col.getBlock(at.getY());
+                        if(MineRaisedClosure.support(closurePort,row.local())){if(row.tag()!=null||!MineRaisedClosure.supportState(closurePort,row.local(),row.state()))return NativeStructureProtection.Verdict.CONFLICT;if(observed.getFluidState().isEmpty())closureDry.add(row.local().immutable());}
+                        if(closureBoundary.contains(row.local())&&observed.getFluidState().isEmpty())boundaryDry.add(row.local().immutable());
+                        if((closurePort==24||(closurePort==25||closurePort==26))&&!observed.getFluidState().isEmpty()&&(closureBoundary.contains(row.local())||MineRaisedClosure.isAnchor(closurePort,row.local())))return NativeStructureProtection.Verdict.CONFLICT;
+                        if(upperApertureAir(row.local())&&!observed.getFluidState().isEmpty()){
+                            if(row.tag()!=null||!MineRaisedClosure.permits(closurePort,row.local(),row.state(),observed)||closureWet.isEmpty()&&!MineRaisedClosure.sameClip(closurePort,row.local(),closureBoundary,q0->world(q0),n->prospectiveWork())||!closureWet.add(row.local().immutable()))return NativeStructureProtection.Verdict.CONFLICT;
+                        }
+                        if(!modularNatural(observed)||shaftNoWrite.contains(at)||shaft!=null&&shaft.authored(row.local())&&!observed.getFluidState().isEmpty()&&(row.tag()!=null||!shaft.sourceWaterOuterBrick(row.local(),row.state(),observed)&&!permitShaftDrain(drains,at,row.state(),observed)))return NativeStructureProtection.Verdict.CONFLICT;
                         if(rail!=null){var local=railPoint(row.local());if(rail.sourceAir().contains(local)&&(rail.dryAir().contains(local)?!observed.getFluidState().isEmpty():!MineDryTerrainMemo.dryOrPureWater(observed))||rail.sourceShell().contains(local)&&!MineDryTerrainMemo.dryOrPureWater(observed))return NativeStructureProtection.Verdict.CONFLICT;}
                         if(bypass!=null){var local=railPoint(row.local());if(MineRailBypass.closedTubeFoot(local)&&!MineDryTerrainMemo.dryOrPureWater(observed))return NativeStructureProtection.Verdict.CONFLICT;if(bypass.air().contains(local)||bypass.full().contains(local)||bypass.fixtures().contains(local)){if(bypass.dryAir().contains(local)?!observed.getFluidState().isEmpty():!MineDryTerrainMemo.dryOrPureWater(observed))return NativeStructureProtection.Verdict.CONFLICT;}}}
                     if(specials!=null){var seen=new HashSet<BlockPos>();for(var row:specials){if(++rowsChecked>250000)return NativeStructureProtection.Verdict.UNKNOWN;prospectiveRow();var at=row.pos();if(!seen.add(at)||rows!=null&&containsY(rows,at.getY()-getPosition().getY())||at.getY()<min+1||at.getY()>max-1)return NativeStructureProtection.Verdict.CONFLICT;var observed=col.getBlock(at.getY());if(!modularNatural(observed))return NativeStructureProtection.Verdict.CONFLICT;
-                        if(raisedDry.contains(at)){if(!observed.getFluidState().isEmpty())return NativeStructureProtection.Verdict.CONFLICT;raisedSeen++;}observeShaftCollar(drains,at,observed);boolean wetRailCell=rail!=null&&rail.route().containsKey(railLocal(at));if(bypass!=null&&bypass.route().containsKey(railLocal(at))&&!MineDryTerrainMemo.dryOrPureWater(observed))return NativeStructureProtection.Verdict.CONFLICT;if(wetRailCell?!MineDryTerrainMemo.dryOrPureWater(observed):internal.contains(at)&&!observed.getFluidState().isEmpty())return NativeStructureProtection.Verdict.CONFLICT;}}
+                        if(raisedDry.contains(at)){if((closurePort==25||closurePort==26)?!MineHighPorch.typedAllowed(closurePort,gradePoint(railLocal(at)),row.state(),row.foundation(),observed):!observed.getFluidState().isEmpty())return NativeStructureProtection.Verdict.CONFLICT;raisedSeen++;}observeShaftCollar(drains,at,observed);boolean wetRailCell=rail!=null&&rail.route().containsKey(railLocal(at));if(bypass!=null&&bypass.route().containsKey(railLocal(at))&&!MineDryTerrainMemo.dryOrPureWater(observed))return NativeStructureProtection.Verdict.CONFLICT;if(wetRailCell?!MineDryTerrainMemo.dryOrPureWater(observed):internal.contains(at)&&!observed.getFluidState().isEmpty())return NativeStructureProtection.Verdict.CONFLICT;}}
                     prospectiveWork();profile(k,x,z,rows,specials,col);if(unavailable)return NativeStructureProtection.Verdict.UNKNOWN;
                 }
-                var verdict=raisedSeen==raisedDry.size()&&dryShaftCollars(drains)?NativeStructureProtection.Verdict.CLEAR:NativeStructureProtection.Verdict.CONFLICT;
+                var verdict=raisedSeen==raisedDry.size()&&dryShaftCollars(drains)&&MineRaisedClosure.drySupports(closurePort,closureWet,closureDry,closureBoundary,boundaryDry,n->prospectiveWork())?NativeStructureProtection.Verdict.CLEAR:NativeStructureProtection.Verdict.CONFLICT;
                 if(admission!=null&&verdict==NativeStructureProtection.Verdict.CLEAR){if(!columns.keySet().containsAll(keys))return NativeStructureProtection.Verdict.UNKNOWN;prospectiveKeys=Set.copyOf(keys);}return verdict;
             }catch(RuntimeException unavailable){return NativeStructureProtection.Verdict.UNKNOWN;}
         }
@@ -1012,7 +1019,7 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
         return upperApertureRows(mineLayout.grade().upperPort(),p->{var row=localSource(g,p);return row==null||row.tag()!=null?null:row.state();},this::roleWork);
     }
     static boolean upperApertureRows(int port,java.util.function.Function<BlockPos,BlockState> source,java.util.function.LongConsumer charge){
-        int center=MineGradeLayout.upperCenter(port),height=MineGradeLayout.upperFloor(port);var brick=Blocks.DEEPSLATE_BRICKS.defaultBlockState();var air=Blocks.AIR.defaultBlockState();
+        if(port==25||port==26)return MineHighPorch.authored(port,source,charge);int center=MineGradeLayout.upperCenter(port),height=MineGradeLayout.upperFloor(port);var brick=Blocks.DEEPSLATE_BRICKS.defaultBlockState();var air=Blocks.AIR.defaultBlockState();
         for(int x=0;x<=9;x++)for(int y=0;y<=height+3;y++){charge.accept(1);
             boolean open=x>=center-1&&x<=center+1&&y>=height&&y<=height+2;
             boolean old=x>=2&&x<=4&&y>=1&&y<=3;
@@ -1024,11 +1031,11 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
         }
         if(MineGradeLayout.raisedUpperPort(port)){
             var stair=Blocks.DEEPSLATE_BRICK_STAIRS.defaultBlockState().setValue(StairBlock.FACING,Direction.WEST).setValue(StairBlock.HALF,net.minecraft.world.level.block.state.properties.Half.BOTTOM).setValue(StairBlock.SHAPE,net.minecraft.world.level.block.state.properties.StairsShape.STRAIGHT).setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED,false);
-            for(int z=20;z<=21;z++)for(int x=2;x<=7;x++)for(int y=1;y<=height+1;y++){
+            for(int z=20;z<=21;z++)for(int x=2;x<=7;x++)for(int y=1;y<=height+(port==24?2:1);y++){
                 charge.accept(1);var p=new BlockPos(x,y,z);int role=MineGradeLayout.raisedUpperRole(port,p);if(role==0)continue;
                 var row=source.apply(p);if(row==null||!row.equals(role==1?brick:role==2?stair:air))return false;
             }
-        }return true;
+        }return MineRaisedClosure.authored(port,source,charge);
     }
     private boolean mineApertures(Geometry g){
         if(mineLayout==null)return true;if(!upperApertureExact(g))return false;
@@ -1072,7 +1079,8 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
     }
     private Optional<Geometry> geometry(){
         if(family==null)return Optional.empty();var source=manager.get(selectedRootTemplate());
-        if(source.isEmpty()||!source.get().getSize().equals(family.size)){composite=null;return Optional.empty();}
+        var rootSize=mineLayout!=null&&mineLayout.isGrade()?mineLayout.grade().rootSize():family.size;
+        if(source.isEmpty()||!source.get().getSize().equals(rootSize)){composite=null;return Optional.empty();}
         var cached=family.composite()?null:CACHE.get(source.get());if(cached!=null)return Optional.of(cached);
         var parts=new ArrayList<GeometryPart>();for(var child:children)parts.add(new GeometryPart(child.asset(),child.offset(),child.size()));
         for(var wing:wings)parts.add(new GeometryPart(wing.asset(),wing.offset(),wing.size()));
@@ -1082,6 +1090,19 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
         var templates=new ArrayList<StructureTemplate>();
         for(var child:canonical){var template=manager.get(new ResourceLocation(child.asset()));
             if(template.isEmpty()||!template.get().getSize().equals(child.size())){composite=null;return Optional.empty();}templates.add(template.get());}
+        if(mineLayout!=null&&mineLayout.isGrade()&&mineLayout.grade().upperPort()==26){
+            String rearAsset=MineGradeLayout.upperReturnAsset(family.mineArm());int rearIndex=-1;
+            for(int i=0;i<canonical.size();i++)if(canonical.get(i).asset().equals(rearAsset)){
+                var rear=canonical.get(i);if(rearIndex!=-1||!rear.offset().equals(new BlockPos(1,0,15))||!rear.size().equals(new Vec3i(9,11,8))||rear.localTurn()!=Rotation.NONE)return Optional.empty();rearIndex=i;
+            }
+            if(rearIndex<0)return Optional.empty();
+            // Cached immutable aggregate is keyed by both actual native object identities.
+            // A new pair must prove dense rows, canonical tags and entity before cache use.
+            if(composite==null||!composite.identity().matches(source.get(),canonical,templates,family)){
+                var merged=MineGradeAdmission.splitRootRows(family.mineArm(),source.get(),templates.get(rearIndex),this::authoredWork);
+                if(merged==null||!MineHighPorch.authored(26,merged,this::roleWork)||!currentSourceSnapshot(source.get(),canonical,templates))return Optional.empty();
+            }
+        }
         if(family.composite()){
             // A live saved piece may outlast a template-manager reload. Never
             // assume the name or current root object alone certifies its
@@ -1097,7 +1118,7 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
         Geometry g;
         if(family.composite()){
             var exactParts=new ArrayList<Geometry>();
-            var rootPart=sharedPart(source.get(),family.size,BlockPos.ZERO);if(rootPart==null)return Optional.empty();exactParts.add(rootPart);
+            var rootPart=sharedPart(source.get(),rootSize,BlockPos.ZERO);if(rootPart==null)return Optional.empty();exactParts.add(rootPart);
             for(int i=0;i<canonical.size();i++){
                 var child=canonical.get(i);BlockPos base;
                 if(mineLayout!=null&&mineLayout.isGrade()){
@@ -1264,10 +1285,21 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
         var decoration=mineLayout!=null?new MineFreshDecoration(region,proto,generator):null;var rail=wetRailSeal();var bypass=railBypassSeal();Map<BlockPos,BlockState> railRetention=rail==null&&bypass==null?Map.of():new LinkedHashMap<>();Set<BlockPos> shaftWaterShell=null;
         var drains=shaft!=null&&shaft.possibleDrainTile(getPosition(),getRotation(),chunk)?shaftDrains(shaft,mineLayout.worldCells(getPosition(),getRotation()),chunk):List.<ShaftDrain>of();
         var deferredAir=new HashSet<BlockPos>();
+        int closurePort=mineLayout!=null&&mineLayout.isGrade()?mineLayout.grade().upperPort():0;
+        var closureWet=new HashSet<BlockPos>();var closureDry=new HashSet<BlockPos>();var closureWorld=new HashSet<BlockPos>();var closureSupportWorld=new HashSet<BlockPos>();var boundaryDry=new HashSet<BlockPos>();var boundaryProof=MineRaisedClosure.boundary(closurePort,p->{var r=localSource(geom,p);return r==null||r.tag()!=null?null:r.state();},this::roleWork);if(boundaryProof.isEmpty()){hold(chunk,"raised solid shell boundary authority",getPosition());return;}var closureBoundary=boundaryProof.get();
+        boolean highHere=(closurePort==24||(closurePort==25||closurePort==26))&&new ChunkPos(world(new BlockPos(3,MineGradeLayout.upperFloor(closurePort),22))).equals(chunk);
+        if(highHere&&(decoration==null||!decoration.exactStockTile())){hold(chunk,"high raised exact fresh stock tile",getPosition());return;}
+        if((closurePort==24||(closurePort==25||closurePort==26))&&(!MineRaisedClosure.sameClip(closurePort,new BlockPos(3,MineGradeLayout.upperFloor(closurePort),22),closureBoundary,q0->world(q0),this::roleWork)||raisedUpperDeparture().size()!=42)){hold(chunk,"high raised complete local clip",getPosition());return;}
         for(var row:expected.entrySet()){
             var q=row.getKey();if(!inside.test(q)||forbidden.contains(q)){hold(chunk,"protected source",q);return;}
             var current=region.getBlockState(q);
-            if(upperApertureAir(row.getValue().local())&&!current.getFluidState().isEmpty()){hold(chunk,"upper aperture dry source prewrite",q);return;}
+            var closureLocal=row.getValue().local();
+            if(MineRaisedClosure.support(closurePort,closureLocal)){if(row.getValue().tag()!=null||!MineRaisedClosure.supportState(closurePort,closureLocal,row.getValue().state())){hold(chunk,"raised solid shell source authority",q);return;}if(current.getFluidState().isEmpty())closureDry.add(closureLocal.immutable());}
+            if(closureBoundary.contains(closureLocal)&&current.getFluidState().isEmpty())boundaryDry.add(closureLocal.immutable());
+            if((closurePort==24||(closurePort==25||closurePort==26))&&!current.getFluidState().isEmpty()&&(closureBoundary.contains(closureLocal)||MineRaisedClosure.isAnchor(closurePort,closureLocal))){hold(chunk,"high raised dry support or boundary",q);return;}
+            if(upperApertureAir(closureLocal)&&!current.getFluidState().isEmpty()){
+                if(decoration==null||!decoration.exactStockTile()||row.getValue().tag()!=null||!MineRaisedClosure.permits(closurePort,closureLocal,row.getValue().state(),current)||closureWet.isEmpty()&&!MineRaisedClosure.sameClip(closurePort,closureLocal,closureBoundary,q0->world(q0),this::roleWork)||!closureWet.add(closureLocal.immutable())||!closureWorld.add(q.immutable())){hold(chunk,"upper aperture dry source prewrite",q);return;}
+            }
             if(shaft!=null&&shaft.authored(row.getValue().local())&&!current.getFluidState().isEmpty()){
                 if(decoration==null||!decoration.exactStockTile()||row.getValue().tag()!=null){hold(chunk,"shaft dry source prewrite",q);return;}
                 if(shaft.sourceWaterOuterBrick(row.getValue().local(),row.getValue().state(),current)){
@@ -1340,7 +1372,7 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
                 hold(chunk,"no native source footing",p);return;}
         }
         var raisedDry=raisedUpperDeparture();var special=new LinkedHashMap<BlockPos,SurfaceRoute.Cell>();for(var row:routeIndex().byTile().getOrDefault(chunk.toLong(),List.of())){
-            if(raisedDry.contains(row.pos())&&(!inside.test(row.pos())||forbidden.contains(row.pos())||!region.getBlockState(row.pos()).getFluidState().isEmpty())){hold(chunk,"raised upper typed dry prewrite",row.pos());return;}
+            if(raisedDry.contains(row.pos())&&(!inside.test(row.pos())||forbidden.contains(row.pos())||((closurePort==25||closurePort==26)?!MineHighPorch.typedAllowed(closurePort,gradePoint(railLocal(row.pos())),row.state(),row.foundation(),region.getBlockState(row.pos())):!region.getBlockState(row.pos()).getFluidState().isEmpty()))){hold(chunk,"raised upper typed dry prewrite",row.pos());return;}
             if(rail!=null&&rail.route().containsKey(railLocal(row.pos()))){if(!inside.test(row.pos())||forbidden.contains(row.pos())||!MineDryTerrainMemo.dryOrPureWater(region.getBlockState(row.pos()))||!wetRailRetainable(row.pos(),row.state())||railRetention.putIfAbsent(row.pos(),row.state())!=null){hold(chunk,"wet rail typed prewrite",row.pos());return;}}
             if(bypass!=null&&bypass.route().containsKey(railLocal(row.pos()))){var current=region.getBlockState(row.pos());if(bypass.route().get(railLocal(row.pos()))==MineConnectorPlanner.Kind.AIR?!current.getFluidState().isEmpty():!MineDryTerrainMemo.dryOrPureWater(current)){hold(chunk,"mine rail bypass dry route prewrite",row.pos());return;}}
             if(special.putIfAbsent(row.pos(),row)!=null||expected.containsKey(row.pos())){hold(chunk,"typed route protected or overlap",row.pos());return;}
@@ -1422,7 +1454,7 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
         }
         // Resolve the exact native source placement sequence before the first prep write.
         // No region/chunk snapshot and no recovery attempt after a native template starts.
-        record PendingSource(StructureTemplate template,BlockPos origin,String refusal,Rotation rotation) {}
+        record PendingSource(StructureTemplate template,BlockPos origin,String refusal,Rotation rotation,String asset) {}
         var pending=new ArrayList<PendingSource>();
         StructurePlaceSettings settings=null;
         if(!expected.isEmpty()){
@@ -1433,28 +1465,43 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
                     .setIgnoreEntities(!residentAdmission).setFinalizeEntities(true).setKeepLiquids(false).setKnownShape(true);
             if(family.village)settings.addProcessor(dev.riftstrata.world.longnight.VillageFrameAnchor.stockProcessor());
             if(family.waystation())settings.addProcessor(JigsawReplacementProcessor.INSTANCE);
-            if(intersectsXZ(authored,chunk))pending.add(new PendingSource(source.get(),getPosition(),"source placement refused",getRotation()));
+            var rootBox=authored;
+            if(mineLayout!=null&&mineLayout.isGrade()&&mineLayout.grade().upperPort()==26){var size=mineLayout.grade().rootSize();rootBox=BoundingBox.fromCorners(world(BlockPos.ZERO),world(new BlockPos(size.getX()-1,size.getY()-1,size.getZ()-1)));}
+            if(intersectsXZ(rootBox,chunk))pending.add(new PendingSource(source.get(),getPosition(),"source placement refused",getRotation(),selectedRootTemplate().toString()));
             for(var child:children)if(intersectsXZ(child.bounds(getPosition(),getRotation()),chunk)){
                 var template=manager.get(new ResourceLocation(child.asset()));var origin=world(child.offset());
                 if(template.isEmpty()){hold(chunk,"source part absent at prewrite",origin);return;}
-                pending.add(new PendingSource(template.get(),origin,"waystation source child refused",getRotation()));
+                pending.add(new PendingSource(template.get(),origin,"waystation source child refused",getRotation(),child.asset()));
             }
             for(var wing:wings)if(intersectsXZ(wing.bounds(getPosition(),getRotation()),chunk)){
                 var template=manager.get(new ResourceLocation(wing.asset()));var origin=world(wing.offset());
                 if(template.isEmpty()){hold(chunk,"source part absent at prewrite",origin);return;}
-                pending.add(new PendingSource(template.get(),origin,"floating realm source wing refused",getRotation()));
+                pending.add(new PendingSource(template.get(),origin,"floating realm source wing refused",getRotation(),wing.asset()));
             }
             for(var wing:mineWings)if(intersectsXZ(wing.bounds(getPosition(),getRotation()),chunk)){
                 var template=manager.get(new ResourceLocation(wing.asset()));var origin=world(wing.offset());
                 if(template.isEmpty()){hold(chunk,"source part absent at prewrite",origin);return;}
-                pending.add(new PendingSource(template.get(),origin,"mine network source wing refused",getRotation().getRotated(wing.localTurn())));
+                pending.add(new PendingSource(template.get(),origin,"mine network source wing refused",getRotation().getRotated(wing.localTurn()),wing.asset()));
             }
             for(var wing:royalWings)if(intersectsXZ(wing.bounds(getPosition(),getRotation()),chunk)){
                 var template=manager.get(new ResourceLocation(wing.asset()));var origin=world(wing.offset());
                 if(template.isEmpty()){hold(chunk,"source part absent at prewrite",origin);return;}
-                pending.add(new PendingSource(template.get(),origin,"royal court source wing refused",getRotation()));
+                pending.add(new PendingSource(template.get(),origin,"royal court source wing refused",getRotation(),wing.asset()));
             }
             if(geometry().orElse(null)!=geom){hold(chunk,"source identity changed at prewrite",getPosition());return;}
+            if(closurePort==26){
+                // Each pending actual template must be the same object bound
+                // by the checked composite, not merely the same current ID.
+                var snapshot=composite;
+                if(snapshot==null||snapshot.geometry()!=geom){hold(chunk,"split source prewrite identity",getPosition());return;}
+                var identity=snapshot.identity();
+                for(var placement:pending){
+                    StructureTemplate bound=null;
+                    if(placement.asset().equals(selectedRootTemplate().toString()))bound=identity.root().get();
+                    else for(int i=0;i<identity.roster().size();i++)if(identity.roster().get(i).asset().equals(placement.asset())){bound=identity.sources().get(i).get();break;}
+                    if(bound!=placement.template()||manager.get(new ResourceLocation(placement.asset())).orElse(null)!=bound){hold(chunk,"split source pending identity",placement.origin());return;}
+                }
+            }
         }
         // Complete one-clip source and exact typed ring roster is proved
         // before any template/preparation write. Never defer a late edit.
@@ -1474,6 +1521,40 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
         if(!deferredAir.isEmpty()){if(settings==null){hold(chunk,"shaft drain placement absent",getPosition());return;}drainProcessor=new DeferredShaftAir(deferredAir);settings.addProcessor(drainProcessor);}
         if(!Collections.disjoint(shaftNoWrite,terrain.keySet())||!Collections.disjoint(shaftNoWrite,expected.keySet())||!Collections.disjoint(shaftNoWrite,sourceLanding.keySet())||!Collections.disjoint(shaftNoWrite,mineSideOpening)||!Collections.disjoint(shaftNoWrite,railRetention.keySet())){hold(chunk,"shaft conservation write conflict",getPosition());return;}
         if(shaftWaterShell!=null&&(!terrain.keySet().containsAll(shaftWaterShell)||!Collections.disjoint(shaftWaterShell,sourceLanding.keySet())||!Collections.disjoint(shaftWaterShell,mineSideOpening)||!Collections.disjoint(shaftWaterShell,railRetention.keySet()))){hold(chunk,"shaft water shell late write conflict",getPosition());return;}
+        // The only newly admitted wet rows are existing full authored
+        // exterior closure bricks, with same owned clip/dry full support.
+        // Reject before all terrain/template writes if any receipt is missing.
+        if(!closureWorld.isEmpty()||highHere){
+            if(!MineRaisedClosure.drySupports(closurePort,closureWet,closureDry,closureBoundary,boundaryDry,this::roleWork)||!terrain.keySet().containsAll(closureWorld)
+                    ||!Collections.disjoint(closureWorld,shaftNoWrite)||!Collections.disjoint(closureWorld,sourceLanding.keySet())||!Collections.disjoint(closureWorld,mineSideOpening)||!Collections.disjoint(closureWorld,railRetention.keySet())||!Collections.disjoint(closureWorld,drainBody)||!Collections.disjoint(closureWorld,drainCollars)||!Collections.disjoint(closureWorld,special.keySet())){hold(chunk,"raised closure proof or write conflict",getPosition());return;}
+            for(var p:MineRaisedClosure.roster(closurePort)){
+                var at=world(p);var row=expected.get(at);boolean wet=closureWet.contains(p);
+                if(!new ChunkPos(at).equals(chunk)||row==null||row.tag()!=null||!MineRaisedClosure.supportState(closurePort,p,row.state())||
+                        (wet? !closureWorld.contains(at)||!row.state().equals(terrain.get(at)) : !closureDry.contains(p)||terrain.containsKey(at))){hold(chunk,"raised solid shell exact source prefill/support",at);return;}
+                if(!wet)closureSupportWorld.add(at);
+            }
+            for(var p:closureBoundary){
+                var at=world(p);var row=expected.get(at);
+                if(!new ChunkPos(at).equals(chunk)||row==null||row.tag()!=null||(!row.state().equals(Blocks.AIR.defaultBlockState())&&(closurePort!=26||!row.state().equals(Blocks.DEEPSLATE_BRICKS.defaultBlockState())))||!boundaryDry.contains(p)||terrain.containsKey(at)){hold(chunk,"raised solid shell dry AIR boundary",at);return;}
+                closureSupportWorld.add(at);
+            }
+            if(highHere){
+                for(var p:MineRaisedClosure.highRows(closurePort)){
+                    var at=world(p);var row=expected.get(at);
+                    if(!new ChunkPos(at).equals(chunk)||row==null||row.tag()!=null){hold(chunk,"high raised exact role roster",at);return;}
+                    if(!closureWorld.contains(at))closureSupportWorld.add(at);
+                }
+                if(!special.keySet().containsAll(raisedDry)||!terrain.keySet().containsAll(raisedDry)
+                        ||!Collections.disjoint(raisedDry,shaftNoWrite)||!Collections.disjoint(raisedDry,sourceLanding.keySet())||!Collections.disjoint(raisedDry,mineSideOpening)||!Collections.disjoint(raisedDry,railRetention.keySet())
+                        ||!Collections.disjoint(raisedDry,deferredAir)||!Collections.disjoint(raisedDry,drainBody)||!Collections.disjoint(raisedDry,drainBoundary)||!Collections.disjoint(raisedDry,drainCollars)
+                        ||shaftWaterShell!=null&&!Collections.disjoint(raisedDry,shaftWaterShell)){hold(chunk,"high raised exact typed collar roster or late override",getPosition());return;}
+            }
+            var protectedClosure=new HashSet<BlockPos>(closureWorld);protectedClosure.addAll(closureSupportWorld);
+            if(!Collections.disjoint(closureWorld,closureSupportWorld)||!Collections.disjoint(closureSupportWorld,terrain.keySet())
+                    ||!Collections.disjoint(protectedClosure,shaftNoWrite)||!Collections.disjoint(protectedClosure,sourceLanding.keySet())||!Collections.disjoint(protectedClosure,mineSideOpening)||!Collections.disjoint(protectedClosure,railRetention.keySet())
+                    ||!Collections.disjoint(protectedClosure,deferredAir)||!Collections.disjoint(protectedClosure,drainBody)||!Collections.disjoint(protectedClosure,drainBoundary)||!Collections.disjoint(protectedClosure,drainCollars)||!Collections.disjoint(protectedClosure,special.keySet())
+                    ||shaftWaterShell!=null&&!Collections.disjoint(protectedClosure,shaftWaterShell)){hold(chunk,"raised closure/support late override conflict",getPosition());return;}
+        }
         // Exact bounded local preservation receipt, no chunk lookup and no
         // persistent world cache. The native fossil may be unknown/unrelated;
         // every actual state in this no-write pocket is preserved regardless.
@@ -1493,7 +1574,7 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
             // The only extra native reads are one final exact dry readback
             // per actually deferred AIR after its original intended write.
             if(deferredAir.contains(p)){if(!now.equals(Blocks.AIR.defaultBlockState())&&!MineShaftConservation.pureSourceWater(now)){hold(chunk,"shaft deferred pre-drain state changed",p);return;}continue;}
-            if((shaftWaterShell!=null&&shaftWaterShell.contains(p)||drainBoundary.contains(p)||upperApertureAir(cell.local())?!now.equals(cell.state()):!equivalent(now,cell.state()))||drainBody.contains(p)&&!now.getFluidState().isEmpty()){hold(chunk,"source readback",p);return;}
+            if((shaftWaterShell!=null&&shaftWaterShell.contains(p)||drainBoundary.contains(p)||closureSupportWorld.contains(p)||upperApertureAir(cell.local())?!now.equals(cell.state()):!equivalent(now,cell.state()))||drainBody.contains(p)&&!now.getFluidState().isEmpty()){hold(chunk,"source readback",p);return;}
             if(cell.tag()!=null){var be=region.getBlockEntity(p);if(be==null||!cell.tag().getString("id").equals(be.saveWithFullMetadata().getString("id"))){hold(chunk,"source block entity missing",p);return;}
                 var n=be.saveWithoutMetadata();if(cell.tag().contains("LootTable",Tag.TAG_STRING)&&!cell.tag().getString("LootTable").equals(n.getString("LootTable"))
                     ||cell.tag().contains("Items",Tag.TAG_LIST)&&!cell.tag().getList("Items",Tag.TAG_COMPOUND).equals(n.getList("Items",Tag.TAG_COMPOUND))
@@ -1530,6 +1611,15 @@ public final class AdaptiveSurfacePiece extends PoolElementStructurePiece {
         for(var r:residents)if(residentCount(proto,r,false)!=1||residentCount(proto,r,true)!=1){hold(chunk,"native entity readback",world(r.local()));return;}
         for(var p:contacts){var now=region.getBlockState(p);if(!(mineLayout!=null?modularBearing(now,region,p):bearing(now,region,p))&&!(mineLayout!=null&&fossils.retains(p,now))){hold(chunk,"foundation contact lost",p);return;}}
         for(var p:touched)if(region.getBlockState(p).getBlock() instanceof StairBlock||region.getBlockState(p).getBlock() instanceof FenceBlock||region.getBlockState(p).getBlock() instanceof WallBlock||region.getBlockState(p).getBlock() instanceof LadderBlock||!region.getBlockState(p).getFluidState().isEmpty())supplied.markPosForPostprocessing(p);
+        // Both closure and dry-authored supports must remain exact after
+        // every terrain, template, deferred AIR, landing and opening write.
+        // A mismatch is the original technical HOLD, not atomic rollback.
+        if(!closureWorld.isEmpty()||highHere){
+            var sealed=new HashSet<BlockPos>(closureWorld);sealed.addAll(closureSupportWorld);
+            for(var p:sealed)if(!supplied.getBlockState(p).equals(expected.get(p).state())||proto.getBlockEntities().containsKey(p)||supplied.getBlockEntityNbt(p)!=null){hold(chunk,"raised closure/support final exact readback",p);return;}
+            if(highHere)for(var p:raisedDry)if(!supplied.getBlockState(p).equals(special.get(p).state())||!supplied.getBlockState(p).getFluidState().isEmpty()||proto.getBlockEntities().containsKey(p)||supplied.getBlockEntityNbt(p)!=null){hold(chunk,"high raised final typed collar",p);return;}
+            LOG.info("RIFTSTRATA_MINE_RAISED_CLOSURE root={} chunk={} rows={} supports={} digest={}",root,chunk,closureWorld.size(),closureSupportWorld.size(),mineLayout.digest());
+        }
         if(!expected.isEmpty()||!terrain.isEmpty()){
             if(family.complexPurple()){
                 // Exact previously validated native source/terrain and contact cells,

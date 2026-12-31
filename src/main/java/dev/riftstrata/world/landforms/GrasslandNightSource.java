@@ -3,6 +3,7 @@ package dev.riftstrata.world.landforms;
 import com.mojang.datafixers.util.Either;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
+import dev.riftstrata.Riftstrata;
 import dev.riftstrata.world.wildlife.LongNightCreatures;
 import dev.riftstrata.world.wildlife.WildCreatures;
 import java.util.List;
@@ -10,23 +11,31 @@ import net.minecraft.core.Holder;
 import net.minecraft.core.HolderSet;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.TagKey;
 import net.minecraft.util.ExtraCodecs;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.Biomes;
 import net.minecraft.world.level.biome.MobSpawnSettings.SpawnerData;
 import net.minecraftforge.common.world.BiomeModifier;
 import net.minecraftforge.common.world.ForgeBiomeModifiers.AddSpawnsBiomeModifier;
 import net.minecraftforge.common.world.ModifiableBiomeInfo;
+import net.minecraftforge.event.level.LevelEvent;
+import net.minecraftforge.eventbus.api.EventPriority;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
 
 /**
- * Own the original tag-driven surface-wraith row during biome loading only.
+ * Own the original tag-driven surface-wraith budget at biome loading and
+ * the native pre-draw candidate list.
  * Preserve Forge's ADD semantics, including external biome tag changes and
- * resource replacement, and let REMOVE remove either candidate normally.
+ * resource replacement, and let REMOVE remove any candidate normally.
  */
-final class GrasslandNightSource implements BiomeModifier {
+@Mod.EventBusSubscriber(modid=Riftstrata.ID)
+public final class GrasslandNightSource implements BiomeModifier {
     private static final Codec<List<SpawnerData>> SPAWNERS =
         new ExtraCodecs.EitherCodec<>(SpawnerData.CODEC.listOf(),SpawnerData.CODEC).xmap(
             choice->choice.map(rows->rows,List::of), Either::left);
@@ -42,9 +51,24 @@ final class GrasslandNightSource implements BiomeModifier {
     // Registry decoding occurs after entity registration. The same owned
     // SpawnerData identity is inserted into each matching source builder.
     private final SpawnerData dog;
+    private final OwnedWraithBudget budget;
+    private final SpawnerData watchman;
+
+    // Exactly one identity per decoded source, shared by selection and the
+    // native membership recheck. The original 72-weight row stays in the biome.
+    private static final class OwnedWraithBudget extends SpawnerData {
+        final SpawnerData wraith, watchman;
+        OwnedWraithBudget(){
+            super(LongNightCreatures.type("wraith"),72,1,1);
+            wraith=new SpawnerData(type,60,1,1);
+            watchman=new SpawnerData(WildCreatures.LAMPLESS_WATCHMAN.get(),12,1,1);
+        }
+    }
     private GrasslandNightSource(HolderSet<Biome> biomes,List<SpawnerData> spawners){
         source=new AddSpawnsBiomeModifier(biomes,spawners);
         dog=new SpawnerData(WildCreatures.CORPSE_DOG.get(),60,1,1);
+        budget=new OwnedWraithBudget();
+        watchman=budget.watchman;
     }
     static Codec<GrasslandNightSource> codecValue(){return CODEC;}
     @Override public Codec<? extends BiomeModifier> codec(){return CODEC;}
@@ -76,8 +100,11 @@ final class GrasslandNightSource implements BiomeModifier {
         if(phase!=Phase.ADD&&phase!=Phase.AFTER_EVERYTHING)return;
         var rows=builder.getMobSpawnSettings().getSpawner(MobCategory.MONSTER);
         if(phase==Phase.ADD){
-            if(uniqueOwnedIndex(rows,wraith)>=0&&rows.stream().noneMatch(row->row.type==dog.type))
+            if(uniqueOwnedIndex(rows,wraith)>=0&&rows.stream().noneMatch(row->row.type==dog.type)){
                 rows.add(dog);
+                // Provisional ADD participates in ordinary Forge REMOVE.
+                if(rows.stream().noneMatch(row->row.type==watchman.type))rows.add(watchman);
+            }
             return;
         }
         int wraithIndex=uniqueOwnedIndex(rows,wraith);
@@ -85,9 +112,41 @@ final class GrasslandNightSource implements BiomeModifier {
         if(wraithIndex<0||dogIndex<0){
             // A normal REMOVE, replacement, or unrelated duplicate wins.
             // Only cancel this codec's own provisional candidate; no entities exist yet.
-            rows.removeIf(row->row==dog);
+            rows.removeIf(row->row==dog||row==watchman);
             return;
         }
-        rows.set(wraithIndex,new SpawnerData(wraith.type,72,1,1));
+        // The provisional watchman existed only to honor ordinary REMOVE.
+        // Never leave it in the normal biome table or under another source.
+        boolean watchmanAllowed=uniqueOwnedIndex(rows,watchman)>=0;
+        // Replace while the recorded wraith index is still valid, even if an
+        // earlier modifier moved our provisional watchman ahead of it.
+        rows.set(wraithIndex,watchmanAllowed?budget:new SpawnerData(wraith.type,72,1,1));
+        rows.removeIf(row->row==watchman);
+    }
+
+    /** Only the codec-owned budget in the actual native pre-draw list.
+     * No structure lookup, no entity placement hook, no day/cave list edit.
+     * A previously removed/replaced/duplicated source is left untouched. */
+    @SubscribeEvent(priority=EventPriority.LOWEST)
+    public static void candidates(LevelEvent.PotentialSpawns event){
+        if(event.getMobCategory()!=MobCategory.MONSTER
+                ||!(event.getLevel() instanceof ServerLevel level)
+                ||!level.getServer().isSameThread()||!level.dimension().equals(Level.OVERWORLD)
+                ||!level.isNight())return;
+        OwnedWraithBudget owned=null;
+        var rows=event.getSpawnerDataList();
+        for(var row:rows)if(row instanceof OwnedWraithBudget candidate){
+            if(owned!=null)return;
+            owned=candidate;
+        }
+        if(owned==null||uniqueOwnedIndex(rows,owned)<0)return;
+        for(var row:rows)if(row.type==owned.watchman.type)return;
+        var pos=event.getPos();
+        if(level.getChunkSource().getChunkNow(pos.getX()>>4,pos.getZ()>>4)==null
+                ||!level.canSeeSky(pos))return;
+        if(event.removeSpawnerData(owned)){
+            event.addSpawnerData(owned.wraith);
+            event.addSpawnerData(owned.watchman);
+        }
     }
 }

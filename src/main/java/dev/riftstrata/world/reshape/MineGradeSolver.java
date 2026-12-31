@@ -26,8 +26,14 @@ final class MineGradeSolver {
     private static Box from(int[] lo,int[] hi){return new Box(lo[0],lo[1],lo[2],hi[0],hi[1],hi[2]);}
     private static Box transform(Box a,Rotation turn){var b=rotate(p(a.x0(),a.y0(),a.z0()),turn);var c=rotate(p(a.x1(),a.y1(),a.z1()),turn);return new Box(Math.min(b.x(),c.x()),Math.min(b.y(),c.y()),Math.min(b.z(),c.z()),Math.max(b.x(),c.x()),Math.max(b.y(),c.y()),Math.max(b.z(),c.z()));}
     private static long tile(int x,int z){return ChunkPos.asLong(x,z);}
+    // The original existing paired-skin catalogue, shared without adding a seam.
+    private static ArrayList<Integer> legalSeams(MineGradeCavity.Work work){
+        var seams=new ArrayList<Integer>();
+        for(int i=6;i<=16;i++){if(work!=null)work.op();seams.add(i);}
+        if(work!=null)work.op();seams.add(20);return seams;
+    }
     private static List<Profile> profiles(){
-        var seams=new ArrayList<Integer>();for(int i=6;i<=16;i++)seams.add(i);seams.add(20);
+        var seams=legalSeams(null);
         // Two immutable original task anchors: archaeology z8 and the east
         // switch resident z10. Prefer their central lower work passage.
         seams.sort(Comparator.comparingInt((Integer s)->Math.abs(2*s-(8+10))).thenComparingInt(s->s));
@@ -44,21 +50,56 @@ final class MineGradeSolver {
         if(group==Group.EAST)out.add(transform(new Box(9,0,0,18,10,22),turn));
         for(var a:all)if(a.group()==group&&!Set.of("core_west","core_east","west_skin","east_skin").contains(a.role()))out.add(a.box());return out;
     }
-    // Port26 is the only shape-changing alternate. Verify the three actual
+    // Start with the unmodified port 26 shape. Verify its three actual
     // canonical writer boxes before coalescing their exact occupied union.
     // No removed column is represented as AIR, and stock is never trimmed.
     private static List<Box> westReturnRootParts(int arm,Profile profile,MineGradeCavity.Work work){
-        var all=roster(arm,profile.seam,profile.upper,profile.lower,13,profile.upperEast,profile.lowerEast,poses(Group.ROOT,Rotation.NONE),profile.railPort,true,26);
+        return westReturnRootParts(arm,profile,work,26);
+    }
+    /** Protect both the exact authored column and the natural stone beneath.
+     * The bearing remains read-only. It is never an extra writer or an opening. */
+    private static List<Box> westReturnRootParts(int arm,Profile profile,MineGradeCavity.Work work,int port){
+        boolean raft=port==MineRaftPlan.PORT;
+        if(!raft&&port!=26&&!MineGradeLayout.footingPort(port))throw new MineGradeCavity.Limit();
+        var all=roster(arm,profile.seam,profile.upper,profile.lower,13,profile.upperEast,profile.lowerEast,poses(Group.ROOT,Rotation.NONE),profile.railPort,true,port);
+        Box footing=null;
+        if(!raft&&port!=26){
+            work.op();
+            var at=MineGradeLayout.footingAnchor(port);
+            int depth=MineGradeLayout.footingDepth(port);
+            if(depth<1||depth>7||at.getY()!=0)throw new MineGradeCavity.Limit();
+            footing=new Box(at.getX(),-depth,at.getZ(),at.getX(),-1,at.getZ());
+        }
+        boolean footSeen=false;
         var exact=Map.of("core_west",new Box(0,0,0,9,10,14),"core_west_return",new Box(1,0,15,9,10,22),"west_skin",new Box(10,0,0,10,10,22));
         var observed=new HashSet<String>();var out=new ArrayList<Box>();
         out.add(new Box(0,0,0,10,10,14));out.add(new Box(1,0,15,10,10,22));
         for(var a:all){
             work.op();if(a.group()!=Group.ROOT)continue;
-            work.op();var expect=exact.get(a.role());
+            work.op();
+            if(a.role().equals("core_west_footing")){
+                if(footing==null||footSeen||a.turn()!=Rotation.NONE||!footing.equals(a.box()))throw new MineGradeCavity.Limit();
+                footSeen=true;
+                continue;
+            }
+            var expect=exact.get(a.role());
             if(expect!=null){if(a.turn()!=Rotation.NONE||!expect.equals(a.box())||!observed.add(a.role()))throw new MineGradeCavity.Limit();}
             else out.add(a.box());
         }
-        if(!observed.equals(exact.keySet())||out.size()!=7)throw new MineGradeCavity.Limit();
+        if(!observed.equals(exact.keySet())||out.size()!=7||footSeen!=(footing!=null))throw new MineGradeCavity.Limit();
+        if(raft||footing!=null){
+            // One conservative exclusion for the whole foundation. The old
+            // split roof, upper mouths and template count are unchanged.
+            // It includes both untouched rock rows (or a thin roof + void).
+            // This is collision space only; it never licenses a block write.
+            var reserve=raft ? new Box(1,-8,16,7,-1,22)
+                    : new Box(footing.x0(),Math.subtractExact(footing.y0(),1),footing.z0(),footing.x1(),footing.y1(),footing.z1());
+            for(var other:out){
+                work.op();
+                if(intersect(reserve,other).isPresent())throw new MineGradeCavity.Limit();
+            }
+            out.add(reserve);
+        }
         return List.copyOf(out);
     }
     private static List<Edge> edges(Profile p){return MineGradeLayout.edges(p.seam,p.upper,p.lower,p.upperEast,p.lowerEast,p.railPort);}
@@ -194,6 +235,83 @@ final class MineGradeSolver {
         }
         return conditional?OTHER_ROOT_CONDITIONAL:OTHER_ROOT_CLEAR;
     }}
+    /** Exact static necessary obstruction; no world read, no candidate visit.
+     * Null sectionSlabs means at least one exact required row outside legal.
+     * Overflow/other exceptions propagate to original UNKNOWN, never false. */
+    private static boolean highSectionBlocked(Point at,int direction,Point rootPoint,Box legal,List<Box> rootParts,EndpointStock stock,MineGradeCavity.Work work,ContinuationBudget budget){
+        var slabs=MineConnectorPlanner.sectionSlabs(at,direction,legal,budget);
+        if(slabs==null)return true;
+        for(var slab:slabs){
+            work.op();for(var b:rootParts){work.op();if(intersect(slab,b).isPresent())return true;}
+            if(stock.intersects(slab.translate(rootPoint)))return true;
+        }
+        return false;
+    }
+    /** A finite absence proof for the fixed single EAST source edge:
+     * length1/2 targets require flat endpoint and exact certified body placement;
+     * every longer route must turn or continue at the first interior cell.
+     * A perpendicular turn needs its exact second-axis section there.
+     * A forward step has dy=-1/0/+1 and needs its exact east section at the
+     * second interior cell; reverse is forbidden by the original connector.
+     * All these disjoint cases must be positively impossible. */
+    private static boolean highEastDepartureImpossible(int arm,Profile profile,Point rootPoint,BlockPos origin,Box legal,List<Box> rootParts,EndpointStock stock,MineGradeCavity.Work work,ContinuationBudget budget){
+        Edge edge=null;
+        for(var e:edges(profile)){
+            work.op();if(e.from().group()!=Group.ROOT||e.to().group()!=Group.EAST)continue;
+            if(edge!=null)return false;edge=e;
+        }
+        if(edge==null||!edge.id().equals("core_skin_crossing"))return false;
+        var certified=turns(Group.EAST);work.op();
+        if(certified.length!=1||certified[0]!=Rotation.NONE)return false;
+        var a=edge.from().feet();int sn=edge.from().normal();
+        if(sn<0||sn>3||sn!=edge.to().normal()||!legal.contains(a))return false;
+        var roster=parts(arm,profile,Group.EAST,certified[0]);
+        var dom=domain(Group.EAST,roster,legal,origin.getY());
+        if(dom==null)return true;
+        // At path length 1 or 2 the target is on the same level/axis, because
+        // both endpoint steps are flat and same-facing. No connector rows can
+        // relax illegal body occupancy, even for read-only direct seams.
+        for(int length=1;length<=2;length++){
+            work.op();var target=gap(a,sn,length);var delta=sub(target,edge.to().feet());
+            if(!legal.contains(target)||!dom.contains(delta))continue;
+            boolean clear=true;
+            for(var b:roster){
+                work.op();var moved=b.translate(delta);
+                for(var r:rootParts){work.op();if(intersect(moved,r).isPresent()){clear=false;break;}}
+                if(!clear||stock.intersects(moved.translate(rootPoint))){clear=false;break;}
+            }
+            if(clear)return false;
+        }
+        var first=gap(a,sn,1);
+        for(int d=0;d<4;d++){
+            work.op();if(d==sn||d==(sn^1))continue;
+            if(!highSectionBlocked(first,d,rootPoint,legal,rootParts,stock,work,budget))return false;
+        }
+        var second=gap(a,sn,2);
+        for(int rise=-1;rise<=1;rise++){
+            work.op();
+            if(!highSectionBlocked(add(second,p(0,rise,0)),sn,rootPoint,legal,rootParts,stock,work,budget))return false;
+        }
+        return true;
+    }
+    /** Only the one already charged high-root representative may substitute
+     * an existing paired skin seam, and only after complete old-seam absence.
+     * Same actual root origin, root union, profile dimensions and all later
+     * native/route/physical guards. No new root, no retry of any subtree. */
+    private static Profile highEastProfile(int arm,int highPort,Profile original,Point rootPoint,BlockPos origin,Rotation global,Box legal,List<Box> rootParts,EndpointStock stock,MineGradeCavity.Work work,ContinuationBudget budget){
+        if(!highEastDepartureImpossible(arm,original,rootPoint,origin,legal,rootParts,stock,work,budget))return original;
+        var seams=legalSeams(work);
+        seams.sort((a,b)->{work.op();int d=Integer.compare(Math.abs(a-original.seam()),Math.abs(b-original.seam()));return d!=0?d:Integer.compare(a,b);});
+        for(int seam:seams){
+            work.op();if(seam==original.seam())continue;
+            var next=new Profile(seam,original.upper(),original.lower(),original.upperEast(),original.lowerEast(),original.railPort());
+            // Both paired skin resources are selected together by the existing
+            // roster(seam). Require actual complete root part union unchanged.
+            if(!westReturnRootParts(arm,next,work,highPort).equals(rootParts))throw new MineGradeCavity.Limit();
+            if(!highEastDepartureImpossible(arm,next,rootPoint,origin,legal,rootParts,stock,work,budget))return next;
+        }
+        return null;
+    }
     private static boolean necessaryRailDeparture(int arm,Profile profile,Point point,BlockPos origin,Rotation global,Box legal,List<Box> rootParts,EndpointStock stock,MineGradeCavity.Work work,ContinuationBudget budget,MineDryTerrainMemo dry){{
         for(var edge:edges(profile)){work.op();if(edge.id().equals("rail_gallery"))return necessaryRootEdge(arm,profile,edge,point,origin,global,legal,rootParts,stock,work,budget,dry);}
         return false;
@@ -294,7 +412,17 @@ final class MineGradeSolver {
             };
         }
     }
-    private static final class HighPreference {boolean offered;}
+    private static final class HighPreference {
+        final int port;
+        boolean offered;
+        final MineRaftPlan raft;
+        HighPreference(int port){this(port,null);}
+        HighPreference(int port,MineRaftPlan raft){
+            if((port==MineRaftPlan.PORT)!=(raft!=null))throw new MineGradeCavity.Limit();
+            this.port=port;
+            this.raft=raft;
+        }
+    }
     private static final class HighReservation {BlockPos armedOrigin;boolean reserved;}
     private static final class HighStop extends RuntimeException {}
     @FunctionalInterface private interface HighProbe {MineGradeLayout tryHigh();}
@@ -310,7 +438,7 @@ final class MineGradeSolver {
     private final int rootBodyEnd;
     private int eastBodyEnd,upperRejectedPrefix=-1;
     private MineGradeSolver(int arm,ChunkPos root,Rotation global,BlockPos origin,Box legal,List<Box> stock,Profile profile,MineGradeCavity.Work work,ContinuationBudget budget,MineDryTerrainMemo dryTerrain,MineGradeAdmission admission,HighPreference highPreference,HighProbe highProbe){
-        this.highProbe=highProbe;this.highPreference=highPreference;this.arm=arm;this.root=root;this.global=global;this.origin=origin;this.legal=legal;this.stock=stock;this.profile=profile;this.work=work;this.budget=budget;this.dryTerrain=Objects.requireNonNull(dryTerrain);this.admission=admission;this.index=new Occupied(stock,legal,budget);this.placed.put(Group.ROOT,new Pose(ZERO,Rotation.NONE));this.bodies.addAll(highPreference==null?parts(arm,profile,Group.ROOT,Rotation.NONE):westReturnRootParts(arm,profile,work));this.upperPort=highPreference==null?0:26;this.rootBodyEnd=bodies.size();index.append(bodies);
+        this.highProbe=highProbe;this.highPreference=highPreference;this.arm=arm;this.root=root;this.global=global;this.origin=origin;this.legal=legal;this.stock=stock;this.profile=profile;this.work=work;this.budget=budget;this.dryTerrain=Objects.requireNonNull(dryTerrain);this.admission=admission;this.index=new Occupied(stock,legal,budget);this.placed.put(Group.ROOT,new Pose(ZERO,Rotation.NONE));this.bodies.addAll(highPreference==null?parts(arm,profile,Group.ROOT,Rotation.NONE):westReturnRootParts(arm,profile,work,highPreference.port));this.upperPort=highPreference==null?0:highPreference.port;this.rootBodyEnd=bodies.size();index.append(bodies);
     }
     /** Exact conservative positive surface-route envelope. It is only a
      * preference for an authored port profile. Actual SurfaceRoute terrain,
@@ -356,10 +484,21 @@ final class MineGradeSolver {
             // Original fixed precharge covers up to 25 source parts; the
             // split adds one actual part to the arm0 roster. Charge only the
             // excess, preserving the old (including arm1) conservative floor.
-            long extra=upperPort==26?Math.max(0L,MineNetworkWing.canonical(arm).size()+7L-MineGradeAdmission.PARTS):0L;
+            long extra=0;
+            if(MineGradeLayout.splitRootPort(upperPort)){
+                // The bearing is read-only. Only the new column contributes
+                // another persisted part to the original source roster.
+                long fixed=MineGradeLayout.footingPort(upperPort)?8L:7L;
+                extra=Math.max(0L,MineNetworkWing.canonical(arm).size()+fixed-MineGradeAdmission.PARTS);
+            }
             admission.role(false,Math.addExact(admission.LAYOUT_ROLE,extra));
         }
-        var layout=(admission==null?MineGradeLayout.make(arm,profile.seam,profile.upper,profile.lower,mouth,profile.upperEast,profile.lowerEast,root,origin,global,placed,links,wetRail,wetRailVestibule,profile.railPort,true,upperPort):MineGradeLayout.makeProspective(arm,profile.seam,profile.upper,profile.lower,mouth,profile.upperEast,profile.lowerEast,root,origin,global,placed,links,wetRail,wetRailVestibule,profile.railPort,true,upperPort,admission.canonical())).orElse(null);
+        // A plan belongs to one charged representative. Never borrow an
+        // admission cached by a different search or manufacture it on load.
+        var raft=highPreference==null?null:highPreference.raft;
+        if((upperPort==MineRaftPlan.PORT)!=(raft!=null)
+                ||raft!=null&&(admission==null||admission.raft()!=raft))throw new MineGradeCavity.Limit();
+        var layout=(admission==null?MineGradeLayout.make(arm,profile.seam,profile.upper,profile.lower,mouth,profile.upperEast,profile.lowerEast,root,origin,global,placed,links,wetRail,wetRailVestibule,profile.railPort,true,upperPort):MineGradeLayout.makeProspective(arm,profile.seam,profile.upper,profile.lower,mouth,profile.upperEast,profile.lowerEast,root,origin,global,placed,links,wetRail,wetRailVestibule,profile.railPort,true,upperPort,admission.canonical(),raft)).orElse(null);
         if(layout==null){return null;}if(admission!=null&&!admission.admit(layout)){return null;}return layout;
     }
     private MineGradeLayout tryChoice(Group group,Choice choice,List<Box> roster,int depth,Set<Choice> seen){
@@ -418,6 +557,7 @@ final class MineGradeSolver {
         // origin, port and native template. Preserve seen/representative and
         // offer ordering; only an impossible duplicate can avoid a fresh node.
         if(group==Group.GRADE_UP&&admission!=null&&MineGradeLayout.raisedUpperPort(upperPort)
+                &&upperPort!=MineRaftPlan.PORT&&!MineGradeLayout.footingPort(upperPort)
                 &&(completedRaisedRootNegative&(1<<upperPort))!=0&&work.canAfford(2)
                 &&admission.priorityRootNegative(arm,origin,global,upperPort))return null;
         // Only the default upper aperture or lower shaft has no independent
@@ -439,7 +579,7 @@ final class MineGradeSolver {
             if(collisionEnvelope!=null){work.op();if(!collisionEnvelope.contains(cell))continue;}
             for(var b:moved){work.op();if(b.contains(cell)){if(r60Deferred){r60Attempted=true;chargeDeferredChoice(group,choice,roster,depth);}if(cachedNegative){work.node();}return null;}}
         }
-        if(admission!=null){if(group==Group.GRADE_UP&&!admission.rootRoleGate(arm,origin,global,legal,upperPort)){if(MineGradeLayout.raisedUpperPort(upperPort))completedRaisedRootNegative|=1<<upperPort;if(r60Deferred){r60Attempted=true;chargeDeferredChoice(group,choice,roster,depth);}
+        if(admission!=null){if(group==Group.GRADE_UP&&!admission.rootRoleGate(arm,origin,global,legal,upperPort)){if(MineGradeLayout.raisedUpperPort(upperPort)&&upperPort!=MineRaftPlan.PORT&&!MineGradeLayout.footingPort(upperPort))completedRaisedRootNegative|=1<<upperPort;if(r60Deferred){r60Attempted=true;chargeDeferredChoice(group,choice,roster,depth);}
             // The old root-role rejection is complete and still before every
             // body/index/route mutation for this particular candidate.
             if(highProbe!=null&&(upperPort==12||upperPort==13||upperPort==24)){
@@ -664,7 +804,7 @@ final class MineGradeSolver {
     }
     private MineGradeLayout priorityUpper(Group group,Rotation turn,List<Box> roster,int depth,Set<Choice> seen,Box dom,MineGradeCavity cavity,int slots,boolean highOnly){
         int offered=0;var target=MineGradeLayout.upperShaftPort(profile.upper);
-        for(int port:highOnly?new int[]{26}:priorityUpperPorts()){
+        for(int port:highOnly?new int[]{highPreference.port}:priorityUpperPorts()){
             if(offered>=slots||seen.size()>=MAX_REPRESENTATIVES-2)return null;
             work.op();
             if(!highOnly&&MineGradeLayout.raisedUpperPort(port)&&!allLowerUpperDeparturesWet(origin,global,budget,dryTerrain))continue;
@@ -687,6 +827,10 @@ final class MineGradeSolver {
                 if(admission.priorityShaftNegative(origin,global,group,profile.upper,profile.upperEast,q,turn))continue;
                 if(MineGradeLayout.raisedUpperPort(port)&&raisedUpperDepartureKnownWet(q,turn,port))continue;
                 if(!alternateUpperDepartureDry(q,turn,port))continue;
+                // Only a fully proved native shaft rejection may advance this
+                // single high offer to another member of the original finite
+                // candidate list. Keep every normal body/root/shaft gate.
+                if(highOnly&&admission.proveHighShaftNegative(origin,global,legal,group,profile.upper,profile.upperEast,q,turn))continue;
                 offered++;if(highOnly){if(highPreference==null||highPreference.offered)throw new MineGradeCavity.Limit();highPreference.offered=true;}var got=tryChoice(group,choice,roster,depth,seen);
                 if(got!=null)return got;
                 break; // one offered candidate per authored port in this priority
@@ -875,13 +1019,40 @@ final class MineGradeSolver {
         work.node();if(!used.add(point))throw new MineGradeCavity.Limit();consumed[0]=true;
         // New exact union, new full departure proofs. Never read or publish
         // an old rectangular cache entry for this alternative.
+        // The fixed high root has already consumed its single representative.
+        // Only complete geometric absence permits choosing another existing
+        // paired skin seam; unknown is never a reusable negative certificate.
+        // Keep the already charged, immovable high root. Only its local
+        // foundation can grow, after exact current native support checks.
+        int highPort=admission.selectHighFooting(arm,origin,turn,legal);
+        var raft=highPort==MineRaftPlan.PORT?admission.raft():null;
+        if(highPort==MineRaftPlan.PORT&&raft==null)throw new MineGradeCavity.Limit();
+        if(highPort!=26){
+            work.op();
+            if((highPort!=MineRaftPlan.PORT&&!MineGradeLayout.footingPort(highPort))||
+                    !MineGradeLayout.upperRootPort(26).equals(MineGradeLayout.upperRootPort(highPort)))
+                throw new MineGradeCavity.Limit();
+            var refined=westReturnRootParts(arm,profile,work,highPort);
+            if(refined.size()!=rootParts.size()+1)throw new MineGradeCavity.Limit();
+            for(int i=0;i<rootParts.size();i++){
+                work.op();
+                if(!rootParts.get(i).equals(refined.get(i)))throw new MineGradeCavity.Limit();
+            }
+            var reserve=refined.get(rootParts.size());
+            if(!legal.contains(p(reserve.x0(),reserve.y0(),reserve.z0()))||
+               !legal.contains(p(reserve.x1(),reserve.y1(),reserve.z1()))||
+               endpointStock.intersects(reserve.translate(point)))return null;
+            rootParts=refined;
+        }
+        profile=highEastProfile(arm,highPort,profile,point,origin,turn,legal,rootParts,endpointStock,work,budget);
+        if(profile==null)return null;
         if(!necessaryRootDeparture(arm,profile,point,origin,turn,legal,rootParts,endpointStock,work,budget,dryTerrain))return null;
         if(necessaryOtherRootDepartures(arm,profile,point,origin,turn,legal,rootParts,endpointStock,work,budget,dryTerrain,true)!=OTHER_ROOT_CLEAR)return null;
-        var high=new HighPreference();
+        var high=raft==null?new HighPreference(highPort):new HighPreference(highPort,raft);
         for(int port=0;port<=MineRailBypass.MAX_PORT;port++){
             work.op();var selected=profile.withRail(port);
             // Rail alternatives must not silently change the searched root union.
-            if(!westReturnRootParts(arm,selected,work).equals(rootParts))throw new MineGradeCavity.Limit();
+            if(!westReturnRootParts(arm,selected,work,highPort).equals(rootParts))throw new MineGradeCavity.Limit();
             if(!necessaryRailDeparture(arm,selected,point,origin,turn,legal,rootParts,endpointStock,work,budget,dryTerrain))continue;
             var stock=initialStock.stream().map(b->b.translate(minus(point))).toList();
             var alternative=new MineGradeSolver(arm,root,turn,origin,legal,stock,selected,work,budget,dryTerrain,admission,high,null);

@@ -89,6 +89,11 @@ final class MineDryTerrainMemo implements AutoCloseable {
     }
     boolean matches(Structure.GenerationContext other){return context==other&&!unavailable;}
     private IllegalStateException unknown(){unavailable=true;return new IllegalStateException("bounded Mine dry terrain unavailable");}
+    /** Optional negative evidence only: no native call or cache mutation. */
+    NoiseColumn peekExistingColumn(int x,int z){
+        if(unavailable||x<envelope.x0()||x>envelope.x1()||z<envelope.z0()||z>envelope.z1())return null;
+        return columns.get(ChunkPos.asLong(x,z));
+    }
     NoiseColumn column(int x,int z){
         if(unavailable||x<envelope.x0()||x>envelope.x1()||z<envelope.z0()||z>envelope.z1())throw unknown();
         long key=ChunkPos.asLong(x,z);var hit=columns.get(key);if(hit!=null)return hit;

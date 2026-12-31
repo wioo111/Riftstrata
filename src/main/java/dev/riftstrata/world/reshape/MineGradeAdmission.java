@@ -116,7 +116,8 @@ final class MineGradeAdmission {
   if(before==null||!before.verified())return false;
   work().op();if(context.structureTemplateManager().get(new ResourceLocation(asset)).orElse(null)!=before.template()){
    throw new MineGradeCavity.Limit();}
-  if(port==26){var rear=templateProofs.get(MineGradeLayout.upperReturnAsset(arm));work().op();if(rear==null||!rear.verified()||context.structureTemplateManager().get(new ResourceLocation(MineGradeLayout.upperReturnAsset(arm))).orElse(null)!=rear.template())throw new MineGradeCavity.Limit();}
+  if(MineGradeLayout.splitRootPort(port)){var rear=templateProofs.get(MineGradeLayout.upperReturnAsset(arm));work().op();if(rear==null||!rear.verified()||context.structureTemplateManager().get(new ResourceLocation(MineGradeLayout.upperReturnAsset(arm))).orElse(null)!=rear.template())throw new MineGradeCavity.Limit();}
+  if(MineGradeLayout.footingPort(port)){var name=MineGradeLayout.footingAsset(port);var footing=templateProofs.get(name);work().op();if(footing==null||!footing.verified()||context.structureTemplateManager().get(new ResourceLocation(name)).orElse(null)!=footing.template())throw new MineGradeCavity.Limit();}
   return true;
  }
  boolean priorityWetRootNegative(int arm,BlockPos origin,Rotation turn,int port){
@@ -146,10 +147,146 @@ final class MineGradeAdmission {
   }
   return p->{var row=merged.get(p);return row==null||row.tagged()?null:row.state();};
  }
+ /** A native column candidate only. Final foreign/stock/route protection is
+  * still checked by the existing Solver and prospective/transfer leaf.
+  * The selected depth counts the wet original anchor and negative wet rows;
+  * its bottom template block is the first dry bearing, and the next block
+  * below remains an independent read-only bearing witness. */
+ private record RaftAuthority(int arm,BlockPos origin,Rotation turn,Box legal,MineRaftPlan plan){}
+ private RaftAuthority selectedRaft;
+ MineRaftPlan raft(){return selectedRaft==null?null:selectedRaft.plan();}
+ int selectHighFooting(int arm,BlockPos origin,Rotation turn,Box legal){
+  checkPhase(false);selectedRaft=null;
+  var selected=highFootingChoice(arm,origin,turn,legal);
+  if(selected.plan()!=null)selectedRaft=new RaftAuthority(arm,origin.immutable(),turn,legal,selected.plan());
+  return selected.port();
+ }
+ private record HighFootingChoice(int port,MineRaftPlan plan){}
+ private static HighFootingChoice originalHigh(){return new HighFootingChoice(26,null);}
+ /** Exactly the existing anchor observations. A second source-water anchor
+  * can request only the shared bounded multi-column proof, without moving
+  * the root, reserving a further representative or increasing a cap. */
+ private HighFootingChoice highFootingChoice(int arm,BlockPos origin,Rotation turn,Box legal){
+  if(arm<0||arm>1)throw new MineGradeCavity.Limit();
+  var anchorStates=new HashMap<BlockPos,BlockState>();var anchorColumns=new HashMap<BlockPos,NoiseColumn>();
+  BlockPos selected=null;NoiseColumn selectedColumn=null;int wet=0;
+  for(var p:MineRaisedClosure.roster(26)){
+   work().op();if(!MineRaisedClosure.isAnchor(26,p))continue;
+   var q=world(p,origin,turn);if(!bounds(p,q,legal))return originalHigh();
+   row(false);support(false);var col=column(q.getX(),q.getZ());var state=col.getBlock(q.getY());
+   if(state==null)return originalHigh();
+   if(anchorStates.putIfAbsent(p.immutable(),state)!=null)throw new MineGradeCavity.Limit();
+   anchorColumns.put(p.immutable(),col);
+   if(state.getFluidState().isEmpty())continue;
+   if(!MineFooting.sourceWater(state))return originalHigh();
+   wet++;if(wet==1){selected=p.immutable();selectedColumn=col;}
+  }
+  if(wet==0)return originalHigh();
+  if(wet==1){
+   if(!MineRaisedClosure.supportState(26,selected,Blocks.DEEPSLATE_BRICKS.defaultBlockState()))return originalHigh();
+   var anchorWorld=world(selected,origin,turn);var tile=new ChunkPos(anchorWorld);
+   for(int depth=1;depth<=7;depth++){
+    work().op();var p=selected.below(depth);var q=world(p,origin,turn);
+    if(!bounds(p,q,legal)||!tile.equals(new ChunkPos(q)))return originalHigh();
+    row(false);support(false);var state=selectedColumn.getBlock(q.getY());
+    if(state==null)return originalHigh();
+    if(MineFooting.sourceWater(state))continue;
+    if(!nativeFootingBearing(state,q,true))return originalHigh();
+    var below=p.below();var bearing=world(below,origin,turn);
+    work().op();if(!bounds(below,bearing,legal)||!tile.equals(new ChunkPos(bearing)))return originalHigh();
+    row(false);support(false);var bed=selectedColumn.getBlock(bearing.getY());
+    if(!nativeFootingBearing(bed,bearing,false))return originalHigh();
+    return new HighFootingChoice(MineGradeLayout.makeFootingPort(selected,depth),null);
+   }
+   return originalHigh();
+  }
+  var anchors=MineRaftPlan.anchors();if(anchors.size()!=28||anchorStates.size()!=28)throw new MineGradeCavity.Limit();
+  var cols=new ArrayList<List<BlockState>>();var worldAnchors=new ArrayList<BlockPos>();
+  for(var local:anchors){
+   work().op();var level=anchorStates.get(local);var column=anchorColumns.get(local);if(level==null||column==null)throw new MineGradeCavity.Limit();
+   var at=world(local,origin,turn);worldAnchors.add(at.immutable());
+   var states=new ArrayList<BlockState>();states.add(level);
+   if(!level.getFluidState().isEmpty()){
+    var tile=new ChunkPos(at);boolean complete=false;
+    for(int depth=1;depth<=7;depth++){
+     work().op();var p=local.below(depth);var q=world(p,origin,turn);
+     if(!bounds(p,q,legal)||!tile.equals(new ChunkPos(q)))return originalHigh();
+     row(false);support(false);var state=column.getBlock(q.getY());if(state==null)return originalHigh();states.add(state);
+     if(MineFooting.sourceWater(state))continue;
+     // The first natural dry contact and its lower witness are read-only.
+     // The shared rule distinguishes a stable column from the single
+     // laterally supported void case and accepts no unknown material.
+     if(!MineFooting.nativeBearing(state,q))return originalHigh();
+     var below=p.below();var bearing=world(below,origin,turn);
+     work().op();if(!bounds(below,bearing,legal)||!tile.equals(new ChunkPos(bearing)))return originalHigh();
+     row(false);support(false);var bed=column.getBlock(bearing.getY());if(bed==null)return originalHigh();states.add(bed);complete=true;break;
+    }
+    if(!complete)return originalHigh();
+   }
+   cols.add(List.copyOf(states));
+  }
+  // Existing operation ledger also pays a conservative upper bound for
+  // shared rule work: five roster passes for correspondence, one inspect
+  // and one decode, up to four neighbour index scans, two bearing checks
+  // per anchor; each row can be visited twice (null check and water prefix).
+  for(int i=MineRaftPlan.inspectionUnits(cols);i>0;i--)work().op();
+  var plan=MineRaftPlan.inspect(List.copyOf(cols),List.copyOf(worldAnchors));
+  return plan.isPresent()?new HighFootingChoice(MineRaftPlan.PORT,plan.get()):originalHigh();
+ }
+ private int nativeFootingPort(int arm,BlockPos origin,Rotation turn,Box legal){
+  if(arm<0||arm>1)throw new MineGradeCavity.Limit();
+  BlockPos selected=null;NoiseColumn selectedColumn=null;
+  // The actual legacy roster is canonical and independent of world seed.
+  for(var p:MineRaisedClosure.roster(26)){
+   work().op();if(!MineRaisedClosure.isAnchor(26,p))continue;
+   var q=world(p,origin,turn);if(!bounds(p,q,legal))return 26;
+   row(false);support(false);var col=column(q.getX(),q.getZ());var nativeState=col.getBlock(q.getY());
+   if(nativeState==null)return 26;
+   // Preserve every ordinary original dry anchor. Only the exact single
+   // authored full-brick wet anchor may opt into the new v5 footprint.
+   if(nativeState.getFluidState().isEmpty())continue;
+   if(selected!=null||!MineRaisedClosure.supportState(26,p,Blocks.DEEPSLATE_BRICKS.defaultBlockState())||!MineFooting.sourceWater(nativeState))return 26;
+   selected=p.immutable();selectedColumn=col;
+  }
+  if(selected==null)return 26;
+  var anchorWorld=world(selected,origin,turn);var tile=new ChunkPos(anchorWorld);
+  for(int depth=1;depth<=7;depth++){
+   work().op();var p=selected.below(depth);var q=world(p,origin,turn);
+   if(!bounds(p,q,legal)||!tile.equals(new ChunkPos(q)))return 26;
+   row(false);support(false);var state=selectedColumn.getBlock(q.getY());
+   if(state==null)return 26;
+   if(MineFooting.sourceWater(state))continue;
+   if(!nativeFootingBearing(state,q,true))return 26;
+   // This natural block is the dry authored contact (must be safe to
+   // replace in the existing writer), not permission to consume -d-1.
+   var below=p.below();var bearing=world(below,origin,turn);
+   work().op();if(!bounds(below,bearing,legal)||!tile.equals(new ChunkPos(bearing)))return 26;
+   row(false);support(false);var bed=selectedColumn.getBlock(bearing.getY());
+   if(!nativeFootingBearing(bed,bearing,false))return 26;
+   return MineGradeLayout.makeFootingPort(selected,depth);
+  }
+  return 26; // no finite supported column proved
+ }
+ private static boolean nativeFootingBearing(BlockState state,BlockPos at,boolean writable){
+  // Shared exact modular native bearing classifier; a bedrock read-only
+  // contact can carry load, but cannot become a new writable foot.
+  return MineFooting.nativeBearing(state,at)&&(!writable||!state.is(Blocks.BEDROCK));
+ }
+ private boolean footingTemplate(int port){
+  int depth=MineGradeLayout.footingDepth(port);var asset=MineGradeLayout.footingAsset(port);
+  return templateProof(asset,t->{
+   var actual=rows(t,new Vec3i(1,depth,1),n->authored(false,n));
+   if(actual==null||actual.rows().size()!=depth||!actual.entities().isEmpty())return false;
+   for(int y=0;y<depth;y++){authored(false,1);var r=actual.rows().get(new BlockPos(0,y,0));
+    if(r==null||r.tagged()||!r.state().equals(Blocks.DEEPSLATE_BRICKS.defaultBlockState()))return false;
+   }
+   return true;
+  });
+ }
  boolean rootRoleGate(int arm,BlockPos origin,Rotation turn,Box legal,int port){
   if(port==0){return true;}
   var asset=MineGradeLayout.upperRootAsset(arm,port);
-  if(port==26){
+  if(MineGradeLayout.splitRootPort(port)){
    var rearAsset=MineGradeLayout.upperReturnAsset(arm);
    work().op();var front=context.structureTemplateManager().get(new ResourceLocation(asset)).orElse(null);
    work().op();var rear=context.structureTemplateManager().get(new ResourceLocation(rearAsset)).orElse(null);
@@ -161,7 +298,7 @@ final class MineGradeAdmission {
     if(templateProofs.size()>6||front==null||rear==null||front==rear)throw new MineGradeCavity.Limit();
     var merged=splitRootRows(arm,front,rear,n->authored(false,n));
     if(merged==null)throw new MineGradeCavity.Limit();
-    var boundary=MineRaisedClosure.boundary(port,merged,n->role(false,n));
+    var boundary=MineRaisedClosure.boundary(26,merged,n->role(false,n));
     if(boundary.isEmpty())throw new MineGradeCavity.Limit();
     work().op();if(context.structureTemplateManager().get(new ResourceLocation(asset)).orElse(null)!=front)throw new MineGradeCavity.Limit();
     work().op();if(context.structureTemplateManager().get(new ResourceLocation(rearAsset)).orElse(null)!=rear)throw new MineGradeCavity.Limit();
@@ -170,24 +307,68 @@ final class MineGradeAdmission {
   }else if(!templateProof(asset,t->{var rows=rows(t,new Vec3i(10,11,23),n->authored(false,n));if(rows==null||rows.rows().size()!=2530||rows.entities().size()!=(arm==0?1:0))return false;
    authored(false,rows.rows().size());for(var e:rows.rows().entrySet()){var r=e.getValue();if(r.state().is(Blocks.STRUCTURE_VOID)||r.state().is(Blocks.STRUCTURE_BLOCK)||r.state().is(Blocks.JIGSAW))return false;if(r.tagged()!=e.getKey().equals(new BlockPos(3,1,17)))return false;if(r.tagged()&&(!r.state().is(Blocks.BARREL)||!r.tag().getAllKeys().equals(Set.of("id","LootTable"))||!r.tag().getString("id").equals("minecraft:barrel")||!r.tag().getString("LootTable").equals("riftstrata:chests/wilderness/mine")))return false;}
    if(arm==0){var e=rows.entities().getCompound(0);var q=e.getList("blockPos",Tag.TAG_INT);var pos=e.getList("pos",Tag.TAG_DOUBLE);var tag=e.getCompound("nbt");if(q.size()!=3||q.getInt(0)!=7||q.getInt(1)!=1||q.getInt(2)!=9||pos.size()!=3||pos.getDouble(0)!=7.5||pos.getDouble(1)!=1||pos.getDouble(2)!=9.5||!tag.getAllKeys().equals(Set.of("id","PersistenceRequired"))||!tag.getString("id").equals("riftstrata:silent_miner")||!tag.contains("PersistenceRequired",Tag.TAG_BYTE)||tag.getByte("PersistenceRequired")!=1)return false;}
-   java.util.function.Function<BlockPos,BlockState> src=p->{var r=rows.rows().get(p);return r==null||r.tagged()?null:r.state();};if(!AdaptiveSurfacePiece.upperApertureRows(port,src,n->role(false,n)))return false;var boundary=MineRaisedClosure.boundary(port,src,n->role(false,n));if(boundary.isEmpty())return false;rootShellBoundaries.put(asset,boundary.get());return true;})){if((port==25||port==26))throw new MineGradeCavity.Limit();return true;}
-  work().op();var key=new RootKey(origin.immutable(),turn,arm,port);var hit=rootMemo.get(key);if(hit!=null){return hit==RootResult.CLEAR;}
-  var rr=rootRoles.get(port);if(rr==null){var build=new ArrayList<BlockPos>();for(int x=0;x<10;x++)for(int y=0;y<11;y++)for(int z=0;z<23;z++){work().op();var p=new BlockPos(x,y,z);if(MineGradeLayout.upperDrySource(port,p))build.add(p);}rr=List.copyOf(build);rootRoles.put(port,rr);}
-  for(var p:rr){work().op();if(!bounds(p,world(p,origin,turn),legal)){if((port==25||port==26))throw new MineGradeCavity.Limit();return true;}}
-  var boundary=rootShellBoundaries.get(asset);if(boundary==null){if((port==25||port==26))throw new MineGradeCavity.Limit();return true;}
-  if((port==24||(port==25||port==26))&&!MineRaisedClosure.sameClip(port,new BlockPos(3,MineGradeLayout.upperFloor(port),22),boundary,p->world(p,origin,turn),n->work().op())){if((port==25||port==26))throw new MineGradeCavity.Limit();return true;}
+   java.util.function.Function<BlockPos,BlockState> src=p->{var r=rows.rows().get(p);return r==null||r.tagged()?null:r.state();};if(!AdaptiveSurfacePiece.upperApertureRows(port,src,n->role(false,n)))return false;var boundary=MineRaisedClosure.boundary(port,src,n->role(false,n));if(boundary.isEmpty())return false;rootShellBoundaries.put(asset,boundary.get());return true;})){if(MineGradeLayout.highPorchPort(port))throw new MineGradeCavity.Limit();return true;}
+  String boundaryKey=asset;
+  if(MineGradeLayout.footingPort(port)){
+   if(!footingTemplate(port))throw new MineGradeCavity.Limit();
+   // Independent exact proof of the combined authored roles. These
+   // identities were checked above; the new column has only verified,
+   // untagged, identical full-brick rows. No inferred terrain or source row.
+   boundaryKey=asset+"#"+port;
+   if(!rootShellBoundaries.containsKey(boundaryKey)){
+    var front=templateProofs.get(asset);var rear=templateProofs.get(MineGradeLayout.upperReturnAsset(arm));
+    if(front==null||rear==null||!front.verified()||!rear.verified())throw new MineGradeCavity.Limit();
+    var original=splitRootRows(arm,front.template(),rear.template(),n->authored(false,n));
+    if(original==null)throw new MineGradeCavity.Limit();
+    var anchor=MineGradeLayout.footingAnchor(port);int depth=MineGradeLayout.footingDepth(port);
+    java.util.function.Function<BlockPos,BlockState> exactSource=p->p.getY()<0&&p.getY()>=-depth&&p.getX()==anchor.getX()&&p.getZ()==anchor.getZ()?Blocks.DEEPSLATE_BRICKS.defaultBlockState():original.apply(p);
+    var actualBoundary=MineRaisedClosure.boundary(port,exactSource,n->role(false,n));
+    if(actualBoundary.isEmpty()||!actualBoundary.get().equals(rootShellBoundaries.get(asset)))throw new MineGradeCavity.Limit();
+    rootShellBoundaries.put(boundaryKey,actualBoundary.get());
+   }
+  }
+  MineRaftPlan raft=null;java.util.function.Function<BlockPos,BlockState> raftSource=null;
+  if(port==MineRaftPlan.PORT){
+   work().op();var selected=selectedRaft;
+   if(selected==null||selected.arm()!=arm||!selected.origin().equals(origin)||selected.turn()!=turn||!selected.legal().equals(legal))return false;
+   var now=highFootingChoice(arm,origin,turn,legal);
+   if(now.port()!=port||now.plan()==null||!Arrays.equals(selected.plan().depths(),now.plan().depths()))return false;
+   raft=selected.plan(); // Never replace the instance held by the high-root solver.
+   var front=templateProofs.get(asset);var rear=templateProofs.get(MineGradeLayout.upperReturnAsset(arm));
+   if(front==null||rear==null||!front.verified()||!rear.verified())throw new MineGradeCavity.Limit();
+   raftSource=splitRootRows(arm,front.template(),rear.template(),n->authored(false,n));
+   if(raftSource==null)throw new MineGradeCavity.Limit();
+   for(var p:MineRaftPlan.anchors()){
+    work().op();role(false,1);if(!MineRaisedClosure.supportState(26,p,raftSource.apply(p)))throw new MineGradeCavity.Limit();
+   }
+  }
+  work().op();var key=new RootKey(origin.immutable(),turn,arm,port);var hit=port==MineRaftPlan.PORT?null:rootMemo.get(key);if(hit!=null){return hit==RootResult.CLEAR;}
+  if(MineGradeLayout.footingPort(port)&&nativeFootingPort(arm,origin,turn,legal)!=port)return false;
+  var rr=rootRoles.get(port);if(rr==null){
+   var build=new ArrayList<BlockPos>();
+   if(MineGradeLayout.footingPort(port)){
+    for(var p:MineHighPorch.sourceRows(port)){work().op();if(!MineGradeLayout.upperDrySource(port,p))throw new MineGradeCavity.Limit();build.add(p.immutable());}
+    build.sort((a,b)->{work().op();return ORDER.compare(a,b);});
+   }else for(int x=0;x<10;x++)for(int y=0;y<11;y++)for(int z=0;z<23;z++){work().op();var p=new BlockPos(x,y,z);if(MineGradeLayout.upperDrySource(port,p))build.add(p);}
+   rr=List.copyOf(build);rootRoles.put(port,rr);
+  }
+  for(var p:rr){work().op();if(!bounds(p,world(p,origin,turn),legal)){if(MineGradeLayout.highPorchPort(port))throw new MineGradeCavity.Limit();return true;}}
+  var boundary=rootShellBoundaries.get(boundaryKey);if(boundary==null){if(MineGradeLayout.highPorchPort(port))throw new MineGradeCavity.Limit();return true;}
+  if((port==24||MineGradeLayout.highPorchPort(port))&&!MineRaisedClosure.sameClip(port,new BlockPos(3,MineGradeLayout.upperFloor(port),22),boundary,p->world(p,origin,turn),n->work().op())){if(MineGradeLayout.highPorchPort(port))throw new MineGradeCavity.Limit();return true;}
   boolean ok=true,wetAir=false;var shellWet=new HashSet<BlockPos>();var shellDry=new HashSet<BlockPos>();var boundaryDry=new HashSet<BlockPos>();
   for(var p:rr){work().op();var q=world(p,origin,turn);row(false);var nativeState=column(q.getX(),q.getZ()).getBlock(q.getY());
-   if(nativeState.getFluidState().isEmpty()){if(MineRaisedClosure.cell(port,p)||(port==25||port==26)&&MineRaisedClosure.isAnchor(port,p))shellDry.add(p.immutable());if(boundary.contains(p))boundaryDry.add(p.immutable());continue;}
+   if(nativeState.getFluidState().isEmpty()){if(MineRaisedClosure.cell(port,p)||MineGradeLayout.highPorchPort(port)&&MineRaisedClosure.isAnchor(port,p))shellDry.add(p.immutable());if(boundary.contains(p))boundaryDry.add(p.immutable());continue;}
    // The shared exact authored proof is already bound above. Wet AIR,
    // stair, collar, non-solid rows and non-source water remain negative.
-   if((port!=26||!boundary.contains(p))&&MineRaisedClosure.permits(port,p,Blocks.DEEPSLATE_BRICKS.defaultBlockState(),nativeState)&&(!shellWet.isEmpty()||MineRaisedClosure.sameClip(port,p,boundary,q0->world(q0,origin,turn),n->work().op()))){shellWet.add(p.immutable());continue;}
+   if(raft!=null&&MineRaisedClosure.isAnchor(26,p)&&!boundary.contains(p)&&MineRaisedClosure.raftAnchorWet(raft,p,raftSource.apply(p),nativeState)){shellWet.add(p.immutable());continue;}
+   if((!MineGradeLayout.splitRootPort(port)||!boundary.contains(p))&&MineRaisedClosure.permits(port,p,Blocks.DEEPSLATE_BRICKS.defaultBlockState(),nativeState)&&(!shellWet.isEmpty()||MineRaisedClosure.sameClip(port,p,boundary,q0->world(q0,origin,turn),n->work().op()))){shellWet.add(p.immutable());continue;}
    wetAir=(port==12||port==13||port==24)&&oldMandatoryAir(port,p)&&MineShaftConservation.pureSourceWater(nativeState);ok=false;break;
   }
-  if(ok&&(!shellWet.isEmpty()||port==24||(port==25||port==26))){
+  if(ok&&(!shellWet.isEmpty()||port==24||MineGradeLayout.highPorchPort(port))){
    // One bounded joint proof after original role scan. Anchor XZ is
    // already in the observed shell; only original bounded column rows.
    for(var p:MineRaisedClosure.roster(port))if(MineRaisedClosure.isAnchor(port,p)&&!shellDry.contains(p)){
+    if(raft!=null&&MineRaisedClosure.isAnchor(26,p)&&shellWet.contains(p)){work().op();continue;}
     work().op();var q=world(p,origin,turn);if(!bounds(p,q,legal)){ok=false;break;}
     work().op();row(false);var nativeState=column(q.getX(),q.getZ()).getBlock(q.getY());
     if(!nativeState.getFluidState().isEmpty()){ok=false;break;}
@@ -201,9 +382,9 @@ final class MineGradeAdmission {
     if(!nativeState.getFluidState().isEmpty()){ok=false;break;}
     boundaryDry.add(p.immutable());
    }
-   if(ok&&!MineRaisedClosure.drySupports(port,shellWet,shellDry,boundary,boundaryDry,n->work().op()))ok=false;
+   if(ok&&!(raft==null?MineRaisedClosure.drySupports(port,shellWet,shellDry,boundary,boundaryDry,n->work().op()):MineRaisedClosure.drySupports(port,shellWet,shellDry,boundary,boundaryDry,n->work().op(),raft)))ok=false;
   }
-  if(rootMemo.size()<MAX_NODES)rootMemo.put(key,ok?RootResult.CLEAR:wetAir?RootResult.WET_AIR:RootResult.REJECT);return ok;
+  if(port!=MineRaftPlan.PORT&&rootMemo.size()<MAX_NODES)rootMemo.put(key,ok?RootResult.CLEAR:wetAir?RootResult.WET_AIR:RootResult.REJECT);return ok;
  }
  /** Negative hint only: the exact original shaft gate must still reread
   * its manager identity and return the certified cached false before this
@@ -229,14 +410,42 @@ final class MineGradeAdmission {
   var asset=MineShaftConservation.asset(h,east,true);if(!templateProofs.containsKey(asset))authored(false,12L*49*h+2L*104+6L*104+28L*29+2L*(h+20)*4+4L*84);var profile=MineShaftConservation.profile(h,east);
   if(!templateProof(asset,t->{var rows=rows(t,new Vec3i(7,h,7),n->authored(false,n));if(rows==null||!rows.entities().isEmpty()||!rows.rows().keySet().equals(profile.rows().keySet()))return false;authored(false,profile.rows().size());for(var e:profile.rows().entrySet()){var actual=rows.rows().get(e.getKey());if(actual.tagged()||!actual.state().equals(e.getValue()))return false;}return true;})){return true;}
   work().op();var key=new ShaftKey(origin.immutable(),global,group,h,east,delta,turn);var hit=shaftMemo.get(key);if(hit!=null){return hit;}
+  return scanShaftRoles(origin,global,legal,group,h,east,delta,turn,asset,profile,key,true);
+ }
+ /** High-porch preference only. An existing verified source identity is
+  * required; absence or unverified source cannot prove a wet rejection.
+  * Speculation never publishes a positive shaft memo or consumes a new
+  * template identity slot. The ordinary gate remains mandatory on offer. */
+ boolean proveHighShaftNegative(BlockPos origin,Rotation global,Box legal,Group group,int h,boolean east,Point delta,Rotation turn){
+  if(group!=Group.GRADE_UP||!work().canAfford(2L+2L*49*h)||rows[0]>250000L-49L*h)return false;
+  work().op();var asset=MineShaftConservation.asset(h,east,true);var proof=templateProofs.get(asset);
+  if(proof==null||!proof.verified())return false;
+  work().op();if(context.structureTemplateManager().get(new ResourceLocation(asset)).orElse(null)!=proof.template())throw new MineGradeCavity.Limit();
+  var key=new ShaftKey(origin.immutable(),global,group,h,east,delta,turn);var hit=shaftMemo.get(key);
+  if(hit!=null)return !hit;
+  // Do not repeat expensive speculative negative scans if no memo entry fits.
+  if(shaftMemo.size()>=MAX_NODES)return false;
+  var profile=MineShaftConservation.profile(h,east);
+  return !scanShaftRoles(origin,global,legal,group,h,east,delta,turn,asset,profile,key,false);
+ }
+ /** Identical original row ordering, bounds, water permissions and charging.
+  * Unknown bounds retain the original non-negative meaning. */
+ private boolean scanShaftRoles(BlockPos origin,Rotation global,Box legal,Group group,int h,boolean east,Point delta,Rotation turn,String asset,MineShaftConservation.Profile profile,ShaftKey key,boolean rememberClear){
   var part=new Part(group==Group.GRADE_UP?"grade_upper":"grade_lower",asset,group,new Point(0,0,0),delta,new Point(7,h,7),turn);var selected=new MineShaftConservation.Selected(part,profile);
   var rr=new ArrayList<BlockPos>(profile.rows().keySet());rr.sort(ORDER);ChunkPos tile=null;boolean same=true;
   for(var p:rr){work().op();var at=selected.at(p);var q=world(at,origin,global);if(!bounds(at,q,legal)){return true;}var k=new ChunkPos(q);if(tile==null)tile=k;else if(!tile.equals(k))same=false;}
-  boolean ok=true;for(var p:rr){work().op();var at=selected.at(p);var q=world(at,origin,global);row(false);var nativeState=column(q.getX(),q.getZ()).getBlock(q.getY());if(nativeState.getFluidState().isEmpty())continue;var authored=profile.rows().get(p);
+  boolean ok=true;for(var p:rr){work().op();var at=selected.at(p);var q=world(at,origin,global);
+   // Optional negative proof reads only previously cached native columns,
+   // in the original row order. A missing prefix cell leaves the ordinary
+   // offer authoritative and never poisons or expands the terrain memo.
+   NoiseColumn nativeColumn;
+   if(rememberClear){row(false);nativeColumn=column(q.getX(),q.getZ());}
+   else{nativeColumn=terrain.peekExistingColumn(q.getX(),q.getZ());if(nativeColumn==null)return true;row(false);}
+   var nativeState=nativeColumn.getBlock(q.getY());if(nativeState.getFluidState().isEmpty())continue;var authored=profile.rows().get(p);
    if(MineShaftConservation.sourceWaterOuterBrick(selected,at,authored,nativeState))continue;
    if(same&&Blocks.AIR.defaultBlockState().equals(authored)&&profile.drainage().interiorAir().contains(p)&&MineShaftConservation.pureSourceWater(nativeState))continue;
    ok=false;break;}
-  if(shaftMemo.size()<MAX_NODES)shaftMemo.put(key,ok);return ok;
+  if((rememberClear||!ok)&&shaftMemo.size()<MAX_NODES)shaftMemo.put(key,ok);return ok;
  }
  boolean admit(MineGradeLayout layout){if(accepted!=null||consumed||transferAllowed)throw new MineGradeCavity.Limit();try{checkTemplateIdentities();var result=leaf.evaluate(layout,this);checkTemplateIdentities();if(result==null||result.plan()==null)throw new MineGradeCavity.Limit();var status=result.plan().status();switch(status){
   case ABSENT:return false;case UNKNOWN:throw new MineGradeCavity.Limit();case COMPLETE:if(result.source()==null||result.layout()==null||!result.layout().isGrade()||result.layout().grade()!=layout)throw new MineGradeCavity.Limit();acceptedLayout=layout;accepted=result;return true;default:throw new MineGradeCavity.Limit();

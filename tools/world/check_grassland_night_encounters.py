@@ -92,12 +92,37 @@ def modifier_contract():
             'if(uniqueOwnedIndex(rows,wraith)>=0&&rows.stream().noneMatch(row->row.type==dog.type))',
             'rows.add(dog);',
             'if(wraithIndex<0||dogIndex<0)',
-            'rows.removeIf(row->row==dog);',
-            'rows.set(wraithIndex,new SpawnerData(wraith.type,72,1,1));',
+            'rows.removeIf(row->row==dog||row==watchman);',
+            'rows.set(wraithIndex,watchmanAllowed?budget:new SpawnerData(wraith.type,72,1,1));',
             'dog=new SpawnerData(WildCreatures.CORPSE_DOG.get(),60,1,1);',
         ):assert wanted in s,wanted
-        for forbidden in ('@SubscribeEvent','MobSpawnEvent','kill(','discard(','getEntities(','getChunk(','SavedData'):
+        # The one explicitly scoped native pre-draw hook may split only the
+        # exact owned wraith budget, never post-filter a generated entity.
+        callback='@SubscribeEvent(priority=EventPriority.LOWEST)'+chr(10)+'    public static void candidates(LevelEvent.PotentialSpawns event){'
+        assert s.count('@SubscribeEvent')==1 and s.count('LevelEvent.PotentialSpawns')==1 and callback in s
+        for forbidden in ('MobSpawnEvent','kill(','discard(','getEntities(','getChunk(','SavedData','addFreshEntity(','setResult(','removeEntity(','getAllEntities(','getChunkAt('):
             assert forbidden not in s
+        runtime=s.split(callback,1)[1]
+        for wanted in (
+            'if(event.getMobCategory()!=MobCategory.MONSTER',
+            '||!(event.getLevel() instanceof ServerLevel level)',
+            '||!level.getServer().isSameThread()||!level.dimension().equals(Level.OVERWORLD)',
+            '||!level.isNight())return;',
+            'if(owned!=null)return;',
+            'if(owned==null||uniqueOwnedIndex(rows,owned)<0)return;',
+            'for(var row:rows)if(row.type==owned.watchman.type)return;',
+            'if(level.getChunkSource().getChunkNow(pos.getX()>>4,pos.getZ()>>4)==null',
+            '||!level.canSeeSky(pos))return;',
+            'if(event.removeSpawnerData(owned)){',
+            'event.addSpawnerData(owned.wraith);','event.addSpawnerData(owned.watchman);',
+        ):assert wanted in runtime,wanted
+        assert runtime.index('||!level.isNight())return;')<runtime.index('event.getSpawnerDataList()')
+        assert runtime.index('||!level.canSeeSky(pos))return;')<runtime.index('event.removeSpawnerData(owned)')
+        assert runtime.count('event.removeSpawnerData(')==1 and runtime.count('event.addSpawnerData(')==2
+        assert s.index('rows.set(wraithIndex,watchmanAllowed?budget:')<s.index('rows.removeIf(row->row==watchman);')
+        code=chr(10).join(line.split('//',1)[0] for line in runtime.splitlines())
+        for forbidden in ('new ','.stream(','getBiome(','getRandom(','getAllReferences(','spawnOverrides('):
+            assert forbidden not in code
     audit(source)
     mutants=[
         ('if(!source.biomes().contains(biome))return;',''),
@@ -114,9 +139,21 @@ def modifier_contract():
         ('result!=-1||row!=owner','result!=-1'),
         ('noneMatch(row->row.type==dog.type)','anyMatch(row->row.type==dog.type)'),
         ('wraithIndex<0||dogIndex<0','wraithIndex<0&&dogIndex<0'),
-        ('rows.removeIf(row->row==dog);','rows.removeIf(row->row.type==dog.type);'),
+        ('rows.removeIf(row->row==dog||row==watchman);','rows.removeIf(row->row.type==dog.type||row==watchman);'),
         ('rows.add(dog);',''),
         ('new SpawnerData(wraith.type,72,1,1)','new SpawnerData(wraith.type,72,1,2)'),
+        ('@SubscribeEvent(priority=EventPriority.LOWEST)','@SubscribeEvent(priority=EventPriority.HIGH)'),
+        ('LevelEvent.PotentialSpawns event','MobSpawnEvent.PositionCheck event'),
+        ('event.addSpawnerData(owned.watchman);','event.addSpawnerData(owned.watchman); @SubscribeEvent'),
+        ('event.addSpawnerData(owned.watchman);','event.addSpawnerData(owned.watchman); discard();'),
+        ('event.addSpawnerData(owned.watchman);','event.addSpawnerData(owned.watchman); event.addSpawnerData(owned.watchman);'),
+        ('if(owned==null||uniqueOwnedIndex(rows,owned)<0)return;','if(owned==null)return;'),
+        ('for(var row:rows)if(row.type==owned.watchman.type)return;',''),
+        ('||!level.isNight())return;',' )return;'),
+        ('||!level.canSeeSky(pos))return;',' )return;'),
+        ('event.removeSpawnerData(owned)','event.removeSpawnerData(owned.wraith)'),
+        ('event.addSpawnerData(owned.watchman);','event.addSpawnerData(new SpawnerData(owned.watchman.type,12,1,1));'),
+
     ]
     for a,b in mutants:
         assert a in source

@@ -100,33 +100,72 @@ final class MineHighPorch {
     private static final List<BlockPos> RETURN_COMPLETE=returnComplete();
     private static Map<BlockPos,BlockState> source(int port){
         if(!MineGradeLayout.highPorchPort(port))throw new IllegalArgumentException("high porch port");
-        return port==26?RETURN_SOURCE:SOURCE;
+        return MineGradeLayout.splitRootPort(port)?RETURN_SOURCE:SOURCE;
     }
-    static List<BlockPos> sourceRows(int port){source(port);return port==26?RETURN_ROWS:SOURCE_ROWS;}
-    static List<BlockPos> roster(int port){source(port);return ROSTER;}
+    private static boolean footingColumn(int port,BlockPos p){
+        if(!MineGradeLayout.footingPort(port))return false;
+        var a=MineGradeLayout.footingAnchor(port);
+        return p.getX()==a.getX()&&p.getZ()==a.getZ()&&p.getY()>=-MineGradeLayout.footingDepth(port)&&p.getY()<=0;
+    }
+    private static List<BlockPos> withFooting(int port,List<BlockPos> original){
+        if(!MineGradeLayout.footingPort(port))return original;
+        var a=MineGradeLayout.footingAnchor(port);int depth=MineGradeLayout.footingDepth(port);
+        // The original tables are already sorted. Insert the extra lower
+        // rows once, preserving every original position and order.
+        int at=Collections.binarySearch(original,a.atY(-depth),Comparator.<BlockPos>comparingInt(BlockPos::getX).thenComparingInt(BlockPos::getY).thenComparingInt(BlockPos::getZ));
+        if(at>=0)throw new IllegalStateException("overlapping footing row");
+        at=-at-1;var out=new ArrayList<BlockPos>(original.size()+depth);
+        out.addAll(original.subList(0,at));
+        for(int y=-depth;y<0;y++)out.add(a.atY(y));
+        out.addAll(original.subList(at,original.size()));
+        return List.copyOf(out);
+    }
+    static List<BlockPos> sourceRows(int port){source(port);return withFooting(port,MineGradeLayout.splitRootPort(port)?RETURN_ROWS:SOURCE_ROWS);}
+    static List<BlockPos> roster(int port){source(port);return withFooting(port,ROSTER);}
     static List<BlockPos> boundary(int port){source(port);return BOUNDARY;}
-    static boolean role(int port,BlockPos p){return source(port).containsKey(p);}
-    static boolean cell(int port,BlockPos p){source(port);return cell(p);}
-    static boolean anchor(int port,BlockPos p){source(port);return anchor(p);}
-    static boolean supportState(int port,BlockPos p,BlockState state){source(port);return supportState(p,state);}
+    static boolean role(int port,BlockPos p){return source(port).containsKey(p)||footingColumn(port,p);}
+    static boolean cell(int port,BlockPos p){source(port);return cell(p)||footingColumn(port,p)&&p.getY()>-MineGradeLayout.footingDepth(port);}
+    static boolean anchor(int port,BlockPos p){source(port);return footingColumn(port,p)?p.getY()==-MineGradeLayout.footingDepth(port):anchor(p);}
+    static boolean supportState(int port,BlockPos p,BlockState state){source(port);return footingColumn(port,p)?Blocks.DEEPSLATE_BRICKS.defaultBlockState().equals(state):supportState(p,state);}
+    /** The raft retains the exact old 26 top foundation material including
+     * polished-deepslate. This is source geometry only, not wet permission. */
+    static boolean raftAnchorMaterial(BlockPos p,BlockState state){
+        return p.getY()==0&&ANCHORS.contains(p)&&!BOUNDARY.contains(p)
+            &&state!=null&&RETURN_SOURCE.get(p).equals(state)
+            &&(Blocks.DEEPSLATE_BRICKS.defaultBlockState().equals(state)||Blocks.POLISHED_DEEPSLATE.defaultBlockState().equals(state))
+            &&!state.hasBlockEntity()&&state.getFluidState().isEmpty()
+            &&state.isCollisionShapeFullBlock(net.minecraft.world.level.EmptyBlockGetter.INSTANCE,p);
+    }
     static boolean authored(int port,Function<BlockPos,BlockState> actual,LongConsumer charge){
         if(port==25)return authored(actual,charge);
         var expected=source(port);
         for(var p:sourceRows(port)){
-            charge.accept(1);var state=actual.apply(p);if(!expected.get(p).equals(state))return false;
+            charge.accept(1);var state=actual.apply(p);
+            var wanted=footingColumn(port,p)?Blocks.DEEPSLATE_BRICKS.defaultBlockState():expected.get(p);
+            if(!wanted.equals(state))return false;
             if(RETURN_LAMPS.contains(p)){
                 charge.accept(1);
                 if(state.hasBlockEntity()||!state.getFluidState().isEmpty()||state.getLightEmission()!=15||!state.isCollisionShapeFullBlock(net.minecraft.world.level.EmptyBlockGetter.INSTANCE,p))return false;
                 for(var face:Direction.values()){charge.accept(1);if(!state.isFaceSturdy(net.minecraft.world.level.EmptyBlockGetter.INSTANCE,p,face))return false;}
             }
         }
-        for(var p:ROSTER)if(cell(p)){charge.accept(1);if(!anchor(p.atY(0)))return false;for(int y=1;y<p.getY();y++){charge.accept(1);if(!cell(p.atY(y)))return false;}}
+        if(MineGradeLayout.footingPort(port)){
+            var a=MineGradeLayout.footingAnchor(port);int depth=MineGradeLayout.footingDepth(port);
+            // Revalidate source authority rather than trusting the encoded index.
+            charge.accept(1);
+            if(!ANCHORS.contains(a)||BOUNDARY.contains(a)||!Blocks.DEEPSLATE_BRICKS.defaultBlockState().equals(RETURN_SOURCE.get(a)))return false;
+            for(var p:roster(port))if(cell(port,p)){
+                charge.accept(1);int y0=p.getX()==a.getX()&&p.getZ()==a.getZ()?-depth:0;
+                if(!anchor(port,p.atY(y0)))return false;
+                for(int y=y0+1;y<p.getY();y++){charge.accept(1);if(!cell(port,p.atY(y)))return false;}
+            }
+        }else for(var p:ROSTER)if(cell(p)){charge.accept(1);if(!anchor(p.atY(0)))return false;for(int y=1;y<p.getY();y++){charge.accept(1);if(!cell(p.atY(y)))return false;}}
         return true;
     }
     static boolean sameClip(int port,BlockPos p,Function<BlockPos,BlockPos> world,LongConsumer charge){
         if(port==25)return sameClip(p,world,charge);
         source(port);var tile=new ChunkPos(world.apply(p));
-        for(var q:RETURN_COMPLETE){charge.accept(1);if(!tile.equals(new ChunkPos(world.apply(q))))return false;}
+        for(var q:withFooting(port,RETURN_COMPLETE)){charge.accept(1);if(!tile.equals(new ChunkPos(world.apply(q))))return false;}
         return true;
     }
     static boolean typedAllowed(int port,BlockPos p,BlockState state,boolean foundation,BlockState observed){source(port);return typedAllowed(p,state,foundation,observed);}

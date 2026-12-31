@@ -8,7 +8,9 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.tags.TagKey;
+import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.biome.Biome;
+import net.minecraft.world.level.biome.Biomes;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.levelgen.Heightmap;
 
@@ -19,6 +21,9 @@ final class LongNightHabitat {
             Registries.BIOME, new ResourceLocation("riftstrata","long_night_wraith_surface"));
     private LongNightHabitat() {}
     static boolean matches(String id, ServerLevel level, BlockPos pos) {
+        return matches(id,level,pos,false);
+    }
+    static boolean matches(String id, ServerLevel level, BlockPos pos, boolean natural) {
         if (!level.hasChunkAt(pos)) return false;
         boolean sky = level.canSeeSky(pos);
         return switch (id) {
@@ -29,13 +34,40 @@ final class LongNightHabitat {
             case "wraith" -> sky || pos.getY() >= 25 && !level.getBiome(pos).is(WRAITH_SURFACE);
             case "coffin_revenant" -> village(level,pos);
             case "night_hag" -> village(level,pos) || NightHagImmersion.woodedRuin(level,pos);
-            // The mimic retains its village habitat and can also naturally appear at loaded wooded clearings.
-            case "mimic" -> village(level,pos) || sky && treeEdge(level,pos);
+            // Preserve full village and wooded-clearing eligibility. Only the existing
+            // natural candidate gets the rare ordinary-plains alternative.
+            case "mimic" -> village(level,pos) || sky && (treeEdge(level,pos)
+                    || natural && rareOpenPlains(level,pos));
             case "drowner" -> sky && shore(level,pos);
             case "shriek_wraith" -> !sky && pos.getY() < 42;
             default -> false;
         };
     }
+    private static boolean rareOpenPlains(ServerLevel level, BlockPos pos) {
+        // No extra draw from the native spawn RNG and no new spawn-list entry.
+        // Stable cell/night eligibility prevents repeated retries at the same cell
+        // from rolling a new chance. This is not a guaranteed encounter rate.
+        if (!level.getBiome(pos).is(Biomes.PLAINS)
+                || !rarePlainsCell(level.getSeed(),pos.asLong(),Math.floorDiv(level.getDayTime(),24000L))) return false;
+        // Ordinary unlit ground, not water or artificial floors. The original
+        // Monster spawn/light rules, ON_GROUND and natural cap still apply.
+        var floor = level.getBlockState(pos.below());
+        return (floor.is(Blocks.GRASS_BLOCK) || floor.is(Blocks.DIRT))
+                && level.getFluidState(pos).isEmpty() && level.getFluidState(pos.above()).isEmpty()
+                && level.getBrightness(LightLayer.BLOCK,pos)==0
+                && level.getBrightness(LightLayer.BLOCK,pos.above())==0;
+    }
+
+    private static boolean rarePlainsCell(long seed,long cell,long day) {
+        long h = seed ^ cell * 0x9e3779b97f4a7c15L ^ day * 0xd1b54a32d192ed03L;
+        h ^= h >>> 33;
+        h *= 0xff51afd7ed558ccdL;
+        h ^= h >>> 33;
+        h *= 0xc4ceb9fe1a85ec53L;
+        h ^= h >>> 33;
+        return (h & 31L)==0;
+    }
+
     private static boolean treeEdge(ServerLevel level, BlockPos pos) {
         for (int[] offset : AROUND) {
             BlockPos column = pos.offset(offset[0],0,offset[1]);

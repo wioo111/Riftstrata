@@ -90,7 +90,7 @@ public final class LongNightCreatures {
         boolean subterranean=(id.equals("shriek_wraith")||id.equals("wraith"))&&!level.canSeeSky(pos);
         if(!subterranean&&!level.isNight())return false;
         return (!id.equals("werewolf") || WerewolfPresence.fullMoon(level))
-                && LongNightHabitat.matches(id, level, pos);
+                && LongNightHabitat.matches(id, level, pos, reason == MobSpawnType.NATURAL);
     }
     public static EntityType<?> type(String id) { return ALL.containsKey(id) ? ALL.get(id).get() : null; }
     static SoundEvent sound(EntityType<?> type, String cue) {

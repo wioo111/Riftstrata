@@ -108,15 +108,57 @@ final class MineRaisedClosure {
     static boolean permits(int port,BlockPos p,BlockState expected,BlockState observed){
         return cell(port,p)&&brick(expected,p)&&MineShaftConservation.pureSourceWater(observed);
     }
+    /** Explicit plan-aware permission only for the original y0 anchors.
+     * Their exact source materials are conserved; underlying authored wet
+     * extension and read-only bearings are independently proven elsewhere. */
+    static boolean raftAnchorWet(MineRaftPlan raft,BlockPos p,BlockState expected,BlockState observed){
+        return raft!=null&&MineHighPorch.raftAnchorMaterial(p,expected)
+            &&MineRaftPlan.anchors().contains(p)&&raft.depth(p)!=0
+            &&MineShaftConservation.pureSourceWater(observed);
+    }
+    static boolean permits(int port,BlockPos p,BlockState expected,BlockState observed,MineRaftPlan raft){
+        if((port==MineRaftPlan.PORT)!=(raft!=null))return false;
+        return permits(port,p,expected,observed)||port==MineRaftPlan.PORT&&raftAnchorWet(raft,p,expected,observed);
+    }
     /** Joint observation proof. All shell rows must be known dry or exact
      * permitted pure water; every original y0 anchor must be dry. */
     static boolean drySupports(int port,Set<BlockPos> wet,Set<BlockPos> dry,java.util.List<BlockPos> boundary,Set<BlockPos> boundaryDry,LongConsumer charge){
+        // The old API must never accept a raft without its signed depth plan.
+        if(port==MineRaftPlan.PORT)return false;
         if(wet.isEmpty()&&port!=24&&!MineGradeLayout.highPorchPort(port))return true;
         if(!java.util.Collections.disjoint(wet,dry))return false;
         var rows=roster(port);var selected=Set.copyOf(rows);
         if(!selected.containsAll(wet)||!selected.containsAll(dry))return false;
         for(var p:wet){charge.accept(1);if(!cell(port,p))return false;}
+        // The persisted depth describes the exact observed water run, not
+        // a permission to fill arbitrary shorter or deeper runs. The new
+        // authored bottom is dry; natural bearing immediately below is
+        // independently proved by MineFooting and never included in writes.
+        if(MineGradeLayout.footingPort(port)){
+            var a=MineGradeLayout.footingAnchor(port);int depth=MineGradeLayout.footingDepth(port);
+            for(int y=0;y>-depth;y--){charge.accept(1);if(!wet.contains(a.atY(y)))return false;}
+            charge.accept(1);if(!dry.contains(a.atY(-depth)))return false;
+        }
         for(var p:rows){charge.accept(1);if(anchor(port,p)?!dry.contains(p):!dry.contains(p)&&!wet.contains(p))return false;}
+        for(var p:boundary){charge.accept(1);if(!boundaryDry.contains(p))return false;}
+        return true;
+    }
+    /** Exact old source roster and 181 dry boundary rows with explicit
+     * 28-anchor wet/dry evidence from the persisted raft plan. No synthetic
+     * lower writes are smuggled into the original authored shell sets. */
+    static boolean drySupports(int port,Set<BlockPos> wet,Set<BlockPos> dry,java.util.List<BlockPos> boundary,Set<BlockPos> boundaryDry,LongConsumer charge,MineRaftPlan raft){
+        if(port!=MineRaftPlan.PORT)return raft==null&&drySupports(port,wet,dry,boundary,boundaryDry,charge);
+        if(raft==null||!java.util.Collections.disjoint(wet,dry))return false;
+        var rows=roster(port);var selected=Set.copyOf(rows);
+        if(!selected.containsAll(wet)||!selected.containsAll(dry)||!boundary.equals(MineHighPorch.boundary(port)))return false;
+        var anchors=Set.copyOf(MineRaftPlan.anchors());
+        if(anchors.size()!=28)return false;
+        for(var p:wet){charge.accept(1);if(!cell(port,p)&&(!anchors.contains(p)||raft.depth(p)==0))return false;}
+        for(var p:rows){
+            charge.accept(1);
+            if(anchors.contains(p)){if(raft.depth(p)!=0?!wet.contains(p):!dry.contains(p))return false;}
+            else if(anchor(port,p)||!dry.contains(p)&&!wet.contains(p))return false;
+        }
         for(var p:boundary){charge.accept(1);if(!boundaryDry.contains(p))return false;}
         return true;
     }

@@ -404,6 +404,9 @@ WRAITH_SURFACE_BIOMES=(
     "forest","birch_forest","old_growth_birch_forest","old_growth_pine_taiga",
     "old_growth_spruce_taiga","snowy_taiga","grove","windswept_forest","mangrove_swamp",
 )
+# Ordinary grassland receives two singleton open-ground species instead of
+# letting one broadly eligible spectral row monopolize new births.
+GRASSLAND_NIGHT_BIOMES=("plains","sunflower_plains")
 WRAITH_SURFACE_SPAWN=(144,1,2)
 NIGHT_HAG_WOODLAND=("forest","birch_forest","dark_forest","old_growth_birch_forest",
                     "old_growth_pine_taiga","old_growth_spruce_taiga")
@@ -423,9 +426,15 @@ def spawn_resources(identifier,target=DATA):
         dump(target/f"tags/worldgen/biome/{tag}.json",
              {"replace":False,"values":[f"minecraft:{b}" for b in WRAITH_SURFACE_BIOMES]})
         w,min_count,max_count=WRAITH_SURFACE_SPAWN
+        assert set(GRASSLAND_NIGHT_BIOMES) <= set(WRAITH_SURFACE_BIOMES)
+        # Preserve the original tag-driven modifier key and native input row.
+        # Its own codec can distinguish the row's true identity from a
+        # third-party exact-value replacement and defer to external overrides.
         dump(target/"forge/biome_modifier/long_night_wraith_surface.json",{
-            "type":"forge:add_spawns","biomes":f"#riftstrata:{tag}",
+            "type":"riftstrata:grassland_night_source","biomes":f"#riftstrata:{tag}",
             "spawners":{"type":"riftstrata:wraith","weight":w,"minCount":min_count,"maxCount":max_count}})
+        dump(target/"tags/worldgen/biome/long_night_grassland.json",
+             {"replace":False,"values":[f"minecraft:{b}" for b in GRASSLAND_NIGHT_BIOMES]})
 
 def entity_loot(identifier):
     guaranteed = "minecraft:" + {"wendigo": "bone", "wraith": "string", "coffin_revenant": "bone", "werewolf": "leather", "mimic": "rotten_flesh", "night_hag": "string", "drowner": "rotten_flesh", "shriek_wraith": "string"}[identifier]

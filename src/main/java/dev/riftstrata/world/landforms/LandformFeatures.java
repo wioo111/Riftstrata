@@ -25,6 +25,7 @@ public final class LandformFeatures {
         FEATURES.register("badlands_production_late", dev.riftstrata.world.badlands.BadlandsProductionLateFeature::new);
         FEATURES.register("lost_village_production_late", dev.riftstrata.world.lostvillage.LostVillageProductionLateFeature::new);
         BIOME_MODIFIER_CODECS.register("ordinary_hostile_weights", OrdinaryHostileWeights::codecValue);
+        BIOME_MODIFIER_CODECS.register("grassland_night_source", GrasslandNightSource::codecValue);
         FEATURES.register("starlit_pool", StarlitPool::new);
         BIOME_MODIFIER_CODECS.register("cave_cascade_late", CaveCascadeLateModifier::codecValue);
     }

@@ -19,12 +19,19 @@ import java.util.ArrayList;
 final class CorpseDogHabitat {
  private static final TagKey<Biome> DRY_SURFACE=TagKey.create(Registries.BIOME,
         new ResourceLocation("riftstrata","corpse_dog_dry_surface"));
+ private static final TagKey<Biome> GRASSLAND=TagKey.create(Registries.BIOME,
+        new ResourceLocation("riftstrata","long_night_grassland"));
  private static final net.minecraft.tags.TagKey<net.minecraft.world.level.block.Block> DRY_TERRACOTTA=
         TagKey.create(Registries.BLOCK,new ResourceLocation("minecraft","terracotta"));
  private static boolean drySurface(net.minecraft.server.level.ServerLevel level,BlockPos feet){
-  if(!level.isNight()||!level.canSeeSky(feet)||!level.getBiome(feet).is(DRY_SURFACE))return false;
+  if(!level.isNight()||!level.canSeeSky(feet))return false;
+  var biome=level.getBiome(feet);
+  boolean oldDry=biome.is(DRY_SURFACE);
+  if(!oldDry&&!biome.is(GRASSLAND))return false;
   var floor=level.getBlockState(feet.below());
-  return level.getFluidState(feet).isEmpty()&&(floor.is(Blocks.RED_SAND)||floor.is(Blocks.SAND)
+  if(!level.getFluidState(feet).isEmpty())return false;
+  if(!oldDry)return floor.is(Blocks.GRASS_BLOCK)||floor.is(Blocks.COARSE_DIRT)||floor.is(Blocks.DIRT);
+  return (floor.is(Blocks.RED_SAND)||floor.is(Blocks.SAND)
       ||floor.is(DRY_TERRACOTTA)||floor.is(Blocks.TERRACOTTA)||floor.is(Blocks.GRASS_BLOCK)
       ||floor.is(Blocks.COARSE_DIRT)||floor.is(Blocks.DIRT));
  }

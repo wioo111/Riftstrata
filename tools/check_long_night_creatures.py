@@ -71,11 +71,19 @@ for id,props in gen.MODELS.items():
         files.append(f); stats["audio"]+=1
 surface=gen.DATA/"forge/biome_modifier/long_night_wraith_surface.json"
 surface_tag=gen.DATA/"tags/worldgen/biome/long_night_wraith_surface.json"
+# Original source keeps its tag and spawner shape. The new codec owns
+# the exact row, without expanding the old tag into a frozen list.
+grass_tag=gen.DATA/"tags/worldgen/biome/long_night_grassland.json"
+assert load(surface)["type"]=="riftstrata:grassland_night_source"
 assert load(surface)["biomes"]=="#riftstrata:long_night_wraith_surface"
+assert load(grass_tag)=={"replace":False,"values":["minecraft:"+b for b in gen.GRASSLAND_NIGHT_BIOMES]}
+assert set(load(grass_tag)["values"])<=set(load(surface_tag)["values"])
+assert not (gen.DATA/"forge/biome_modifier/long_night_wraith_grassland.json").exists()
+assert not (gen.DATA/"forge/biome_modifier/corpse_dog_grassland.json").exists()
 assert list(load(surface)["spawners"][k] for k in ("weight","minCount","maxCount"))==list(gen.WRAITH_SURFACE_SPAWN)
 assert load(surface_tag)=={"replace":False,"values":["minecraft:"+b for b in gen.WRAITH_SURFACE_BIOMES]}
 assert not set(load(surface_tag)["values"]) & set(load(gen.DATA/"forge/biome_modifier/long_night_wraith.json")["biomes"])
-files.extend((surface,surface_tag))
+files.extend((surface,surface_tag,grass_tag))
 assert len({hashlib.sha256(f.read_bytes()).digest() for f in files if f.suffix==".ogg"})==stats["audio"]
 before={p:p.read_bytes() for p in files}
 gen.generate()

@@ -110,30 +110,38 @@ public final class BadlandsProductionEncounters {
         return l.getDifficulty()!=Difficulty.PEACEFUL&&l.getGameRules().getBoolean(net.minecraft.world.level.GameRules.RULE_DOMOBSPAWNING)
                 &&liveNear(l,p,40);
     }
-    /** The existing gate pair only: do not arm or consume a prewarning
-     * when the original two local guards have no live survival owner. No
-     * chunk tickets, new radius, entity search or extra spawn attempt. */
-    private static boolean gateSiteHasLiveOwner(ServerLevel l,BlockPos p){
+    /** Gate and alarm prewarnings require an eligible ordinary survival owner
+     * at their authored sites. No tickets, new radius or extra spawn attempt. */
+    private static boolean warningSiteHasLiveOwner(ServerLevel l,BlockPos p){
         return l.getDifficulty()!=Difficulty.PEACEFUL&&l.getGameRules().getBoolean(net.minecraft.world.level.GameRules.RULE_DOMOBSPAWNING)
                 &&l.players().stream().anyMatch(a->a.isAlive()&&!(a instanceof net.minecraftforge.common.util.FakePlayer)
                 &&a.gameMode.getGameModeForPlayer()==net.minecraft.world.level.GameType.SURVIVAL
                 &&a.distanceToSqr(p.getX()+.5,p.getY()+.5,p.getZ()+.5)<=40*40);
     }
+    private static boolean warningPairHasOwners(ServerLevel l,BadlandsProductionTown.Instance i,String area,boolean both){
+        var sites=Source.SITES.get(area);
+        if(!i.valid()||sites==null||sites.size()!=2)return false;
+        boolean first=warningSiteHasLiveOwner(l,i.world(sites.get(0).local()));
+        // Preserve the original all/any short circuit: at most two bounded owner checks.
+        if(both&&!first||!both&&first)return first;
+        return warningSiteHasLiveOwner(l,i.world(sites.get(1).local()));
+    }
     static boolean gateBothSitesEligible(ServerLevel l,BadlandsProductionTown.Instance i){
-        var sites=Source.SITES.get("gate");
-        return i.valid()&&sites!=null&&sites.size()==2&&sites.stream().allMatch(site->gateSiteHasLiveOwner(l,i.world(site.local())));
+        return warningPairHasOwners(l,i,"gate",true);
     }
     static boolean gateHasLiveOwner(ServerLevel l,BadlandsProductionTown.Instance i){
-        var sites=Source.SITES.get("gate");
-        // Any remaining eligible ordinary player at either site keeps the
-        // warned encounter alive, including when another player retreats.
-        return i.valid()&&sites!=null&&sites.size()==2&&sites.stream().anyMatch(site->gateSiteHasLiveOwner(l,i.world(site.local())));
+        return warningPairHasOwners(l,i,"gate",false);
+    }
+    static boolean alarmBothSitesEligible(ServerLevel l,BadlandsProductionTown.Instance i){
+        return warningPairHasOwners(l,i,"alarm",true);
+    }
+    static boolean alarmHasLiveOwner(ServerLevel l,BadlandsProductionTown.Instance i){
+        return warningPairHasOwners(l,i,"alarm",false);
     }
     private static boolean siteEligible(ServerLevel l,String area,BlockPos p){
-        // Do not let a FakePlayer keep a single gate site eligible after its
-        // real owner retreated while a different real player remains nearby.
-        // Non-gate sites and original near-four collision handling stay exact.
-        return "gate".equals(area)?gateSiteHasLiveOwner(l,p):eligible(l,p);
+        // FakePlayers cannot keep a gate or alarm site eligible after a real
+        // owner retreats. Other sites and original near-four collision stay exact.
+        return ("gate".equals(area)||"alarm".equals(area))?warningSiteHasLiveOwner(l,p):eligible(l,p);
     }
     public static boolean awaitingEntityTicks(ServerLevel l,BadlandsProductionTown.Instance i,String area,int n){
         var sites=Source.SITES.get(area);

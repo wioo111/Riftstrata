@@ -187,7 +187,12 @@ public final class BadlandsProductionAtmosphere {
         if(e.name().equals("cache"))return s!=null&&s.reward;
         if(e.id()==BANK_VAULT)return !(p instanceof net.minecraftforge.common.util.FakePlayer)&&(s==null||s.vaultAllowed)
                 &&BadlandsProductionEncounters.vaultState(p.serverLevel(),i)==BadlandsProductionEncounters.VaultState.UNTOUCHED;
-        if(e.name().equals("alarm")){var q=i.world(ALARM);if(!owns(p.serverLevel(),i,q))return false;var b=p.serverLevel().getBlockState(q);return b.is(Blocks.TRIPWIRE_HOOK)&&b.getValue(TripWireHookBlock.POWERED);}
+        if(e.name().equals("alarm")){
+            if(p instanceof net.minecraftforge.common.util.FakePlayer
+                    ||!BadlandsProductionEncounters.alarmBothSitesEligible(p.serverLevel(),i))return false;
+            var q=i.world(ALARM);if(!owns(p.serverLevel(),i,q))return false;
+            var b=p.serverLevel().getBlockState(q);return b.is(Blocks.TRIPWIRE_HOOK)&&b.getValue(TripWireHookBlock.POWERED);
+        }
         if(e.name().equals("window"))return gaze(p,i);
         return true;
     }
@@ -292,6 +297,13 @@ public final class BadlandsProductionAtmosphere {
                 // one-shot state and all other events keep their old timing.
                 if(e.name().equals("gate")&&!slot.committed&&!slot.complete&&slot.elapsed>=e.spawnTick()
                         &&!BadlandsProductionEncounters.gateHasLiveOwner(level,i)){
+                    t.slots.remove(e.id());d.setDirty();continue;
+                }
+                // A wire pulse latches the warning, even after normal unpowering.
+                // Retreat or a disabled encounter before any site disposition may
+                // not consume the authored one-shot reinforcements.
+                if(e.name().equals("alarm")&&!slot.committed&&!slot.complete&&slot.elapsed>=e.spawnTick()
+                        &&!BadlandsProductionEncounters.alarmHasLiveOwner(level,i)){
                     t.slots.remove(e.id());d.setDirty();continue;
                 }
                 if(!slot.complete)advance(level,d,t,e,slot);

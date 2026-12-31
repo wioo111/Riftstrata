@@ -21,7 +21,7 @@ and bone fragments tell the same interrupted hunting trip. No floating dummy
 objects or free duplicated chest loop. All blocks can be used and destroyed
 with their original Minecraft mechanics.
 
-Exact source 21×10×23, 1,361 explicitly authored typed source rows and zero
+Exact source 21×10×23, 1,365 explicitly authored typed source rows and zero
 source entities. Seven ordinary forest/taiga biomes, bounded native
 random-spread cells (34 chunks spacing /14 separation), and one exact rigid
 pool. Root Integration's existing adaptive surface writer provides local
@@ -35,9 +35,9 @@ rear roof squares lacked grounded adjacency following the documented broken
 course; the revision retained the eave and extended the supporting beam.
 The two exposed bone blocks also now each stand on actual authored ground.
 
-Final exact raw SHA256 `2810e0268fe4fbc760d91f874ddd9ebd28d87cfbf3129718863eec3aaedbc5c1`.
+Final exact raw SHA256 `f4a369cf9dd96b5528c68dabadc863c94f7c225b556f6a3209a84895e3726449`.
 The independent source checker reads native NBT, not a declared plan:
-589/589 positive material cells root-connected, 180 conservative supported
+590/590 positive material cells root-connected, 180 conservative supported
 two-high foot cells, four rotational route checks, exact two block entities
 and original hunter loot. North/south through route 26 moves, north cache
 23, south cache 17, north hearth 11, south hearth 19; each cabin doorway can

@@ -224,7 +224,7 @@ public final class VillageWaypointTrades {
                 return;
             }
 
-            rememberOutcome(job.outcomes,next,result);
+            rememberOutcome(level,job.origin,job.outcomes,next,result);
             job.sent.add(next);
             if (remaining.size() > 1) { queue.pending.put(region, job); return; }
         }
@@ -547,10 +547,10 @@ public final class VillageWaypointTrades {
         return r.status()==Wayfinding.Status.UNAVAILABLE
             && ("no_evidence_in_range".equals(r.evidence())||"survey_interrupted".equals(r.evidence()));
     }
-    private static void rememberOutcome(Map<ResourceLocation,String> outcomes,ResourceLocation target,Wayfinding.Result r){
+    private static void rememberOutcome(ServerLevel level,BlockPos origin,Map<ResourceLocation,String> outcomes,ResourceLocation target,Wayfinding.Result r){
         // Only an actual observed terminal result is remembered. Pending, an
         // expired/unknown cache, and queue saturation are never a failed search.
-        if(terminalEvidence(r))outcomes.put(target,r.evidence());
+        if(terminalEvidence(r)&&r.evidence().equals(Wayfinding.merchantTerminalEvidence(level,origin,target,false)))outcomes.put(target,r.evidence());
         else outcomes.remove(target);
     }
     private static Component physicalClue(VillageWayfinding.Route route){
@@ -661,15 +661,21 @@ public final class VillageWaypointTrades {
                 if(pending==null)pending=menuStatus("pending",Component.translatable(route.shortKey()),physicalClue(route));
                 if(history!=null)history.remove(route.target());
             }else if(terminalEvidence(result)){
-                if(history!=null)history.put(route.target(),result.evidence());
-                if(terminal==null)terminal=terminalStatus(route,result.evidence());
+                var exact=Wayfinding.merchantTerminalEvidence(level,watch.origin,route.target(),false);
+                if(result.evidence().equals(exact)){
+                    if(history!=null)history.put(route.target(),exact);
+                    if(terminal==null)terminal=terminalStatus(route,exact);
+                }else if(history!=null)history.remove(route.target());
             }else if(history!=null){
                 // Only expired/not-requested reads may use actually observed
                 // earlier results, during the same bounded scheduling cycle.
                 if(result.status()!=Wayfinding.Status.UNAVAILABLE||!"not_requested".equals(result.evidence()))
                     history.remove(route.target());
-                else if(remembered==null&&history.containsKey(route.target()))
-                    remembered=terminalStatus(route,history.get(route.target()));
+                else if(history.containsKey(route.target())){
+                    var exact=Wayfinding.merchantTerminalEvidence(level,watch.origin,route.target(),true);
+                    if(!history.get(route.target()).equals(exact))history.remove(route.target());
+                    else if(remembered==null)remembered=terminalStatus(route,exact);
+                }
             }
         }
         if(pending!=null)return pending;

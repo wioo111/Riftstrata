@@ -70,7 +70,7 @@ public final class Wayfinding {
     public static long merchantRegionKey(BlockPos origin) {
         return ((long)(origin.getX() >> REGION_SHIFT) << 32) ^ ((origin.getZ() >> REGION_SHIFT) & 0xffffffffL);
     }
-    private record Cached(Result result, long until) {}
+    private record Cached(Result result, long until, BlockPos origin) {}
     private record Anchor(ResourceLocation target, BlockPos position) {}
     private record CrystalObservation(ServerPlayer player, ResourceLocation target, BlockPos at) {}
     private record Follow(ResourceLocation target, long until, @Nullable BlockPos lastCrystalApproach, @Nullable net.minecraft.world.phys.Vec3 lastCrystalSample,@Nullable BlockPos door,long nextCheck,@Nullable Long root) {}
@@ -137,6 +137,20 @@ public final class Wayfinding {
         state.active.values().forEach(Job::detachAbyssScan);
         state.active.clear();state.queue.clear();
         state.answers.clear();state.areaByChunk.clear();
+    }
+
+    /** Terminal caption proof for the exact origin that actually owned the bounded native job.
+     * A coarse regional cache or a warm queue origin alone cannot prove a local miss. */
+    public static @Nullable String merchantTerminalEvidence(ServerLevel level,BlockPos origin,ResourceLocation target,boolean allowExpired){
+        if(!level.getServer().isSameThread())return null;
+        var spec=WayfindingTargets.get(target);var state=LEVELS.get(level);
+        if(spec==null||!spec.dimension().equals(level.dimension())||state==null||state.surveyEpoch!=SURVEY_EPOCH.get())return null;
+        var key=Key.forOrigin(target,origin);var cached=state.answers.get(key);
+        if(cached==null||cached.until()<0||(!allowExpired&&cached.until()<=level.getGameTime())
+                ||state.active.containsKey(key)||!cached.origin().equals(origin))return null;
+        var r=cached.result();
+        if(r.status()!=Status.UNAVAILABLE||!level.dimension().equals(r.dimension()))return null;
+        return "no_evidence_in_range".equals(r.evidence())||"survey_interrupted".equals(r.evidence())?r.evidence():null;
     }
 
     /** Lookups never queue, read chunks or move entries in the cache. Call only on the server thread. */
@@ -444,10 +458,10 @@ public final class Wayfinding {
                 || "detached_structure_plan".equals(result.evidence()) || ("stored_structure_site".equals(result.evidence())||"stored_verified_site".equals(result.evidence())));
     }
 
-    private static void remember(State state, Key key, Result result, long until) {
+    private static void remember(State state, Key key, BlockPos origin, Result result, long until) {
         unindex(state,key);
         if (state.answers.size() >= MAX_CACHE) unindex(state,state.answers.keySet().iterator().next());
-        state.answers.put(key, new Cached(result, until));
+        state.answers.put(key, new Cached(result, until, origin.immutable()));
         if (nearLoadCanImprove(result))
             state.areaByChunk.computeIfAbsent(result.surveyRoot()==null?new ChunkPos(result.position()).toLong():result.surveyRoot(), ignored -> new HashSet<>()).add(key);
     }
@@ -487,7 +501,7 @@ public final class Wayfinding {
                 for (var key:matches) {
                     var previous=state.answers.get(key);
                     if (previous != null && (previous.until() > now || merchantAreaGrace(previous,now)))
-                        state.answers.put(key,new Cached(previous.result(),AREA_RECHECK));
+                        state.answers.put(key,new Cached(previous.result(),AREA_RECHECK,previous.origin()));
                 }
             }
     }
@@ -551,7 +565,7 @@ public final class Wayfinding {
                 }
                 // A placement candidate may become FULL during the same distributed lookup, before its
                 // ChunkEvent can invalidate the not-yet-indexed answer. Publish just the recheck signal.
-                remember(state, job.key, answer, candidateNowLoaded(level,answer) ? AREA_RECHECK : level.getGameTime() + life);
+                remember(state, job.key, job.origin, answer, candidateNowLoaded(level,answer) ? AREA_RECHECK : level.getGameTime() + life);
                 if(!job.sensing.isEmpty()){
                     var safe=currentLead(level,job.origin,job.key.target(),answer);
                     for(var e:job.sensing.entrySet()){
@@ -1059,7 +1073,7 @@ public final class Wayfinding {
         var state=LEVELS.get(level);
         if(state==null||state.surveyEpoch!=SURVEY_EPOCH.get())return null;
         var current=cachedSaleArea(level,origin,target);
-        if(current!=null)return current;
+        if(current!=null)return level.dimension().equals(current.dimension())&&withinRange(origin,current.position())?current:null;
         var key=Key.forOrigin(target,origin);
         var cached=state.answers.get(key);
         if(!merchantAreaGrace(cached,level.getGameTime())||state.active.containsKey(key))return null;

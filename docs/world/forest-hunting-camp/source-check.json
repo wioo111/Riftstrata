@@ -1,14 +1,14 @@
 {
   "scope": "source-only exact native authored blocks, conservative feet/head/support connectivity; no generated-world or player claim",
-  "sourceSHA": "2810e0268fe4fbc760d91f874ddd9ebd28d87cfbf3129718863eec3aaedbc5c1",
+  "sourceSHA": "f4a369cf9dd96b5528c68dabadc863c94f7c225b556f6a3209a84895e3726449",
   "size": [
     21,
     10,
     23
   ],
-  "typedRows": 1361,
-  "materialCells": 589,
-  "bearingConnected": 589,
+  "typedRows": 1365,
+  "materialCells": 590,
+  "bearingConnected": 590,
   "actualStockEntities": {
     "(4, 2, 16)": {
       "id": "minecraft:chest",
@@ -46,14 +46,14 @@
   },
   "positiveSourceMaterials": {
     "cobblestone": 60,
-    "mossy_cobblestone": 16,
+    "mossy_cobblestone": 17,
     "dirt": 10,
     "spruce_planks": 157,
     "coarse_dirt": 119,
     "podzol": 11,
+    "air": 775,
     "gravel": 14,
     "spruce_log": 73,
-    "air": 772,
     "crafting_table": 1,
     "brown_wool": 1,
     "brown_carpet": 2,

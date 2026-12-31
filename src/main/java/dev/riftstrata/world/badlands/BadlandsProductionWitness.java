@@ -71,6 +71,7 @@ public final class BadlandsProductionWitness {
             ||!tag.contains("Dimension",Tag.TAG_STRING))return;
         ChunkPos q=new ChunkPos(tag.getInt("LocalChunkX"),tag.getInt("LocalChunkZ"));
         if(!q.equals(c.getPos())||!inFootprint(i.get(),q))return;
+        BadlandsProductionSource.Tile retainedSourceTile=null;
         var contacts=new HashMap<BlockPos,BlockState>();
         if(tag.contains(NATIVE_CONTACTS)){
             if(i.get().version()!=4||!tag.contains(NATIVE_CONTACTS,Tag.TAG_LIST))return;
@@ -81,7 +82,8 @@ public final class BadlandsProductionWitness {
                 int lx=localCenter.getX()&~15,lz=localCenter.getZ()&~15;
                 if(lx<0||lx>=224||lz<0||lz>=224)return;
                 // At most one source tile per saved chunk, not per retained cell.
-                var tile=BadlandsProductionSource.tile(lx,lz);
+                retainedSourceTile=BadlandsProductionSource.tile(lx,lz);
+                var tile=retainedSourceTile;
                 for(int n=0;n<list.size();n++){
                     var entry=list.getCompound(n);if(entry.size()!=2||!entry.contains("Pos",Tag.TAG_LONG)||!entry.contains("State",Tag.TAG_BYTE))return;
                     var p=BlockPos.of(entry.getLong("Pos"));int id=entry.getByte("State");
@@ -101,7 +103,9 @@ public final class BadlandsProductionWitness {
                 var localCenter=i.get().local(new BlockPos(q.getMiddleBlockX(),i.get().origin().getY(),q.getMiddleBlockZ()));
                 int lx=localCenter.getX()&~15,lz=localCenter.getZ()&~15;
                 if(lx<0||lx>=224||lz<0||lz>=224)return;
-                var tile=BadlandsProductionSource.tile(lx,lz);
+                // Both branches use the exact immutable authored tile of the same saved chunk.
+                if(retainedSourceTile==null)retainedSourceTile=BadlandsProductionSource.tile(lx,lz);
+                var tile=retainedSourceTile;
                 for(int n=0;n<list.size();n++){
                     var entry=list.getCompound(n);
                     if(entry.size()!=3||!entry.contains("Water",Tag.TAG_LONG)||!entry.contains("Shell",Tag.TAG_LONG)||!entry.contains("ShellState",Tag.TAG_BYTE))return;

@@ -298,6 +298,83 @@ def tribunal():
  m.node('archive upper',72,25,4);m.node('tribunal floor',72,17,29);m.node('raised bench left',61,20,24);m.node('southern crypt',72,17,46)
  return m
 
+def sanctum_relief(m):
+ # The cross-aisle, processional stair and dais are read at three heights.
+ # Keep the original twelve lamps and every walkable surface. All additions
+ # must fit *inside* existing air, never punch through a sealed shoulder.
+ def insert(x,y,z,n,props=None):
+  assert m.cells[x,y,z]==('air',{},None),(x,y,z,n)
+  m.put(x,y,z,n,props)
+ def vigil(x,y,z,wicks=2):
+  # Two candles give six levels at a doorway. The stringer is closer
+  # to the steps, so a single flame marks that edge instead.
+  assert m.cells[x,y-1,z][0] in ('chiseled_stone_bricks','cut_sandstone')
+  insert(x,y,z,'candle',{'candles':str(wicks),'lit':'true','waterlogged':'false'})
+ def chain(x,y,z,soffit):
+  assert m.cells[x,soffit,z][0] in ('calcite','polished_blackstone_bricks','stone_bricks')
+  for h in range(y,soffit):insert(x,h,z,'chain',{'axis':'y','waterlogged':'false'})
+ def pendant(x,y,z,soffit):
+  chain(x,y+1,z,soffit)
+  insert(x,y,z,'lantern',{'hanging':'true','waterlogged':'false'})
+
+ # One light over the foot of the ten-step return, two under the next
+ # rib. The rear pair are the old railway's amber stone, flush with the
+ # calcite ribs rather than a second row of low lights or new waypoints.
+ pendant(12,32,64,37)
+ for x in (8,16):
+  pendant(x,29,75,33)
+  assert m.cells[x,33,84]==('calcite',{},None)
+  m.put(x,33,84,'ochre_froglight',{'axis':'y'})
+
+ # Echo the rotunda's three-tooth relief over the actual crown. The top
+ # course keys into the roof, and both haunches meet the apse arch.
+ for y,width in ((31,1),(32,2),(33,3)):
+  for dx in range(-width,width+1):
+   n=('waxed_cut_copper' if (y==33 and dx in (-3,0,3)) or (y==31 and dx==0)
+      else 'waxed_oxidized_cut_copper' if y==32 and abs(dx)==1
+      else 'chiseled_polished_blackstone')
+   insert(12+dx,y,87,n)
+ for x in (7,17):
+  assert m.cells[x,25,88][0]=='quartz_pillar'
+  insert(x,25,87,'chiseled_stone_bricks');vigil(x,26,87)
+
+ # Backed archivolts stop at the *real* five-wide mouths. Lower, flatter
+ # family memorial to the west; a higher pointed arch towards the royal
+ # canopy to the east. Keep the outer shell and all four clear door rows.
+ for x,inward,peak in ((-17,1,23),(34,-1,24)):
+  for z in range(67,74):
+   foot=max(21,peak-abs(z-70))
+   assert m.cells[x-inward,foot,z][0] in ('polished_blackstone_bricks','chiseled_polished_blackstone')
+   roof=next(y for y in range(foot,31) if m.cells[x,y,z][0]!='air')
+   assert m.cells[x,roof,z][0]=='deepslate_bricks'
+   # West: recess the memorial lights into the masonry itself. A
+   # shelf at x=-16 could generate without its backing at x=-17 on
+   # the edge of an older save. The original x=-18 wall stays intact.
+   niche=x==-17 and z in (68,72)
+   for y in range(foot,roof):
+    if niche and y in (23,24):continue
+    n=('chiseled_stone_bricks' if (y==foot and z==70)or(niche and y==22) else
+       'cut_sandstone' if y==foot else 'deepslate_bricks')
+    insert(x,y,z,n)
+   if niche:vigil(x,23,z)
+   elif x==34 and z in (67,73):
+    insert(x+inward,22,z,'chiseled_stone_bricks');vigil(x+inward,23,z)
+
+ # Carry the pale landing down both exposed stair stringers. Leave all
+ # tread states, the underpass and the route to the cache untouched.
+ for x in (10,14):
+  for i in range(8):
+   p=(x,25-i,54+i)
+   assert m.cells[p]==('stone_bricks',{},None)
+   assert m.cells[x,26-i,54+i][0]=='stone_brick_stairs'
+   m.put(*p,'cut_sandstone')
+  # A corbel sits under one stringer block and against the next one.
+  # Its lip is visible beside the rising steps, clear of the sightline
+  # to the column from either side. Four air cells remain below it.
+  side=9 if x==10 else 15
+  insert(x,21,57,'chiseled_stone_bricks')
+  insert(side,21,57,'cut_sandstone');vigil(side,22,57,1)
+
 def sanctum():
  m=Module('southern_crowned_sanctum');pts=chamfer(-18,35,45,91,10)
  opens=gate(12,26,45,0,-1)|gate(12,16,91,0,1)|gate(-18,16,70,-1,0)|gate(35,16,70,1,0)
@@ -361,6 +438,7 @@ def sanctum():
   m.put(x,20,87,'polished_blackstone_bricks')
  for y in (21,22,23):m.put(12,y,87,'chiseled_polished_blackstone')
  m.put(12,24,87,'cut_copper')
+ sanctum_relief(m)
  m.cache('crown sanctuary reserve',16,20,86,'crown');m.cache('sanctum side offering',25,17,80,'supplies')
  native(m,'court_guard',12,17,75);native(m,'court_guard',1,17,81)
  m.node('old courtyard stair',12,27,45);m.node('west catacomb',-18,17,70);m.node('east crypt',35,17,70);m.node('southern exit',12,17,91);m.node('throne approach',12,20,84)

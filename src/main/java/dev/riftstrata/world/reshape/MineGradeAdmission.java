@@ -443,7 +443,7 @@ final class MineGradeAdmission {
    else{nativeColumn=terrain.peekExistingColumn(q.getX(),q.getZ());if(nativeColumn==null)return true;row(false);}
    var nativeState=nativeColumn.getBlock(q.getY());if(nativeState.getFluidState().isEmpty())continue;var authored=profile.rows().get(p);
    if(MineShaftConservation.sourceWaterOuterBrick(selected,at,authored,nativeState))continue;
-   if(same&&MineShaftConservation.sourceWaterInteriorLining(selected,p,authored,nativeState)){
+   if(same&&(MineShaftConservation.sourceWaterInteriorLining(selected,p,authored,nativeState)||MineShaftConservation.sourceWaterInteriorFixture(selected,p,authored,nativeState))){
     // Check all four corners of the immutable shaft+collar envelope.
     // No extra native query, no positive memo if the optional check is unknown.
     if(liningClip==null){

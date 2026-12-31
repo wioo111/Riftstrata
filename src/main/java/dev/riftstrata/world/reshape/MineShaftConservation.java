@@ -22,13 +22,16 @@ final class MineShaftConservation {
         Profile{rows=Map.copyOf(rows);omitted=Set.copyOf(omitted);spans=Set.copyOf(spans);footings=Set.copyOf(footings);anchors=Set.copyOf(anchors);paths=paths.stream().map(List::copyOf).toList();}
     }
     /** Pure authored geometry; no native state or writable chunk is cached. */
-    record DrainShape(Set<BlockPos> interiorAir,Set<BlockPos> drySource,Set<BlockPos> fullBoundary,Set<BlockPos> interiorLining,Map<BlockPos,BlockState> collars){
-        DrainShape{interiorAir=Set.copyOf(interiorAir);drySource=Set.copyOf(drySource);fullBoundary=Set.copyOf(fullBoundary);interiorLining=Set.copyOf(interiorLining);collars=Map.copyOf(collars);}
+    record DrainShape(Set<BlockPos> interiorAir,Set<BlockPos> drySource,Set<BlockPos> fullBoundary,Set<BlockPos> interiorLining,Map<BlockPos,BlockState> interiorFixtures,Map<BlockPos,BlockState> collars){
+        DrainShape{interiorAir=Set.copyOf(interiorAir);drySource=Set.copyOf(drySource);fullBoundary=Set.copyOf(fullBoundary);interiorLining=Set.copyOf(interiorLining);interiorFixtures=Map.copyOf(interiorFixtures);collars=Map.copyOf(collars);}
     }
-    record DrainProof(ChunkPos tile,Set<BlockPos> body,Set<BlockPos> interiorAir,Set<BlockPos> drySource,Set<BlockPos> fullBoundary,Set<BlockPos> interiorLining,Map<BlockPos,BlockState> collars){
-        DrainProof{body=Set.copyOf(body);interiorAir=Set.copyOf(interiorAir);drySource=Set.copyOf(drySource);fullBoundary=Set.copyOf(fullBoundary);interiorLining=Set.copyOf(interiorLining);collars=Map.copyOf(collars);}
+    record DrainProof(ChunkPos tile,Set<BlockPos> body,Set<BlockPos> interiorAir,Set<BlockPos> drySource,Set<BlockPos> fullBoundary,Set<BlockPos> interiorLining,Map<BlockPos,BlockState> interiorFixtures,Map<BlockPos,BlockState> collars){
+        DrainProof{body=Set.copyOf(body);interiorAir=Set.copyOf(interiorAir);drySource=Set.copyOf(drySource);fullBoundary=Set.copyOf(fullBoundary);interiorLining=Set.copyOf(interiorLining);interiorFixtures=Map.copyOf(interiorFixtures);collars=Map.copyOf(collars);}
         boolean permits(BlockPos at,BlockState expected,BlockState observed){
             return interiorAir.contains(at)&&AIR.equals(expected)&&pureSourceWater(observed);
+        }
+        boolean permitsFixture(BlockPos at,BlockState expected,BlockState observed){
+            return expected.equals(interiorFixtures.get(at))&&dryFixture(expected)&&pureSourceWater(observed);
         }
         boolean permitsLining(BlockPos at,BlockState expected,BlockState observed){
             return interiorLining.contains(at)&&FLOOR.equals(expected)&&solid(expected,at)&&pureSourceWater(observed);
@@ -36,6 +39,10 @@ final class MineShaftConservation {
     }
     static boolean pureSourceWater(BlockState state){
         return state.equals(Blocks.WATER.defaultBlockState())&&state.getFluidState().is(net.minecraft.world.level.material.Fluids.WATER)&&state.getFluidState().isSource();
+    }
+    private static boolean dryFixture(BlockState s){
+        return (s.is(Blocks.LADDER)||s.is(Blocks.SPRUCE_FENCE))&&s.hasProperty(BlockStateProperties.WATERLOGGED)
+            &&!s.getValue(BlockStateProperties.WATERLOGGED)&&s.getFluidState().isEmpty()&&!s.hasBlockEntity();
     }
     private static BlockPos world(BlockPos p,BlockPos origin,Rotation turn){return origin.offset(StructureTemplate.transform(p,Mirror.NONE,turn,BlockPos.ZERO));}
     private static boolean solid(BlockState s,BlockPos at){
@@ -84,7 +91,23 @@ final class MineShaftConservation {
         var lining=new HashSet<BlockPos>();
         for(var at:boundary)if(at.getY()>4&&at.getY()<h-1&&at.getX()>0&&at.getX()<6&&at.getZ()>0&&at.getZ()<6
             &&!excluded.contains(at)&&FLOOR.equals(rows.get(at))&&solid(rows.get(at),at))lining.add(at);
-        return new DrainShape(interior,dry,boundary,lining,collars);
+        // Dry ladders and railside fences are non-full compartment occupants.
+        // Admit only exact interior authored fixtures whose single masonry
+        // backing/connection is part of the same complete boundary.
+        var fixtures=new HashMap<BlockPos,BlockState>();var fixtureExcluded=new HashSet<BlockPos>(dry);
+        for(var plane:portalPlanes(h,east))for(int k=0;k<=1;k++)fixtureExcluded.addAll(ring(plane.center().relative(plane.outward().getOpposite(),k),plane.outward()).keySet());
+        for(var at:open){
+            var state=rows.get(at);int x=at.getX(),y=at.getY(),z=at.getZ();
+            if(y<=4||y>=h-1||x!=1&&x!=5||z<=0||z>=6||fixtureExcluded.contains(at)||!dryFixture(state))continue;
+            Direction backing;
+            if(state.is(Blocks.LADDER)){if(!state.equals(ladder(x)))continue;backing=state.getValue(LadderBlock.FACING).getOpposite();}
+            else{if(!state.equals(fence(x)))continue;backing=x==1?Direction.WEST:Direction.EAST;}
+            var support=at.relative(backing);
+            if(!boundary.contains(support)||!BRICK.equals(rows.get(support))||!solid(rows.get(support),support)
+                ||omitted.contains(support)||spans.contains(support)||footings.contains(support)||anchors.contains(support))continue;
+            fixtures.put(at,state);
+        }
+        return new DrainShape(interior,dry,boundary,lining,fixtures,collars);
     }
     /** Horizontal bounding envelope of body plus both two-plane typed rings.
      * Candidate preference only: native geometry and connectors stay authoritative. */
@@ -129,15 +152,18 @@ final class MineShaftConservation {
             var out=new ArrayList<DrainProof>();var used=new HashSet<BlockPos>();
             for(var s:shafts){var tile=new ChunkPos(world(s.at(BlockPos.ZERO),origin,turn));if(only!=null&&!only.equals(tile)||!connectorCollars(s,links))continue;
                 var b=new HashSet<BlockPos>();for(var q:s.profile().rows().keySet())b.add(world(s.at(q),origin,turn));
-                var shape=s.profile().drainage();var air=new HashSet<BlockPos>();var dry=new HashSet<BlockPos>();var walls=new HashSet<BlockPos>();var lining=new HashSet<BlockPos>();
+                var shape=s.profile().drainage();var air=new HashSet<BlockPos>();var dry=new HashSet<BlockPos>();var walls=new HashSet<BlockPos>();var lining=new HashSet<BlockPos>();var fixtures=new HashMap<BlockPos,BlockState>();
                 for(var q:shape.interiorAir())air.add(world(s.at(q),origin,turn));for(var q:shape.drySource())dry.add(world(s.at(q),origin,turn));for(var q:shape.fullBoundary())walls.add(world(s.at(q),origin,turn));
-                if(s.part().role().equals("grade_upper"))for(var q:shape.interiorLining())lining.add(world(s.at(q),origin,turn));
+                if(s.part().role().equals("grade_upper")){
+                    for(var q:shape.interiorLining())lining.add(world(s.at(q),origin,turn));
+                    for(var e:shape.interiorFixtures().entrySet())fixtures.put(world(s.at(e.getKey()),origin,turn),e.getValue().rotate(s.part().turn()).rotate(turn));
+                }
                 var collars=new HashMap<BlockPos,BlockState>();boolean exact=true;
                 for(var e:shape.collars().entrySet()){var at=world(s.at(e.getKey()),origin,turn);var expected=e.getValue();var actual=routes.get(at);
                     if(actual==null||!expected.equals(actual.state())||actual.foundation()!=FLOOR.equals(expected)||actual.shell()!=BRICK.equals(expected)||!expected.isAir()&&!solid(expected,at)||collars.putIfAbsent(at,expected)!=null){exact=false;break;}}
                 if(!exact||collars.size()!=84||!Collections.disjoint(b,collars.keySet())||b.stream().anyMatch(q->!new ChunkPos(q).equals(tile))||collars.keySet().stream().anyMatch(q->!new ChunkPos(q).equals(tile)))continue;
                 var all=new HashSet<>(b);all.addAll(collars.keySet());if(!Collections.disjoint(used,all))return List.of();used.addAll(all);
-                out.add(new DrainProof(tile,b,air,dry,walls,lining,collars));
+                out.add(new DrainProof(tile,b,air,dry,walls,lining,fixtures,collars));
             }return List.copyOf(out);
         }
         /** Exact pure native source water may yield to this one dry full shell
@@ -161,6 +187,11 @@ final class MineShaftConservation {
     static boolean sourceWaterInteriorLining(Selected shaft,BlockPos local,BlockState expected,BlockState observed){
         return shaft.part().role().equals("grade_upper")&&shaft.profile().drainage().interiorLining().contains(local)
             &&FLOOR.equals(expected)&&solid(expected,local)&&pureSourceWater(observed);
+    }
+    /** Optional candidate hint; complete selected typed dry collars remain mandatory. */
+    static boolean sourceWaterInteriorFixture(Selected shaft,BlockPos local,BlockState expected,BlockState observed){
+        return shaft.part().role().equals("grade_upper")&&expected.equals(shaft.profile().drainage().interiorFixtures().get(local))
+            &&dryFixture(expected)&&pureSourceWater(observed);
     }
     private static BlockPos az(boolean south,int a,int b,int y){return south?new BlockPos(b,y,a):new BlockPos(a,y,b);}
     static String asset(int height,boolean east,boolean conserve){return MineGradeLayout.GRADE+"shaft_"+height+"_"+(east?"east":"south")+(conserve?SUFFIX:"");}

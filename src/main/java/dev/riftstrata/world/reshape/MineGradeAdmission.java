@@ -417,7 +417,7 @@ final class MineGradeAdmission {
   * Speculation never publishes a positive shaft memo or consumes a new
   * template identity slot. The ordinary gate remains mandatory on offer. */
  boolean proveHighShaftNegative(BlockPos origin,Rotation global,Box legal,Group group,int h,boolean east,Point delta,Rotation turn){
-  if(group!=Group.GRADE_UP||!work().canAfford(2L+2L*49*h)||rows[0]>250000L-49L*h)return false;
+  if(group!=Group.GRADE_UP||!work().canAfford(6L+2L*49*h)||rows[0]>250000L-49L*h)return false;
   work().op();var asset=MineShaftConservation.asset(h,east,true);var proof=templateProofs.get(asset);
   if(proof==null||!proof.verified())return false;
   work().op();if(context.structureTemplateManager().get(new ResourceLocation(asset)).orElse(null)!=proof.template())throw new MineGradeCavity.Limit();
@@ -434,7 +434,7 @@ final class MineGradeAdmission {
   var part=new Part(group==Group.GRADE_UP?"grade_upper":"grade_lower",asset,group,new Point(0,0,0),delta,new Point(7,h,7),turn);var selected=new MineShaftConservation.Selected(part,profile);
   var rr=new ArrayList<BlockPos>(profile.rows().keySet());rr.sort(ORDER);ChunkPos tile=null;boolean same=true;
   for(var p:rr){work().op();var at=selected.at(p);var q=world(at,origin,global);if(!bounds(at,q,legal)){return true;}var k=new ChunkPos(q);if(tile==null)tile=k;else if(!tile.equals(k))same=false;}
-  boolean ok=true;for(var p:rr){work().op();var at=selected.at(p);var q=world(at,origin,global);
+  boolean ok=true;Boolean liningClip=null;for(var p:rr){work().op();var at=selected.at(p);var q=world(at,origin,global);
    // Optional negative proof reads only previously cached native columns,
    // in the original row order. A missing prefix cell leaves the ordinary
    // offer authoritative and never poisons or expands the terrain memo.
@@ -443,6 +443,18 @@ final class MineGradeAdmission {
    else{nativeColumn=terrain.peekExistingColumn(q.getX(),q.getZ());if(nativeColumn==null)return true;row(false);}
    var nativeState=nativeColumn.getBlock(q.getY());if(nativeState.getFluidState().isEmpty())continue;var authored=profile.rows().get(p);
    if(MineShaftConservation.sourceWaterOuterBrick(selected,at,authored,nativeState))continue;
+   if(same&&MineShaftConservation.sourceWaterInteriorLining(selected,p,authored,nativeState)){
+    // Check all four corners of the immutable shaft+collar envelope.
+    // No extra native query, no positive memo if the optional check is unknown.
+    if(liningClip==null){
+     if(!work().canAfford(4)){if(rememberClear)throw new MineGradeCavity.Limit();return true;}
+     liningClip=true;var envelope=MineShaftConservation.drainEnvelope(h,east);
+     for(int x:new int[]{envelope.x0(),envelope.x1()})for(int z:new int[]{envelope.z0(),envelope.z1()}){
+      work().op();if(!tile.equals(new ChunkPos(world(selected.at(new BlockPos(x,0,z)),origin,global))))liningClip=false;
+     }
+    }
+    if(liningClip)continue;
+   }
    if(same&&Blocks.AIR.defaultBlockState().equals(authored)&&profile.drainage().interiorAir().contains(p)&&MineShaftConservation.pureSourceWater(nativeState))continue;
    ok=false;break;}
   if((rememberClear||!ok)&&shaftMemo.size()<MAX_NODES)shaftMemo.put(key,ok);return ok;

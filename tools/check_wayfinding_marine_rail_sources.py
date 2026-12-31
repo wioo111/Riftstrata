@@ -3,10 +3,38 @@ import argparse,gzip
 from pathlib import Path
 from crafts_stonework_veins import read_nbt,int_value
 
+if not __debug__:
+    raise SystemExit('These checks require assertions. Run without python -O.')
+
 def actual(path):
     _,tag=read_nbt(gzip.decompress(path.read_bytes()))
     palette=[(x[b'Name'][1].decode().split(':',1)[1],{k.decode():v[1].decode() for k,v in x.get(b'Properties',(None,{}))[1].items()}) for x in tag[b'palette'][1][1]]
     return {tuple(map(int_value,row[b'pos'][1][1])):palette[int_value(row[b'state'][1])] for row in tag[b'blocks'][1][1]}
+
+def deck(m,original):
+    # The original stock deck omitted this support; the later route repair
+    # deliberately fills it. The wet approach remains open, not bridged over.
+    log=('stripped_spruce_log',{'axis':'x'})
+    assert (4,48,14) not in original
+    assert all(m.get((4,48,z))==log for z in range(12,17))
+    assert all(m.get((4,48,z)) in (('water',{}),('water',{'level':'0'})) for z in range(9,12))
+    assert all(m.get((4,y,z),('air',{}))==('air',{}) for z in range(12,17) for y in (49,50) if (y,z)!=(49,13))
+    assert m.get((4,49,13))==('spruce_sign',{'rotation':'0','waterlogged':'false'})
+
+
+def deck_controls(m,original):
+    # Reject the old unsupported step and corrupt repairs on genuine parsed rows.
+    for q,bad in (((4,48,14),None),((4,48,14),('stone',{})),
+                  ((4,48,14),('stripped_spruce_log',{'axis':'z'})),
+                  ((4,48,9),('stone',{})),((4,49,14),('stone',{})),
+                  ((4,49,13),('air',{}))):
+        mutant=dict(m)
+        if bad is None:mutant.pop(q)
+        else:mutant[q]=bad
+        try:deck(mutant,original)
+        except AssertionError:pass
+        else:raise AssertionError(('accepted deck mutation',q,bad))
+
 
 def main():
     a=argparse.ArgumentParser();a.add_argument('--source-root',type=Path,default=Path(__file__).resolve().parents[1]);a=a.parse_args()
@@ -14,7 +42,7 @@ def main():
     water=(('water',{}),('water',{'level':'0'}));bubble=('bubble_column',{'drag':'false'})
     for f in ('trench_living','thermal_living','trench_living_wreck_pocket'):
         m=actual(root/'abyss'/(f+'_route.nbt'));original=actual(root/'abyss'/(f+'.nbt'))
-        assert m[4,48,15][0]=='stripped_spruce_log' and (4,48,14) not in m
+        deck(m,original);deck_controls(m,original)
         assert m[6,49,14][0]=='red_wool' and m[2,52,14][0]=='sea_lantern'
         assert m[4,36,8][0]=='soul_sand'
         assert all(m[4,y,8]==bubble and m[4,y,9] in water for y in range(37,48))
@@ -34,5 +62,5 @@ def main():
     for y in range(11,31):
         assert t[11,y,6][0]=='ladder' and t[11,y,6][1]['facing']=='south' and t[11,y,5][0] not in ('air','ladder')
     assert walk((11,11,7)) and walk((11,32,0)) and walk((11,27,14))
-    print('PASS static physical source: 3 marine routes, all 36 corrected wet seam cells, 33 paired down/up lanes and three dry air bells; railway 20 connected approach nodes, 20 backed ladder rungs, 2 historical thresholds. Native residency, placement and player traversal not tested.')
+    print('PASS static physical source: 3 marine routes, all 36 corrected wet seam cells, 33 paired down/up lanes and three dry air bells, three repaired decks and 18 rejected deck mutations; railway 20 connected approach nodes, 20 backed ladder rungs, 2 historical thresholds. Native residency, placement and player traversal not tested.')
 if __name__=='__main__':main()

@@ -362,15 +362,69 @@ public final class Wayfinding {
         return enqueue(level,origin,target);
     }
 
+    /** Only a real merchant visit can reserve a recovery of a shared out-of-range AREA.
+     * The regional key, existing cache and native admission budget remain unchanged. */
+    public static long merchantRecoveryEpoch(){
+        return surveyReady?SURVEY_EPOCH.get():-1;
+    }
+    public static boolean merchantRecoveryNeeded(ServerLevel level,BlockPos origin,ResourceLocation target){
+        if(!level.getServer().isSameThread()||!surveyReady||!level.getWorldBorder().isWithinBounds(origin))return false;
+        var spec=WayfindingTargets.get(target);var state=LEVELS.get(level);
+        if(spec==null||!WayfindingTargets.isSurveyTarget(target)||!spec.dimension().equals(level.dimension())
+                ||state==null||state.surveyEpoch!=SURVEY_EPOCH.get())return false;
+        var cached=state.answers.get(Key.forOrigin(target,origin));
+        if(cached==null||cached.origin().equals(origin)||cached.result().status()!=Status.AREA
+                ||!(cached.until()>level.getGameTime()||merchantAreaGrace(cached,level.getGameTime())))return false;
+        var r=cached.result();
+        if(!level.dimension().equals(r.dimension())||withinRange(origin,r.position())
+                ||!level.getWorldBorder().isWithinBounds(r.position())||state.directory.invalid(target,r.position()))return false;
+        var present=resolve(level,origin,target);
+        return present.status()!=Status.ENTRANCE||!saleEntrance(level,target,present.position())
+                &&nextKnownEntrance(level,origin,target,present.position()).isEmpty();
+    }
+
+    public static boolean merchantPending(ServerLevel level,BlockPos origin,ResourceLocation target){
+        if(!level.getServer().isSameThread())return false;
+        var state=LEVELS.get(level);
+        if(state==null||state.surveyEpoch!=SURVEY_EPOCH.get())return false;
+        var job=state.active.get(Key.forOrigin(target,origin));
+        return job!=null&&job.origin.equals(origin);
+    }
+
     /** A historical directory entrance can remain useful to its original chart
      * while blocking this sale. Never let that memory hide a fresh survey request. */
     public static Result requestMerchant(ServerLevel level,BlockPos origin,ResourceLocation target){
+        return requestMerchant(level,origin,target,-1);
+    }
+
+    /** Recovery is reserved by the bounded explicit-visit scheduler, not passive lookups.
+     * A foreign active job must finish before this exact origin can own a job. */
+    public static Result requestMerchant(ServerLevel level,BlockPos origin,ResourceLocation target,long recoveryEpoch){
+        boolean recovery=recoveryEpoch>=0;
+        if(recovery&&(recoveryEpoch!=merchantRecoveryEpoch()||!WayfindingTargets.isSurveyTarget(target)))
+            return unavailable(level,"merchant_recovery_stale");
         var present=resolve(level,origin,target);
-        if(present.status()!=Status.ENTRANCE||saleEntrance(level,target,present.position()))return request(level,origin,target);
-        var next=nextKnownEntrance(level,origin,target,present.position());if(next.isPresent())return next.get();
+        if(present.status()==Status.ENTRANCE&&saleEntrance(level,target,present.position()))return request(level,origin,target);
+        boolean staleEntrance=present.status()==Status.ENTRANCE;
+        if(staleEntrance){
+            var next=nextKnownEntrance(level,origin,target,present.position());if(next.isPresent())return next.get();
+        }
         var state=LEVELS.get(level);
-        if(state==null||!surveyReady)return present;
-        var cached=state.answers.get(Key.forOrigin(target,origin));
+        if(state==null||!surveyReady)return recovery?unavailable(level,"merchant_recovery_stale"):
+                staleEntrance?present:request(level,origin,target);
+        var key=Key.forOrigin(target,origin);
+        var cached=state.answers.get(key);
+        if(recovery){
+            if(state.surveyEpoch!=recoveryEpoch)return unavailable(level,"merchant_recovery_stale");
+            var active=state.active.get(key);
+            if(active!=null)return unavailable(level,active.origin.equals(origin)?"pending":"merchant_origin_wait");
+            var share=cachedMerchantSaleArea(level,origin,target);
+            if(share!=null&&saleAnchor(level,target,share.surveyRoot(),share.position()))return share;
+            if(merchantRecoveryNeeded(level,origin,target)
+                    ||cached!=null&&!cached.origin().equals(origin)&&cached.result().status()==Status.UNAVAILABLE)
+                return enqueue(level,origin,target);
+        }
+        if(!staleEntrance)return request(level,origin,target);
         if(cached!=null&&cached.until()>level.getGameTime()&&cached.result().status()!=Status.ENTRANCE)
             return cached.result(); // retain real miss backoff/AREA or pending scout
         return enqueue(level,origin,target);

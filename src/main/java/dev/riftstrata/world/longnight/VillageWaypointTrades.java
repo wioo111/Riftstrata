@@ -52,14 +52,19 @@ public final class VillageWaypointTrades {
 
     // Status history is transient and belongs to the same bounded warm region.
     // Exact origin matching is deliberately stricter than its scheduling region.
-    private record Recent(int tier, long until, BlockPos origin, Map<ResourceLocation,String> outcomes) {}
+    private record Recent(int tier, long until, BlockPos origin, Map<ResourceLocation,String> outcomes, long recoveredEpoch) {}
+    private record Recovery(BlockPos origin,int tier,long epoch,List<ResourceLocation> targets,
+                            UUID visitor,UUID merchant,long clicked,OpenOffers watch) {}
     private static final class WarmJob {
         final BlockPos origin;
         final java.util.Set<ResourceLocation> sent = new java.util.HashSet<>();
         final Map<ResourceLocation,String> outcomes = new LinkedHashMap<>();
         int tier;
         long firstQueueFull = -1;
+        @javax.annotation.Nullable Recovery deferred;
+        @javax.annotation.Nullable Recovery recovery;
         WarmJob(BlockPos origin, int tier) { this.origin = origin.immutable(); this.tier = tier; }
+        WarmJob(Recovery recovery) { this(recovery.origin(),recovery.tier());this.recovery=recovery; }
     }
     private static final class PurchaseWatch {
         final BlockPos origin;
@@ -89,6 +94,7 @@ public final class VillageWaypointTrades {
         final int tier;
         final long clicked,expires;
         int menuId=-1,reputation,hero=-1;
+        @javax.annotation.Nullable java.lang.ref.WeakReference<MerchantMenu> recoveryMenu;
         @javax.annotation.Nullable ChartRepair repaired;
         @javax.annotation.Nullable ResourceLocation reopenTarget;
         long statusSession;
@@ -179,11 +185,85 @@ public final class VillageWaypointTrades {
         WarmQueue queue = WARM.computeIfAbsent(level, ignored -> new WarmQueue());
         long region = regionOf(origin);
         WarmJob pending = queue.pending.get(region);
-        if (pending != null) { pending.tier = Math.max(pending.tier, tier); return; }
         Recent recent = queue.cooldown.get(region);
+        if (pending != null) {
+            if(pending.recovery==null)pending.tier=Math.max(pending.tier,tier);
+            else if(recent==null||recent.until()<=level.getGameTime()||tier>recent.tier()){
+                // Ordinary tier work keeps precedence. Preserve only unsubmitted recovery targets.
+                var ordinary=new WarmJob(origin,tier);
+                var r=pending.recovery;
+                var left=r.targets().stream().filter(id->!pending.sent.contains(id)).toList();
+                if(!left.isEmpty())ordinary.deferred=new Recovery(r.origin(),r.tier(),r.epoch(),left,r.visitor(),r.merchant(),r.clicked(),r.watch());
+                queue.pending.put(region,ordinary);
+            }
+            return;
+        }
         if (queue.pending.size() < MAX_QUEUED
             && (recent == null || recent.until() <= level.getGameTime() || tier > recent.tier()))
             queue.pending.put(region, new WarmJob(origin, tier));
+    }
+
+    /** Reserve at most one foreign-origin recovery during an existing regional refresh.
+     * Only a genuine player interaction calls this; no passive menu or join event can reserve it. */
+    private static void scheduleVisit(ServerLevel level,BlockPos origin,int merchantTier,ServerPlayer visitor,AbstractVillager merchant,OpenOffers watch){
+        long region=regionOf(origin),now=level.getGameTime(),epoch=Wayfinding.merchantRecoveryEpoch();
+        if(epoch<0){schedule(level,origin,merchantTier);return;}
+        var queue=WARM.get(level);
+        if(queue!=null){
+            var old=queue.pending.get(region);
+            if(old!=null&&old.recovery!=null&&!reservationCurrent(level,queue,old.recovery,epoch)){
+                queue.pending.remove(region);
+            }
+            else if(old!=null&&old.deferred!=null&&!reservationCurrent(level,queue,old.deferred,epoch))old.deferred=null;
+        }
+        schedule(level,origin,merchantTier);
+        queue=WARM.get(level);if(queue==null)return;
+        var recent=queue.cooldown.get(region);
+        if(recent!=null&&recent.until()>now&&recent.recoveredEpoch()==epoch)return;
+        var pending=queue.pending.get(region);
+        if(pending!=null&&(pending.recovery!=null||pending.deferred!=null))return;
+        int tier=Math.max(2,merchantTier);
+        var targets=VillageWayfinding.routes().stream().filter(r->r.level()<=tier)
+                .map(VillageWayfinding.Route::target)
+                .filter(id->Wayfinding.merchantRecoveryNeeded(level,origin,id)).toList();
+        if(targets.isEmpty())return;
+        var recovery=new Recovery(origin.immutable(),tier,epoch,targets,visitor.getUUID(),merchant.getUUID(),now,watch);
+        if(pending!=null){
+            pending.deferred=recovery;
+        }else if(queue.pending.size()<MAX_QUEUED){
+            queueDeferred(level,queue,region,recovery);
+        }
+    }
+
+    private static boolean reservationCurrent(ServerLevel level,WarmQueue queue,Recovery recovery,long epoch){
+        var watch=recovery.watch();
+        if(recovery.epoch()!=epoch||queue.openOffers.get(recovery.visitor())!=watch)return false;
+        return watch.menuId<0?level.getGameTime()-watch.clicked<=OPEN_WINDOW:recoveryVisitOpen(level,queue,recovery);
+    }
+    private static boolean recoveryVisitOpen(ServerLevel level,WarmQueue queue,Recovery recovery){
+        long now=level.getGameTime();
+        if(now<recovery.clicked()||now-recovery.clicked()>=WARM_RETRY_WINDOW)return false;
+        var watch=recovery.watch();
+        if(queue.openOffers.get(recovery.visitor())!=watch||watch.menuId<0
+                ||!watch.merchant.equals(recovery.merchant())||!watch.origin.equals(recovery.origin()))return false;
+        return level.getPlayerByUUID(recovery.visitor()) instanceof ServerPlayer visitor
+                &&visitor.containerMenu instanceof MerchantMenu menu
+                &&watch.recoveryMenu!=null&&watch.recoveryMenu.get()==menu&&menu.containerId==watch.menuId
+                &&recovery.origin().equals(currentCheckoutOrigin(level,visitor,menu));
+    }
+    private static void queueDeferred(ServerLevel level,WarmQueue queue,long region,Recovery recovery){
+        if(reservationCurrent(level,queue,recovery,Wayfinding.merchantRecoveryEpoch()))
+            queue.pending.put(region,new WarmJob(recovery));
+    }
+    /** Consume the regional recovery only after this visit actually admitted a new native job. */
+    private static void markRecoveryAdmitted(ServerLevel level,WarmQueue queue,long region,WarmJob job){
+        var prior=queue.cooldown.get(region);long now=level.getGameTime();
+        boolean existing=prior!=null&&prior.until()>now;
+        while(!queue.cooldown.containsKey(region)&&queue.cooldown.size()>=4*MAX_QUEUED){
+            var expired=queue.cooldown.keySet().iterator();expired.next();expired.remove();
+        }
+        queue.cooldown.put(region,new Recent(existing?prior.tier():0,existing?prior.until():now+REFRESH_DELAY,
+                job.origin,job.outcomes,job.recovery.epoch()));
     }
 
     @SubscribeEvent
@@ -205,22 +285,34 @@ public final class VillageWaypointTrades {
         long region = item.getKey();
         WarmJob job = item.getValue();
         take.remove();
-        if (!level.hasChunkAt(job.origin)) return;
+        if (!level.hasChunkAt(job.origin)) {
+            if(job.deferred!=null)queueDeferred(level,queue,region,job.deferred);
+            return;
+        }
+        if(job.recovery!=null&&(job.recovery.epoch()!=Wayfinding.merchantRecoveryEpoch()||!recoveryVisitOpen(level,queue,job.recovery))){
+            return;
+        }
 
         ResourceLocation local = contextual(level, job.origin);
         List<ResourceLocation> remaining = VillageWayfinding.routes().stream().filter(r -> r.level() <= job.tier)
             .map(VillageWayfinding.Route::target).filter(id -> !job.sent.contains(id))
+            .filter(id->job.recovery==null||job.recovery.targets().contains(id))
             .sorted(java.util.Comparator.comparingInt(id -> id.equals(VillageWayfinding.CORRUPTION) ? 0
                 : id.equals(local) ? 1 : 2)).toList();
         if (!remaining.isEmpty()) {
             ResourceLocation next = remaining.get(0);
             // Transient saturation did not submit this target.
             // Yield to other regions, and do not record the long completed-refresh cooldown.
-            var result = Wayfinding.requestMerchant(level, job.origin, next);
-            if ("queue_full".equals(result.evidence())) {
+            boolean already=job.recovery!=null&&Wayfinding.merchantPending(level,job.origin,next);
+            var result = Wayfinding.requestMerchant(level,job.origin,next,job.recovery==null?-1:job.recovery.epoch());
+            if(job.recovery!=null&&!already&&"pending".equals(result.evidence())&&Wayfinding.merchantPending(level,job.origin,next))
+                markRecoveryAdmitted(level,queue,region,job);
+            if ("merchant_recovery_stale".equals(result.evidence()))return;
+            if ("queue_full".equals(result.evidence())||"merchant_origin_wait".equals(result.evidence())) {
                 long now = level.getGameTime();
                 if (job.firstQueueFull < 0) job.firstQueueFull = now;
                 if (now - job.firstQueueFull < WARM_RETRY_WINDOW) queue.pending.put(region, job);
+                else if(job.deferred!=null)queueDeferred(level,queue,region,job.deferred);
                 return;
             }
 
@@ -228,11 +320,18 @@ public final class VillageWaypointTrades {
             job.sent.add(next);
             if (remaining.size() > 1) { queue.pending.put(region, job); return; }
         }
-        while (queue.cooldown.size() >= 4 * MAX_QUEUED) {
+        // A recovery that reused an answer or coalesced an existing job did not spend a ticket.
+        if(job.recovery!=null)return;
+        while (!queue.cooldown.containsKey(region)&&queue.cooldown.size() >= 4 * MAX_QUEUED) {
             var expired = queue.cooldown.keySet().iterator();
             expired.next(); expired.remove();
         }
-        queue.cooldown.put(region, new Recent(job.tier, level.getGameTime() + REFRESH_DELAY,job.origin,job.outcomes));
+        var prior=queue.cooldown.get(region);
+        long now=level.getGameTime();
+        boolean existing=prior!=null&&prior.until()>now;
+        long recoveredEpoch=existing?prior.recoveredEpoch():-1;
+        queue.cooldown.put(region,new Recent(job.tier,now+REFRESH_DELAY,job.origin,job.outcomes,recoveredEpoch));
+        if(job.deferred!=null)queueDeferred(level,queue,region,job.deferred);
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
@@ -260,7 +359,6 @@ public final class VillageWaypointTrades {
             event.setCancellationResult(net.minecraft.world.InteractionResult.CONSUME);
             return;
         }
-        schedule(level, origin, tier);
         // The first credible corruption chart is available to a novice; all other routes retain their level.
         boolean crystalCapable = tier >= 3 && merchant instanceof Villager;
         if (event.getEntity() instanceof net.minecraft.server.level.ServerPlayer customer)
@@ -270,6 +368,9 @@ public final class VillageWaypointTrades {
         if(event.getEntity() instanceof ServerPlayer visitor
                 && !(visitor instanceof net.minecraftforge.common.util.FakePlayer))
             freshWatch=rememberOpenOffers(level,visitor,merchant,origin,tier);
+        if(freshWatch!=null&&event.getEntity() instanceof ServerPlayer visitor)
+            scheduleVisit(level,origin,tier,visitor,merchant,freshWatch);
+        else schedule(level,origin,tier);
         var candidates=readyCharts(level,merchant,origin,tier,event.getEntity() instanceof ServerPlayer sp?sp:null);
         if (candidates.isEmpty() && !merchant.getPersistentData().getBoolean(OFFER_FLAG)) {
             showAreaLead(event,level,origin,VillageWayfinding.CORRUPTION,crystalCapable); return;
@@ -454,6 +555,7 @@ public final class VillageWaypointTrades {
             clearOpenOffers(level,player.getUUID());return;
         }
         watch.menuId=menu.containerId;
+        watch.recoveryMenu=new java.lang.ref.WeakReference<>(menu);
         watch.prefix=List.copyOf(merchant.getOffers());
         if(merchant instanceof Villager villager){
             watch.reputation=villager.getPlayerReputation(player);
@@ -657,7 +759,7 @@ public final class VillageWaypointTrades {
         Component pending=null,terminal=null,remembered=null;
         for(var route:routes){
             var result=Wayfinding.resolve(level,watch.origin,route.target());
-            if(result.status()==Wayfinding.Status.UNAVAILABLE&&"pending".equals(result.evidence())){
+            if(Wayfinding.merchantPending(level,watch.origin,route.target())){
                 if(pending==null)pending=menuStatus("pending",Component.translatable(route.shortKey()),physicalClue(route));
                 if(history!=null)history.remove(route.target());
             }else if(terminalEvidence(result)){
@@ -680,7 +782,10 @@ public final class VillageWaypointTrades {
         }
         if(pending!=null)return pending;
         if(terminal!=null)return terminal;
-        if(job!=null)return menuStatus("queued",physicalClue(routes.get(0)));
+        if(job!=null&&(job.recovery==null&&job.origin.equals(watch.origin)
+                ||job.recovery!=null&&job.recovery.epoch()==Wayfinding.merchantRecoveryEpoch()&&job.recovery.watch()==watch&&watch.recoveryMenu!=null&&watch.recoveryMenu.get()==player.containerMenu
+                ||job.deferred!=null&&job.deferred.epoch()==Wayfinding.merchantRecoveryEpoch()&&job.deferred.watch()==watch&&watch.recoveryMenu!=null&&watch.recoveryMenu.get()==player.containerMenu))
+            return menuStatus("queued",physicalClue(routes.get(0)));
         if(remembered!=null)return remembered;
         // The old region cooldown may remain after the native short result
         // expires. Do not invent a completion or countdown in that interval.
@@ -745,7 +850,7 @@ public final class VillageWaypointTrades {
      * confirms a direction, areaLead already supplies a truthful target-specific
      * search state and next physical step. */
     private static net.minecraft.network.chat.MutableComponent merchantAreaLead(ServerLevel level,BlockPos origin,ResourceLocation target){
-        var notice=VillageWayfinding.areaLead(level,origin,target);
+        var notice=VillageWayfinding.merchantAreaLead(level,origin,target);
         if(!(notice.getContents() instanceof net.minecraft.network.chat.contents.TranslatableContents content)
                 || !("riftstrata.wayfinding.entrance".equals(content.getKey())||"riftstrata.wayfinding.area".equals(content.getKey())))return notice;
         for(var route:VillageWayfinding.routes())if(route.target().equals(target))
@@ -797,6 +902,8 @@ public final class VillageWaypointTrades {
         var level=player.serverLevel();var queue=WARM.get(level);if(queue==null)return;
         var watch=queue.openOffers.get(player.getUUID());
         Component reopen=null;
+        if(watch!=null&&watch.recoveryMenu!=null&&watch.recoveryMenu.get()==event.getContainer())
+            watch.recoveryMenu.clear();
         if(watch!=null && event.getContainer() instanceof MerchantMenu && watch.menuId==event.getContainer().containerId
                 && player.containerMenu==event.getContainer()){
             // Same actual menu/merchant, ordinary close; no hand requirement,

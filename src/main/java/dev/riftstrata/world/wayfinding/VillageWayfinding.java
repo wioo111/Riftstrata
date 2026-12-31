@@ -239,10 +239,21 @@ public final class VillageWayfinding {
     public static net.minecraft.network.chat.MutableComponent areaLead(ServerLevel level,BlockPos origin,ResourceLocation target){
         return areaLead(level,origin,target,true);
     }
+    public static net.minecraft.network.chat.MutableComponent merchantAreaLead(ServerLevel level,BlockPos origin,ResourceLocation target){
+        return areaLead(level,origin,target,true,true);
+    }
     /** Physical notes live longer than a search job. Do not print stale "searching" or "no result" on a permanent book page. */
     private static net.minecraft.network.chat.MutableComponent areaLead(ServerLevel level,BlockPos origin,ResourceLocation target,boolean live){
+        return areaLead(level,origin,target,live,false);
+    }
+    private static net.minecraft.network.chat.MutableComponent areaLead(ServerLevel level,BlockPos origin,ResourceLocation target,boolean live,boolean merchant){
         if (!ROUTES.containsKey(target)) return Component.translatable("riftstrata.wayfinding.missing");
-        var result = Wayfinding.currentLead(level,origin,target,Wayfinding.resolve(level,origin,target));
+        var raw=Wayfinding.resolve(level,origin,target);
+        var result=merchant&&raw.status()==Wayfinding.Status.AREA&&raw.position()!=null&&!Wayfinding.withinRange(origin,raw.position())
+                ?new Wayfinding.Result(Wayfinding.Status.UNAVAILABLE,level.dimension(),null,"not_requested")
+                :Wayfinding.currentLead(level,origin,target,raw);
+        if(merchant&&result.position()!=null&&!Wayfinding.withinRange(origin,result.position()))
+            result=new Wayfinding.Result(Wayfinding.Status.UNAVAILABLE,level.dimension(),null,"not_requested");
         // A known entrance remains useful even if this visit has no chart for sale.
         if (result.status() == Wayfinding.Status.ENTRANCE && level.dimension().equals(result.dimension())
             && result.position() != null && level.getWorldBorder().isWithinBounds(result.position())
@@ -254,6 +265,15 @@ public final class VillageWayfinding {
             && result.position() != null && level.getWorldBorder().isWithinBounds(result.position()))
             return Component.translatable("riftstrata.wayfinding.area", direction(origin, result.position()));
         var hint=Component.translatable("riftstrata.wayfinding.sign."+ROUTES.get(target).clue());
+        if(merchant&&result.status()==Wayfinding.Status.UNAVAILABLE){
+            if(Wayfinding.merchantPending(level,origin,target))
+                result=new Wayfinding.Result(Wayfinding.Status.UNAVAILABLE,level.dimension(),null,"pending");
+            else if("pending".equals(result.evidence()))
+                result=new Wayfinding.Result(Wayfinding.Status.UNAVAILABLE,level.dimension(),null,"not_requested");
+            else if(("no_evidence_in_range".equals(result.evidence())||"survey_interrupted".equals(result.evidence()))
+                    &&!result.evidence().equals(Wayfinding.merchantTerminalEvidence(level,origin,target,false)))
+                result=new Wayfinding.Result(Wayfinding.Status.UNAVAILABLE,level.dimension(),null,"not_requested");
+        }
         return live&&result.status()==Wayfinding.Status.UNAVAILABLE?fieldStatus(ROUTES.get(target),result,hint):
                 Component.translatable("riftstrata.wayfinding.short."+target.getPath()).append(" · ").append(hint);
     }

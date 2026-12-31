@@ -17,7 +17,6 @@ import net.minecraft.stats.Stats;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.world.Difficulty;
-import net.minecraft.world.item.AxeItem;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.Level;
@@ -42,7 +41,19 @@ import net.minecraftforge.fml.common.Mod;
 @Mod.EventBusSubscriber(modid=Riftstrata.ID)
 public final class EverydayWildContact {
     private enum Action { CHOP, WATER, WALK }
-    private record Gate(long next) {}
+    private static final int INTERVAL=160;
+    // Each action can probe once per interval. A miss cannot silence another action.
+    // Successful contact replaces the entire gate, invalidating queued siblings.
+    private static final class Gate {
+        private final long[] next=new long[Action.values().length];
+        Gate(long start){ java.util.Arrays.fill(next,start); }
+        boolean reserve(Action action,long now){
+            int slot=action.ordinal();
+            if(now<next[slot])return false;
+            next[slot]=now+INTERVAL;
+            return true;
+        }
+    }
     private static final Map<UUID,Gate> NEXT = new HashMap<>();
     private static final Map<LongNightBeast,Long> LAST_ACTOR = new WeakHashMap<>();
     private static final int RADIUS=12, MAX_ACTORS=8;
@@ -56,22 +67,26 @@ public final class EverydayWildContact {
             &&l.getDifficulty()!=Difficulty.PEACEFUL&&l.getGameRules().getBoolean(GameRules.RULE_DOMOBSPAWNING)
             &&l.getServer().isSameThread()&&l.getServer().getPlayerList().getPlayer(p.getUUID())==p;
     }
-    private static Gate reserve(ServerPlayer p) {
-        long now=p.serverLevel().getGameTime();var id=p.getUUID();var old=NEXT.get(id);
-        if(old!=null&&now<old.next())return null;
-        // Failed local probes also consume this transient interval; no per-block search burst.
-        Gate token=new Gate(now+160);NEXT.put(id,token);return token;
+    private static Gate reserve(ServerPlayer p,Action action) {
+        long now=p.serverLevel().getGameTime();
+        Gate gate=NEXT.computeIfAbsent(p.getUUID(),id->new Gate(now));
+        return gate.reserve(action,now)?gate:null;
+    }
+    private static void cooldown(ServerPlayer p) {
+        NEXT.put(p.getUUID(),new Gate(p.serverLevel().getGameTime()+INTERVAL));
     }
     private static boolean current(ServerPlayer p,ServerLevel l,Gate g) {
         return allowed(p)&&p.level()==l&&NEXT.get(p.getUUID())==g;
     }
     @SubscribeEvent(priority=EventPriority.LOWEST)
     public static void chopped(BlockEvent.BreakEvent e) {
+        // Like FirstTrail, verify actual log removal and the player's mined stat,
+        // including the first log obtained by hand before crafting a tool.
         if(!(e.getPlayer() instanceof ServerPlayer p)||!allowed(p)||e.getLevel()!=p.level()
-            ||!e.getState().is(BlockTags.LOGS)||!(p.getMainHandItem().getItem() instanceof AxeItem))return;
+            ||!e.getState().is(BlockTags.LOGS))return;
         var l=p.serverLevel();var at=e.getPos().immutable();var original=e.getState().getBlock();
         var stat=Stats.BLOCK_MINED.get(original);int before=p.getStats().getValue(stat);
-        Gate g=reserve(p);if(g==null)return;
+        Gate g=reserve(p,Action.CHOP);if(g==null)return;
         var server=l.getServer();long now=l.getGameTime();UUID who=p.getUUID();
         server.tell(new TickTask(server.getTickCount(),()-> {
             var actual=server.getPlayerList().getPlayer(who);
@@ -91,7 +106,7 @@ public final class EverydayWildContact {
         // Source water is established before vanilla removes it. The real bucket-use
         // statistic establishes successful fill, including a normal full-inventory drop.
         var stat=Stats.ITEM_USED.get(Items.BUCKET);int before=p.getStats().getValue(stat);
-        Gate g=reserve(p);if(g==null)return;
+        Gate g=reserve(p,Action.WATER);if(g==null)return;
         var server=l.getServer();long now=l.getGameTime();UUID who=p.getUUID();
         server.tell(new TickTask(server.getTickCount(),()->{
             var actual=server.getPlayerList().getPlayer(who);
@@ -111,7 +126,7 @@ public final class EverydayWildContact {
         Vec3 pos=p.position(),prior=new Vec3(p.xo,p.yo,p.zo);
         double motion=pos.subtract(prior).horizontalDistanceSqr();
         if(motion<.0025||motion>2.25||Math.abs(pos.y-prior.y)>1.25)return;
-        Gate g=reserve(p);if(g==null)return;
+        Gate g=reserve(p,Action.WALK);if(g==null)return;
         var l=p.serverLevel();var server=l.getServer();long now=l.getGameTime();UUID who=p.getUUID();
         server.tell(new TickTask(server.getTickCount(),()->{
             var actual=server.getPlayerList().getPlayer(who);
@@ -122,16 +137,16 @@ public final class EverydayWildContact {
     }
     @SubscribeEvent public static void teleport(EntityTeleportEvent e) {
         if(e.getEntity() instanceof ServerPlayer p&&allowed(p))
-            NEXT.put(p.getUUID(),new Gate(p.serverLevel().getGameTime()+160));
+            cooldown(p);
     }
     @SubscribeEvent public static void dimension(PlayerEvent.PlayerChangedDimensionEvent e) {
         if(e.getEntity() instanceof ServerPlayer p&&!(p instanceof FakePlayer))
-            NEXT.put(p.getUUID(),new Gate(p.serverLevel().getGameTime()+160));
+            cooldown(p);
     }
     @SubscribeEvent public static void logout(PlayerEvent.PlayerLoggedOutEvent e){NEXT.remove(e.getEntity().getUUID());}
     @SubscribeEvent public static void clone(PlayerEvent.Clone e){
         if(e.getEntity() instanceof ServerPlayer p&&!(p instanceof FakePlayer))
-            NEXT.put(p.getUUID(),new Gate(p.serverLevel().getGameTime()+160));
+            cooldown(p);
     }
     @SubscribeEvent public static void stop(net.minecraftforge.event.server.ServerStoppedEvent e){NEXT.clear();LAST_ACTOR.clear();}
 
@@ -160,6 +175,7 @@ public final class EverydayWildContact {
             if(action==Action.WATER&&!actualWaterRipple(l,mob))continue;
             String cue=mob instanceof LongNightBeast.Wendigo?"breath":mob instanceof LongNightBeast.Werewolf?"growl":
                 mob instanceof LongNightBeast.Hag?"hum":"reverse";
+            cooldown(p);
             mob.getLookControl().setLookAt(origin.x,origin.y,origin.z,25,25);
             mob.cue(cue,.47f);
             LAST_ACTOR.put(mob,now);

@@ -1654,5 +1654,25 @@
   "riftstrata.wayfinding.menu.refreshed": [
     "已更新%s地图；请重新核对地图标记。",
     "Updated %s chart. Check its marker again."
+  ],
+  "riftstrata.wayfinding.menu.novice_chart": [
+    "%1$s在售 · %2$s。另找去处，可交易升到学徒后再问。",
+    "%1$s available · %2$s. Trade up to Apprentice to ask about other routes."
+  ],
+  "riftstrata.wayfinding.menu.shown_chart": [
+    "%1$s在售 · %2$s。",
+    "%1$s available · %2$s."
+  ],
+  "riftstrata.wayfinding.menu.shown_rank": [
+    "此处暂无%1$s。可问%2$s制图师，或持线索潜行对空使用。",
+    "No %1$s here. Ask at %2$s rank or sneak-use your clue in open air."
+  ],
+  "riftstrata.wayfinding.menu.shown_unlisted": [
+    "暂无可售的%1$s。%2$s",
+    "No %1$s for sale. %2$s"
+  ],
+  "riftstrata.wayfinding.menu.mine_board": [
+    "可空手读失落村庄的路牌。",
+    "Read the Lost Village sign empty-handed."
   ]
 }

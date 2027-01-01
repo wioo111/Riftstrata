@@ -303,6 +303,8 @@ abstract class LongNightBeast extends WildMonster {
         }
     }
     static final class Wraith extends LongNightBeast {
+        // Transient, per loaded wraith; the original static presence entry owns updates.
+        long nextHum, nextCheck;
         private Vec3 fleeFrom;
         private int fleeTicks;
         // The actual manifest sample lasts .43s (at the existing pitch range

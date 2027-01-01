@@ -68,7 +68,13 @@ def audit(way, trades, maps, checkout):
              "recent.origin().equals(watch.origin)?recent.outcomes():null",
              "Wayfinding.merchantTerminalEvidence(level,watch.origin,route.target(),false)",
              "Wayfinding.merchantTerminalEvidence(level,watch.origin,route.target(),true)",
-             "history.get(route.target()).equals(exact)", "history.remove(route.target())")
+             "history.get(route.target()).equals(priorEvidence)", "history.remove(route.target())")
+    requires(caption, "var freshEvidence=Wayfinding.merchantTerminalEvidence(level,watch.origin,route.target(),false)",
+             "result.evidence().equals(freshEvidence)", "history.put(route.target(),freshEvidence)",
+             "terminalStatus(route,freshEvidence)",
+             "var priorEvidence=Wayfinding.merchantTerminalEvidence(level,watch.origin,route.target(),true)",
+             "terminalStatus(route,priorEvidence)")
+    excludes(caption,"var exact=Wayfinding.merchantTerminalEvidence(")
     excludes(caption, "requestMerchant(", "enqueue(", ".take(", ".shrink(", "issueMerchantMap(")
     offer = method(maps, "merchantChart")
     requires(offer, "Wayfinding.cachedMerchantSaleArea(level,origin,target)",

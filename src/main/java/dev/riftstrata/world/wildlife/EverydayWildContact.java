@@ -221,6 +221,12 @@ public final class EverydayWildContact {
             &&!p.getAbilities().flying&&!p.isInWater()&&p.onGround()
             &&WildRelics.movementNoiseMultiplier(p)>=1;
     }
+    // A moving threat can warn a stationary listener too. Reuse only the
+    // ordinary survival/quiet rules; this neither emits nor claims a STEP.
+    static boolean ordinaryNightListener(ServerPlayer p) {
+        return allowed(p)&&p.gameMode.getGameModeForPlayer()==net.minecraft.world.level.GameType.SURVIVAL
+            &&ordinaryStep(p)&&p.hurtTime==0&&!p.isInvisible()&&loadedStepSupport(p)!=null;
+    }
     @SubscribeEvent public static void teleport(EntityTeleportEvent e) {
         if(e.getEntity() instanceof ServerPlayer p&&allowed(p))
             cooldown(p);

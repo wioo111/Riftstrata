@@ -1,5 +1,10 @@
 package dev.riftstrata.world.wildlife;
 
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.math.Axis;
+import software.bernie.geckolib.cache.object.GeoBone;
+import software.bernie.geckolib.util.RenderUtils;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
@@ -34,6 +39,7 @@ public final class WildCreatureRenderers {
 
     private static final class Renderer<T extends WildMonster> extends GeoEntityRenderer<T> {
         private final boolean spectral;
+        private float dogIdleYaw;
         Renderer(EntityRendererProvider.Context context, String id, float shadow) {
             super(context, new Model<>(id));
             spectral = "wraith".equals(id);
@@ -50,7 +56,35 @@ public final class WildCreatureRenderers {
             HuntTraceRenderer.render(mob,pose,buffers,partial);
             if (mob instanceof RedCladGhost ghost) RedGhostTrace.render(ghost, pose, buffers, partial);
             if (mob instanceof LongNightBeast.Hag hag) NightHagTrace.render(hag, pose, buffers, partial);
-            super.render(mob, yaw, partial, pose, buffers, light);
+            if (!(mob instanceof CorpseDog)) {
+                super.render(mob, yaw, partial, pose, buffers, light);
+                return;
+            }
+            // Same sign as GeckoLib's EntityModelData; bounded by the authored listen turn.
+            float head = Mth.rotLerp(partial, mob.yHeadRotO, mob.yHeadRot);
+            float body = Mth.rotLerp(partial, mob.yBodyRotO, mob.yBodyRot);
+            float previous = dogIdleYaw;
+            dogIdleYaw = Mth.clamp(Mth.wrapDegrees(body - head), -25F, 25F);
+            try {
+                super.render(mob, yaw, partial, pose, buffers, light);
+            } finally {
+                dogIdleYaw = previous;
+            }
+        }
+
+        @Override public void renderCubesOfBone(PoseStack pose, GeoBone bone, VertexConsumer buffer,
+                int light, int overlay, float red, float green, float blue, float alpha) {
+            // GeckoLib has pushed this bone's frame and pops it after its children. A local
+            // yaw carries jaw and ears with the skull, never writing to a shared baked bone.
+            if (dogIdleYaw != 0 && "head".equals(bone.getName()) && Float.isFinite(dogIdleYaw)) {
+                T mob = getAnimatable();
+                if (mob instanceof CorpseDog dog && dog.canShowIdleTurn(getInstanceId(mob))) {
+                    RenderUtils.translateToPivotPoint(pose, bone);
+                    pose.mulPose(Axis.YP.rotationDegrees(dogIdleYaw));
+                    RenderUtils.translateAwayFromPivotPoint(pose, bone);
+                }
+            }
+            super.renderCubesOfBone(pose, bone, buffer, light, overlay, red, green, blue, alpha);
         }
         @Override protected float getDeathMaxRotation(T mob) { return 0; }
         @Override public boolean shouldRender(T mob, net.minecraft.client.renderer.culling.Frustum frustum,

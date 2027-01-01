@@ -39,6 +39,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.gameevent.DynamicGameEventListener;
 import net.minecraft.world.phys.Vec3;
+import software.bernie.geckolib.core.animation.AnimationController;
 import software.bernie.geckolib.core.animation.RawAnimation;
 
 @Mod.EventBusSubscriber(modid="riftstrata")
@@ -84,6 +85,16 @@ public final class CorpseDog extends WildMonster {
             default -> moving?LIMP:LOW;
         };
     }
+    // Render-only: let the settled idle follow native head yaw. Other clips own the skull.
+    boolean canShowIdleTurn(long instance) {
+        var manager = getAnimatableInstanceCache().getManagerForId(instance);
+        var body = manager.getAnimationControllers().get("body");
+        return body != null && body.getAnimationState() == AnimationController.State.RUNNING
+                && body.getCurrentRawAnimation() == LOW && !body.isPlayingTriggeredAnimation()
+                && entityData.get(POSE) == NORMAL && isAlive() && !isDeadOrDying() && hurtTime == 0
+                && !isNoAi() && !isPassenger() && onGround() && !isInWater() && !walkAnimation.isMoving();
+    }
+
     @Override protected void playStepSound(BlockPos pos,BlockState state){
         super.playStepSound(pos,state);
         if(!level().isClientSide&&level().getGameTime()>=nextPant){nextPant=level().getGameTime()+24;cue("pant",.26F);}

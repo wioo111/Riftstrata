@@ -1615,5 +1615,10 @@
   "riftstrata.wayfinding.menu.origin_moved": "制图师挪了位置，重新交谈可再查。",
   "riftstrata.wayfinding.menu.reopen_required": "旧%s地图已失效；关闭重开，若有新图请核对。",
   "riftstrata.wayfinding.menu.reopen_closed": "旧%s地图需复核；重新打开交易，查看可信新图。",
-  "riftstrata.wayfinding.menu.refreshed": "已更新%s地图；请重新核对地图标记。"
+  "riftstrata.wayfinding.menu.refreshed": "已更新%s地图；请重新核对地图标记。",
+  "riftstrata.wayfinding.menu.novice_chart": "%1$s在售 · %2$s。另找去处，可交易升到学徒后再问。",
+  "riftstrata.wayfinding.menu.shown_chart": "%1$s在售 · %2$s。",
+  "riftstrata.wayfinding.menu.shown_rank": "此处暂无%1$s。可问%2$s制图师，或持线索潜行对空使用。",
+  "riftstrata.wayfinding.menu.shown_unlisted": "暂无可售的%1$s。%2$s",
+  "riftstrata.wayfinding.menu.mine_board": "可空手读失落村庄的路牌。"
 }

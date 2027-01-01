@@ -1615,5 +1615,10 @@
   "riftstrata.wayfinding.menu.origin_moved": "The cartographer moved. Reopen trades to check again.",
   "riftstrata.wayfinding.menu.reopen_required": "Old %s chart invalid. Close and reopen to review any new chart.",
   "riftstrata.wayfinding.menu.reopen_closed": "Old %s chart needs checking. Reopen trades to review any new chart.",
-  "riftstrata.wayfinding.menu.refreshed": "Updated %s chart. Check its marker again."
+  "riftstrata.wayfinding.menu.refreshed": "Updated %s chart. Check its marker again.",
+  "riftstrata.wayfinding.menu.novice_chart": "%1$s available · %2$s. Trade up to Apprentice to ask about other routes.",
+  "riftstrata.wayfinding.menu.shown_chart": "%1$s available · %2$s.",
+  "riftstrata.wayfinding.menu.shown_rank": "No %1$s here. Ask at %2$s rank or sneak-use your clue in open air.",
+  "riftstrata.wayfinding.menu.shown_unlisted": "No %1$s for sale. %2$s",
+  "riftstrata.wayfinding.menu.mine_board": "Read the Lost Village sign empty-handed."
 }

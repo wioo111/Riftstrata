@@ -16,7 +16,8 @@ def contract(t,w):
       'if(level.getGameTime()<request.nextPlanAttemptTick)return true;',
       'var inputs=request.inputs!=null?request.inputs:DetachedSurveyInputs.capture(level,t,candidate);',
       'if(inputs==null||!inputs.current(level,t))return false;', 'request.inputs=inputs;',
-      'request.future=java.util.concurrent.CompletableFuture.supplyAsync(inputs::plan,NATIVE_PLAN_WORKER);',
+      'var abandoned=request.abandonedPlan;',
+      'request.future=java.util.concurrent.CompletableFuture.supplyAsync(\n                            ()->NativeStructureProtection.cancellableDetachedSurvey(abandoned::get,inputs::plan),NATIVE_PLAN_WORKER);',
       'request.planningStarted=true;return true;',
       'catch(java.util.concurrent.RejectedExecutionException busy){',
       'if(NATIVE_PLAN_WORKER.isShutdown()||request.planBusyRetries>=2)return false;',
@@ -37,7 +38,12 @@ def contract(t,w):
     assert 'state.queue.addLast(job); continue;' in w and '} else state.queue.addLast(job);' in w
 
 t,w=T.read_text(),W.read_text();contract(t,w)
-mutants=[('planBusyRetries>=2','planBusyRetries>=200'),('getGameTime()+20','getGameTime()+1'),('request.inputs!=null?request.inputs:DetachedSurveyInputs.capture(level,t,candidate)','DetachedSurveyInputs.capture(level,t,candidate)'),('!inputs.current(level,t)','false'),('catch(java.util.concurrent.RejectedExecutionException busy)','catch(RuntimeException busy)'),('request.detached||','false||'),('!request.presence.provenAbsent()','false'),('request.planningStarted=true;return true;','request.planningStarted=false;return true;'),('request.future=java.util.concurrent.CompletableFuture.supplyAsync(inputs::plan,NATIVE_PLAN_WORKER);','request.future=java.util.concurrent.CompletableFuture.supplyAsync(inputs::plan);'),('request.nextPlanAttemptTick)return true;','request.nextPlanAttemptTick)return false;')]
+mutants=[('planBusyRetries>=2','planBusyRetries>=200'),('getGameTime()+20','getGameTime()+1'),('request.inputs!=null?request.inputs:DetachedSurveyInputs.capture(level,t,candidate)','DetachedSurveyInputs.capture(level,t,candidate)'),('!inputs.current(level,t)','false'),('catch(java.util.concurrent.RejectedExecutionException busy)','catch(RuntimeException busy)'),('request.detached||','false||'),('!request.presence.provenAbsent()','false'),('request.planningStarted=true;return true;','request.planningStarted=false;return true;'),('request.future=java.util.concurrent.CompletableFuture.supplyAsync(\n                            ()->NativeStructureProtection.cancellableDetachedSurvey(abandoned::get,inputs::plan),NATIVE_PLAN_WORKER);','request.future=java.util.concurrent.CompletableFuture.supplyAsync(inputs::plan);'),('request.nextPlanAttemptTick)return true;','request.nextPlanAttemptTick)return false;')]
+mutants.extend([
+ ('var abandoned=request.abandonedPlan;', 'var abandoned=new java.util.concurrent.atomic.AtomicBoolean();'),
+ ('cancellableDetachedSurvey(abandoned::get,inputs::plan)', 'cancellableDetachedSurvey(()->false,inputs::plan)'),
+ ('cancellableDetachedSurvey(abandoned::get,inputs::plan)', 'cancellableDetachedSurvey(abandoned::get,()->null)'),
+])
 for old,new in mutants:
  assert old in t
  try:contract(t.replace(old,new,1),w)

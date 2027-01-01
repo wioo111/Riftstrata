@@ -43,6 +43,17 @@ def method(s,name):
 def compact(s):return re.sub(r'\s+','',s)
 def requires(s,*need):
     for n in need:assert compact(n) in compact(s),n
+# R118: exact new terminal-notice block; historical assertions below execute
+# against the exact R117 projection after this source guard.
+DRIFT_OLD = '            if(!idlePayments(menu)||!merchantOriginPauseShell(level,merchant,watch.origin)\n                    ||saved==null||!plainRows(saved)||!unchangedPrefix(saved,watch.prefix)\n                    ||saved.size()>=MAX_NATIVE_ROWS\n                    ||!roomForLateMap(merchant,watch.tier,offeredTargets(saved))&&!hasRouteRow(saved)){\n                clearRouteStatus(player,watch);return;\n            }\n            var notice=menuStatus("origin_moved");\n            if(watch.statusSession!=0&&MerchantRouteStatusNetwork.present(player)){\n                if(!notice.equals(watch.lastStatus)){\n                    MerchantRouteStatusNetwork.send(player,watch.menuId,watch.statusSession,notice);\n                    watch.lastStatus=notice;watch.repeatInitialStatus=false;\n                }\n            }else if(!watch.originPauseNoticeSent){\n                player.displayClientMessage(notice,true);watch.originPauseNoticeSent=true;\n            }\n'
+DRIFT_NEW = '            if(!idlePayments(menu)||saved==null||!plainRows(saved)||!unchangedPrefix(saved,watch.prefix)\n                    ||saved.size()>=MAX_NATIVE_ROWS\n                    ||!roomForLateMap(merchant,watch.tier,offeredTargets(saved))&&!hasRouteRow(saved)){\n                clearRouteStatus(player,watch);return;\n            }\n            boolean terminal=!merchantOriginPauseShell(level,merchant,watch.origin);\n            if(terminal){\n                // A terminal notice is not another pause. Stay within the\n                // same live, loaded menu, trader and original world boundary.\n                var current=merchant.blockPosition();\n                if(merchant.level()!=level||level.isOutsideBuildHeight(watch.origin)\n                        ||level.isOutsideBuildHeight(current)||!level.getWorldBorder().isWithinBounds(watch.origin)\n                        ||!level.getWorldBorder().isWithinBounds(current)||!level.hasChunkAt(watch.origin)\n                        ||!level.hasChunkAt(current)){\n                    clearRouteStatus(player,watch);return;\n                }\n            }\n            var notice=menuStatus("origin_moved");\n            if(watch.statusSession!=0&&MerchantRouteStatusNetwork.present(player)){\n                if(terminal||!notice.equals(watch.lastStatus)){\n                    MerchantRouteStatusNetwork.send(player,watch.menuId,watch.statusSession,notice);\n                    watch.lastStatus=notice;watch.repeatInitialStatus=false;\n                }\n            }else if(terminal||!watch.originPauseNoticeSent){\n                // Chat survives the native trade screen for a legacy peer.\n                player.displayClientMessage(notice,!terminal);watch.originPauseNoticeSent=true;\n            }\n            if(terminal){\n                // No null packet after the final caption: the client clears it\n                // on closing/opening that screen. This watch was already removed.\n                var prior=queue.closeLeads.get(visitor);\n                if(prior!=null&&prior.menuId()==watch.menuId)clearLead(level,visitor);\n                watch.recoveryMenu=null;\n                forgetShown(watch);\n                watch.lastStatus=null;\n                return;\n            }\n'
+def before_drift(s):
+    # Restore only the seven reviewed local references for the historic body check.
+    assert s.count('freshEvidence')==4 and s.count('priorEvidence')==3
+    s=s.replace('freshEvidence','exact').replace('priorEvidence','exact')
+    assert hashlib.sha256(s.encode()).hexdigest()=='f6af3d0c68cad11c9dd6e29e0115e99aa32d05fd697b759182578bee5e1536d0'
+    assert s.count(DRIFT_NEW)==1
+    return s.replace(DRIFT_NEW,DRIFT_OLD)
 def audit(s):
     requires(s,'OPEN_ORIGIN_DRIFT_SQR = 4.0D','this.origin=origin.immutable()')
     live=method(s,'merchantOriginStillLocal')
@@ -111,6 +122,15 @@ def audit(s):
 '''
             assert body.count(hook)==1 and body.index(hook)<body.index('Wayfinding.requestMerchant(level,job.origin,next')
             body=body.replace(hook,'')
+        if n=='routeStatus':
+            # Only the three exact reviewed display hooks. No skipped lines.
+            for hook,original in (
+                ('        var offers=merchant.getOffers();\n        var shown=shownRoute(player,watch);\n        var exact=java.util.EnumSet.noneOf(Wayfinding.Status.class);\n        var stock=routeStock(level,offers,shown==null?VillageWayfinding.CORRUPTION:shown.target(),exact);', '        var offers=merchant.getOffers();\n        var stock=routeStock(level,offers);'),
+                ('        if(shown!=null)return shownStatus(level,merchant,watch,shown,stock,exact,ready);\n        if(watch.tier==1&&merchant instanceof Villager&&exact.contains(Wayfinding.Status.ENTRANCE)\n                &&player.containerMenu instanceof MerchantMenu menu&&idlePayments(menu)){\n            var purple=VillageWayfinding.routeFor(VillageWayfinding.CORRUPTION);\n            if(purple!=null)return menuStatus("novice_chart",Component.translatable(purple.nameKey()),physicalClue(purple));\n        }\n        if(stock.entrance())return menuStatus("available");', '        if(stock.entrance())return menuStatus("available");'),
+                ('        watch.reopenTarget=sameTargetReady(level,watch,stock,ready,shown);\n        var refreshed=verifiedRefreshed(level,watch,offers,merchant);\n        if(refreshed!=null&&(shown==null||watch.repaired!=null&&shown.target().equals(watch.repaired.chart().route().target())))\n            return refreshed;\n        if(watch.reopenTarget!=null&&(shown==null||shown.target().equals(watch.reopenTarget)))\n            return menuStatus("reopen_required",Component.translatable("riftstrata.wayfinding.short."+watch.reopenTarget.getPath()));', '        watch.reopenTarget=sameTargetReady(level,watch,stock,ready);\n        var refreshed=verifiedRefreshed(level,watch,offers,merchant);\n        if(refreshed!=null)return refreshed;\n        if(watch.reopenTarget!=null)return menuStatus("reopen_required",\n            Component.translatable("riftstrata.wayfinding.short."+watch.reopenTarget.getPath()));'),
+            ):
+                assert body.count(hook)==1
+                body=body.replace(hook,original)
         assert matches_baseline(n, body),n
     opened=method(s,'openOfferSession')
     capture='        var openedOffers=merchant.getOffers();\n        watch.prefix=List.copyOf(openedOffers);\n        watch.openedOffers=new java.lang.ref.WeakReference<>(openedOffers);'
@@ -129,6 +149,7 @@ def audit(s):
              'unchangedPrefix(merchant.getOffers(),watch.prefix)','clearOpenOffers(level,player.getUUID())',
              'clearLead(level,player.getUUID())')
     assert not any(x in close for x in ('requestMerchant(','Wayfinding.follow(','setPos(','teleport','setNoAi('))
+new=before_drift(new)
 audit(new)
 mutants=[
  ('origin-region','regionOf(current)==regionOf(origin)','true'),

@@ -1620,5 +1620,12 @@
   "riftstrata.wayfinding.menu.shown_chart": "%1$s在售 · %2$s。",
   "riftstrata.wayfinding.menu.shown_rank": "%1$s：找%2$s制图师，或持线索潜行对空使用。",
   "riftstrata.wayfinding.menu.shown_unlisted": "%1$s · %2$s",
-  "riftstrata.wayfinding.menu.mine_board": "可空手读失落村庄的路牌。"
+  "riftstrata.wayfinding.menu.mine_board": "可空手读失落村庄的路牌。",
+  "riftstrata.summon_sensing.near.corruption_ravine_wet": "梯井积水，备好水肺药水",
+  "riftstrata.summon_sensing.near.corruption_ravine_broken": "梯子断了，先补上",
+  "riftstrata.summon_sensing.near.corruption_ravine_blocked": "梯口堵住，先清理",
+  "riftstrata.summon_sensing.near.corruption_ravine_inspect": "先探明井底与梯道",
+  "riftstrata.summon_sensing.near.corruption_ravine_broken_wet": "井内积水，先补好断梯",
+  "riftstrata.summon_sensing.near.corruption_ravine_blocked_wet": "井内积水，先清开梯口",
+  "riftstrata.summon_sensing.near.corruption_ravine_inspect_wet": "井内积水，先探明梯道"
 }

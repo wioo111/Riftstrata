@@ -1620,5 +1620,12 @@
   "riftstrata.wayfinding.menu.shown_chart": "%1$s available · %2$s.",
   "riftstrata.wayfinding.menu.shown_rank": "%1$s: ask a %2$s cartographer or sneak-use your clue in open air.",
   "riftstrata.wayfinding.menu.shown_unlisted": "%1$s · %2$s",
-  "riftstrata.wayfinding.menu.mine_board": "Read the Lost Village sign empty-handed."
+  "riftstrata.wayfinding.menu.mine_board": "Read the Lost Village sign empty-handed.",
+  "riftstrata.summon_sensing.near.corruption_ravine_wet": "Flooded ladder shaft. Bring a Water Breathing potion.",
+  "riftstrata.summon_sensing.near.corruption_ravine_broken": "Ladder broken. Fix it first.",
+  "riftstrata.summon_sensing.near.corruption_ravine_blocked": "Shaft mouth blocked. Clear it first.",
+  "riftstrata.summon_sensing.near.corruption_ravine_inspect": "Check the shaft and ladder before descending.",
+  "riftstrata.summon_sensing.near.corruption_ravine_broken_wet": "Flooded shaft. Fix the ladder first.",
+  "riftstrata.summon_sensing.near.corruption_ravine_blocked_wet": "Flooded shaft. Clear the mouth first.",
+  "riftstrata.summon_sensing.near.corruption_ravine_inspect_wet": "Flooded shaft. Check the ladder first."
 }

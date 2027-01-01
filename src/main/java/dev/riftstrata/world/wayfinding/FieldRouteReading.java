@@ -82,13 +82,24 @@ final class FieldRouteReading {
                 ||!WayfindingTargets.isSurveyTarget(id)&&"generated_structure_area".equals(r.evidence())));
         if(honest&&r.status()==Wayfinding.Status.ENTRANCE)Wayfinding.followEntrance(player,id,r.position());
         if(!honest){
-            var next=Component.translatable("riftstrata.wayfinding.clue."+route.clue());
+            // If the original paid chart is no longer readable, retain the normal
+            // search/recheck result. Only its local original landmark gets a risk hint.
+            var tag=held.is(Items.FILLED_MAP)&&!VillageWayfinding.isSurvey(held)&&id.equals(target(held))
+                    ?held.getTagElement(VillageWayfinding.MAP_TAG):null;
+            var hazard=tag!=null?SummonSensing.purpleHazard(player,id.getPath(),BlockPos.of(tag.getLong("anchor")))
+                    :r.position()!=null&&l.dimension().equals(r.dimension())&&r.status()==Wayfinding.Status.ENTRANCE
+                    ?SummonSensing.purpleHazard(player,id.getPath(),r.position()):null;
+            var next=hazard!=null?hazard:Component.translatable("riftstrata.wayfinding.clue."+route.clue());
             player.displayClientMessage(VillageWayfinding.fieldStatus(route,r,next),true);
             if(WayfindingTargets.crystal(WayfindingTargets.get(id)))Wayfinding.follow(player,id);
         }else if(held.is(Items.FILLED_MAP)&&!original){
             var exact=r.status()==Wayfinding.Status.ENTRANCE;
             var text=Component.translatable("riftstrata.wayfinding.field.alternate_"+(exact?"entrance":"area"),name);
-            if(exact)DirectionCue.point(player,r.position(),text,ParticleTypes.END_ROD);
+            if(exact){
+                var hazard=SummonSensing.purpleHazard(player,id.getPath(),r.position());
+                if(hazard!=null)text.append(" · ").append(hazard);
+                DirectionCue.point(player,r.position(),text,ParticleTypes.END_ROD);
+            }
             else {DirectionCue.pointArea(player,r.position(),text,ParticleTypes.END_ROD);Wayfinding.followArea(player,id,r.surveyRoot());}
         }else if(r.status()==Wayfinding.Status.AREA){
             var clue=Component.translatable("riftstrata.summon_sensing.area",name);

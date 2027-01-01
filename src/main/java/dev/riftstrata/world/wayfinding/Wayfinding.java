@@ -881,6 +881,11 @@ public final class Wayfinding {
     private static void atThreshold(ServerPlayer player,ResourceLocation target,BlockPos at){
         var route=VillageWayfinding.routeFor(target);if(route==null)return;
         if(target.getPath().equals("lost_village")&&SummonSensing.traceApproach(player,target.getPath(),at))return;
+        var hazard=SummonSensing.purpleHazard(player,target.getPath(),at);
+        if(hazard!=null){
+            DirectionCue.visibleTrace(player,at,hazard,net.minecraft.core.particles.ParticleTypes.REVERSE_PORTAL);
+            return;
+        }
         if(target.getPath().equals("wild_badlands_settlement")){
             var approach=BadlandsMapRoute.cartApproach(player.serverLevel(),at);
             if(approach!=null){

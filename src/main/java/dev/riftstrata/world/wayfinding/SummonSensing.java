@@ -180,6 +180,11 @@ public final class SummonSensing {
                 : next;
     }
 
+    @javax.annotation.Nullable static Component purpleHazard(ServerPlayer player,String target,BlockPos at) {
+        return "corruption_ravine".equals(target)&&MarineEntranceRoute.readingRange(target,at,player.blockPosition())
+                ?WayfindingTargets.legacyPurpleHazard(player.serverLevel(),at):null;
+    }
+
     /** Route cues name existing physical traces from the selected templates. No old-world block is edited. */
     public static boolean traceApproach(ServerPlayer player, String target, BlockPos at) {
         if(!MarineEntranceRoute.readingRange(target,at,player.blockPosition()))return false;
@@ -208,7 +213,8 @@ public final class SummonSensing {
             if(cue!=null){DirectionCue.visibleTrace(player,cue.position(),Component.translatable(TEXT+cue.key()),particle);return true;}
             if(target.equals("expansion_mine")||player.blockPosition().distSqr(at)>72*72)return false; // old layouts did not promise either new workshop
         }
-        DirectionCue.visibleTrace(player,at,Component.translatable(TEXT+"near."+target),particle);
+        var hazard=purpleHazard(player,target,at);
+        DirectionCue.visibleTrace(player,at,hazard!=null?hazard:Component.translatable(TEXT+"near."+target),particle);
         return true;
     }
 

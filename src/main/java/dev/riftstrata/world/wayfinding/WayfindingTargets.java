@@ -349,6 +349,72 @@ final class WayfindingTargets {
         return p.getPosition().offset(StructureTemplate.transform(local, Mirror.NONE, p.getRotation(), BlockPos.ZERO));
     }
 
+    /** Local read only: exact old 31x28x25 template and selected shaft.
+     * Independent positive water/damage observations survive missing evidence. */
+    @Nullable static net.minecraft.network.chat.Component legacyPurpleHazard(ServerLevel level, BlockPos anchor) {
+        if(!Level.OVERWORLD.equals(level.dimension())||!level.getServer().isSameThread()
+                ||level.isOutsideBuildHeight(anchor)||!level.getWorldBorder().isWithinBounds(anchor))return null;
+        var target=get(id("corruption_ravine"));
+        var type=level.registryAccess().registryOrThrow(Registries.STRUCTURE).get(target.structure());
+        var chunks=level.getChunkSource();
+        var local=chunks.getChunkNow(anchor.getX()>>4,anchor.getZ()>>4);
+        if(type==null||local==null)return null;
+        var refs=local.getReferencesForStructure(type);
+        if(refs.size()>MAX_REFERENCES)return null;
+        var roots=new java.util.LinkedHashSet<Long>();
+        roots.add(local.getPos().toLong());for(long key:refs)roots.add(key);
+        for(long rootKey:roots){
+            var c=chunks.getChunkNow(ChunkPos.getX(rootKey),ChunkPos.getZ(rootKey));
+            var st=c==null?null:c.getStartForStructure(type);
+            if(st==null||!st.isValid()||!st.getChunkPos().equals(c.getPos())
+                    ||st.getPieces().size()!=1||!(st.getPieces().get(0) instanceof PoolElementStructurePiece piece)
+                    ||!exactSurveyStart(level,target,st))continue;
+            for(boolean first:new boolean[]{true,false}){
+                var top=rotate(piece,first?new BlockPos(10,25,7):new BlockPos(20,25,16));
+                if(!anchor.equals(top.above()))continue;
+                var facing=piece.getRotation().rotate(first?net.minecraft.core.Direction.EAST:net.minecraft.core.Direction.WEST);
+                boolean wet=false,broken=false,blocked=false,unknown=false;
+                for(int step=0;step<17;step++){
+                    var rung=existing(level,top.below(step));
+                    if(rung==null){unknown=true;continue;}
+                    wet|=rung.getFluidState().is(FluidTags.WATER);
+                    if(!rung.is(Blocks.LADDER)
+                            ||rung.getValue(net.minecraft.world.level.block.LadderBlock.FACING)!=facing)broken=true;
+                    if(rung.getFluidState().is(FluidTags.LAVA))unknown=true;
+                }
+                for(int step=0;step<2;step++){
+                    var head=existing(level,anchor.above(step));
+                    if(head==null){unknown=true;continue;}
+                    wet|=head.getFluidState().is(FluidTags.WATER);
+                    if(!head.isAir()&&!head.is(Blocks.WATER)){
+                        if(footing(level,anchor.above(step)))blocked=true;
+                        else unknown=true;
+                    }
+                }
+                // The seven-cell continuation below the first shaft is air.
+                // Stop at the first obstruction; water behind a floor is irrelevant.
+                for(int step=17;step<24;step++){
+                    var cell=existing(level,top.below(step));
+                    if(cell==null){unknown=true;break;}
+                    if(cell.is(Blocks.WATER)&&cell.getFluidState().is(FluidTags.WATER)){wet=true;continue;}
+                    if(cell.isAir())continue;
+                    if(first||step!=17||!footing(level,top.below(step)))unknown=true;
+                    break;
+                }
+                // Retain the existing mouth rule only as a reason to inspect,
+                // not as an entry requirement for a known broken/covered shaft.
+                if(!anchor.equals(ladder(level,top)))unknown=true;
+                // One urgent action. Positive observations outrank incomplete ones;
+                // water must never disappear behind a ladder or mouth failure.
+                String key=broken?(wet?"broken_wet":"broken"):blocked?(wet?"blocked_wet":"blocked")
+                        :unknown?(wet?"inspect_wet":"inspect"):wet?"wet":null;
+                return key==null?null:net.minecraft.network.chat.Component.translatable(
+                        "riftstrata.summon_sensing.near.corruption_ravine_"+key);
+            }
+        }
+        return null;
+    }
+
     @Nullable private static BlockPos bestLadder(ServerLevel level, PoolElementStructurePiece p, BlockPos origin,
                                                  BlockPos first, BlockPos second) {
         var a = ladder(level, rotate(p, first));

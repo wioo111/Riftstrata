@@ -72,6 +72,8 @@ def audit(v,w):
   x=x.replace(n,o,1)
  from merchant_copy119_inverse import before_wayfinding_copy
  x=before_wayfinding_copy(x)
+ from purple_wet125_inverse import before_wet125
+ x=before_wet125("Wayfinding",x)
  assert hashlib.sha256(x.encode('utf-8')).hexdigest()==BASELINE_SHA256
 audit(v,w)
 # Source negative mutations preserve all other source bytes.

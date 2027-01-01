@@ -25,6 +25,9 @@ def unchanged(f, text):
     return hashlib.sha256(text.encode("utf-8")).hexdigest()==BASE_SHA256[f]
 w,t,n=[source(f) for f in (W,T,N)]
 from merchant_copy119_inverse import before_wayfinding_copy, WAYFINDING_NEW_SHA
+from purple_wet125_inverse import verified_before_wet125
+w=verified_before_wet125("Wayfinding",w)
+t=verified_before_wet125("WayfindingTargets",t)
 assert hashlib.sha256(w.encode()).hexdigest()==WAYFINDING_NEW_SHA
 assert unchanged(W,before_wayfinding_copy(w)), 'queue/deadline/checkout source changed'
 # Check the reviewed cancellation additions before undoing them below.
@@ -157,4 +160,4 @@ assert work((30,20,80),1)==('UNKNOWN_NO_RESULT',30,2)
 # An attached owner still receives identical results and a later independent
 # worker scope does not inherit the departed owner's signal.
 assert work((30,20,80),None)==('ORIGINAL_RESULT',130,6)
-print(json.dumps(dict(status='PASS_SOURCE_ONLY',exactInverse=['Wayfinding.java unchanged','WayfindingTargets.java','NativeStructureProtection.java'],sourceMutantsRejected=len(mutations),phaseCases=12,finiteCancellationCases=finite,constructedSavedOperationUnits=saved,naturalTokenReads=0,scope='Source equivalence and constructed checkpoints only; no timing or native map proof.',actualCompile=False,actualNative=False),sort_keys=True))
+print(json.dumps(dict(status='PASS_SOURCE_ONLY',exactInverse=['Wayfinding.java after exact R125 cue inverse','WayfindingTargets.java','NativeStructureProtection.java'],sourceMutantsRejected=len(mutations),phaseCases=12,finiteCancellationCases=finite,constructedSavedOperationUnits=saved,naturalTokenReads=0,scope='Source equivalence and constructed checkpoints only; no timing or native map proof.',actualCompile=False,actualNative=False),sort_keys=True))

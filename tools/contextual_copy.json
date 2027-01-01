@@ -1726,5 +1726,33 @@
   "riftstrata.far_rift.crossing": [
     "裂隙中光芒流转。",
     "Light shimmers in the rift."
+  ],
+  "riftstrata.summon_sensing.near.corruption_ravine_wet": [
+    "梯井积水，备好水肺药水",
+    "Flooded ladder shaft. Bring a Water Breathing potion."
+  ],
+  "riftstrata.summon_sensing.near.corruption_ravine_broken": [
+    "梯子断了，先补上",
+    "Ladder broken. Fix it first."
+  ],
+  "riftstrata.summon_sensing.near.corruption_ravine_blocked": [
+    "梯口堵住，先清理",
+    "Shaft mouth blocked. Clear it first."
+  ],
+  "riftstrata.summon_sensing.near.corruption_ravine_inspect": [
+    "先探明井底与梯道",
+    "Check the shaft and ladder before descending."
+  ],
+  "riftstrata.summon_sensing.near.corruption_ravine_broken_wet": [
+    "井内积水，先补好断梯",
+    "Flooded shaft. Fix the ladder first."
+  ],
+  "riftstrata.summon_sensing.near.corruption_ravine_blocked_wet": [
+    "井内积水，先清开梯口",
+    "Flooded shaft. Clear the mouth first."
+  ],
+  "riftstrata.summon_sensing.near.corruption_ravine_inspect_wet": [
+    "井内积水，先探明梯道",
+    "Flooded shaft. Check the ladder first."
   ]
 }

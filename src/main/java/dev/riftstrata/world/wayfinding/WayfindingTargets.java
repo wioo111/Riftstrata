@@ -10,6 +10,7 @@ import dev.riftstrata.world.lostvillage.LostVillageProductionPiece;
 import dev.riftstrata.world.badlands.BadlandsProductionPiece;
 import dev.riftstrata.world.reshape.AdaptiveStockSurfaceStructure;
 import dev.riftstrata.world.reshape.AdaptiveSurfacePiece;
+import dev.riftstrata.world.reshape.NativeStructureProtection;
 import dev.riftstrata.world.reshape.SurfaceRoute;
 
 import net.minecraft.nbt.CompoundTag;
@@ -1426,7 +1427,13 @@ final class WayfindingTargets {
         }
         long startedTick(){return startedTick;}
         java.util.concurrent.CompletableFuture<?> future(){return future;}
-        void detach(){detached=true;}
+        // Set only when the owning job actually detaches, never on ordinary
+        // backpressure or an open menu merely polling. Do not cancel native I/O.
+        final java.util.concurrent.atomic.AtomicBoolean abandonedPlan=new java.util.concurrent.atomic.AtomicBoolean();
+        void detach(){
+            detached=true;
+            if(planningStarted&&!postPlanPreflight&&!future.isDone())abandonedPlan.set(true);
+        }
         boolean reclaimable(){return detached&&future.isDone();}
         boolean readyPlanWait(){
             return !detached&&!planningStarted&&nativeStarted&&canPlanVirgin
@@ -1590,7 +1597,9 @@ final class WayfindingTargets {
                 if(inputs==null||!inputs.current(level,t))return false;
                 request.inputs=inputs;
                 try{
-                    request.future=java.util.concurrent.CompletableFuture.supplyAsync(inputs::plan,NATIVE_PLAN_WORKER);
+                    var abandoned=request.abandonedPlan;
+                    request.future=java.util.concurrent.CompletableFuture.supplyAsync(
+                            ()->NativeStructureProtection.cancellableDetachedSurvey(abandoned::get,inputs::plan),NATIVE_PLAN_WORKER);
                     request.planningStarted=true;return true;
                 }catch(java.util.concurrent.RejectedExecutionException busy){
                     if(NATIVE_PLAN_WORKER.isShutdown()||request.planBusyRetries>=2)return false;

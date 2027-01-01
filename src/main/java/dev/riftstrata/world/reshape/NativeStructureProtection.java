@@ -2,6 +2,8 @@ package dev.riftstrata.world.reshape;
 
 import java.util.*;
 import java.util.function.Function;
+import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.ChunkPos;
@@ -19,6 +21,21 @@ import net.minecraft.world.level.levelgen.structure.placement.*;
  */
 public final class NativeStructureProtection {
     private NativeStructureProtection(){}
+    // Only the detached map-survey worker may install an abandonment signal.
+    // It contains no world reference and is never shared with native generation
+    // threads. A cancelled preview has no authority, including negative authority.
+    private static final ThreadLocal<BooleanSupplier> ABANDONED_SURVEY=new ThreadLocal<>();
+    public static <T> T cancellableDetachedSurvey(BooleanSupplier abandoned,Supplier<T> work){
+        Objects.requireNonNull(abandoned);Objects.requireNonNull(work);
+        if(ABANDONED_SURVEY.get()!=null)throw new IllegalStateException("nested survey cancellation scope");
+        ABANDONED_SURVEY.set(abandoned);
+        try{
+            if(abandoned.getAsBoolean())throw new java.util.concurrent.CancellationException("abandoned survey");
+            var result=work.get();
+            if(abandoned.getAsBoolean())throw new java.util.concurrent.CancellationException("abandoned survey");
+            return result;
+        }finally{ABANDONED_SURVEY.remove();}
+    }
     public enum Verdict { CLEAR, CONFLICT, UNKNOWN }
     public record Start(Verdict verdict,List<BoundingBox> boxes,boolean relocatedOcean,BoundingBox outpostEnvelope,BoundingBox desertPyramidColumns,
                         Optional<List<BoundingBox>> mineExtensions) {
@@ -189,6 +206,9 @@ public final class NativeStructureProtection {
     public static final class Survey {
         private final Structure.GenerationContext c;
         private final ChunkGeneratorStructureState state;
+        // Null on ordinary generation: no token reads or world observations.
+        private final BooleanSupplier abandoned=ABANDONED_SURVEY.get();
+        private boolean stopped(){return abandoned!=null&&abandoned.getAsBoolean();}
         private record Key(ResourceLocation set,long root){}
         /** Immutable observations of existing actual detached evidence, not
          * new native lookup or a cached candidate-specific relation. */
@@ -276,10 +296,11 @@ public final class NativeStructureProtection {
         Optional<List<BoundingBox>> completeMineStockBoxes(Map<String,Integer> reaches,BoundingBox search){return completeMineStockBoxes(reaches,search,null); }
         Optional<List<BoundingBox>> completeMineStockBoxes(Map<String,Integer> reaches,BoundingBox search,Map<EvidenceKey,StockAuthority> snapshot){
             try{
-                if(reaches.isEmpty()||reaches.size()>9)return Optional.empty();
+                if(stopped()||reaches.isEmpty()||reaches.size()>9)return Optional.empty();
                 var sets=c.registryAccess().registryOrThrow(Registries.STRUCTURE_SET);
                 var all=new LinkedHashMap<Key,StructureSet>();
                 for(var entry:new TreeMap<>(reaches).entrySet()){
+                    if(stopped())return Optional.empty();
                     var id=new ResourceLocation(entry.getKey());if(!id.getNamespace().equals("minecraft"))return Optional.empty();
                     var set=sets.get(id);if(set==null)return Optional.empty();
                     if(set.structures().stream().noneMatch(e->c.biomeSource().possibleBiomes().stream().anyMatch(e.structure().value().biomes()::contains)))continue;
@@ -290,6 +311,7 @@ public final class NativeStructureProtection {
                 }
                 var out=new ArrayList<BoundingBox>();
                 for(var entry:all.entrySet()){
+                    if(stopped())return Optional.empty();
                     var k=entry.getKey();var start=memo.starts.get(k);
                     if(start==null){start=stock(entry.getValue(),new ChunkPos(k.root()));if(start.verdict()!=Verdict.UNKNOWN)memo.starts.put(k,start);}
                     if(start.verdict()!=Verdict.CLEAR||start.relocatedOcean())return Optional.empty();
@@ -312,6 +334,7 @@ public final class NativeStructureProtection {
         private Start stock(StructureSet set,ChunkPos root){
             try{
                 for(var entry:nativeMemberOrder(set,state.getLevelSeed(),root)){
+                    if(stopped())return Start.unknown();
                     var key=entry.structure().unwrapKey();
                     var other=entry.structure().value();
                     if(key.isEmpty()||!key.get().location().getNamespace().equals("minecraft")
@@ -319,6 +342,7 @@ public final class NativeStructureProtection {
                     if(++nativeAttempts>96)return Start.unknown();
                     var start=other.generate(c.registryAccess(),c.chunkGenerator(),c.biomeSource(),c.randomState(),
                             c.structureTemplateManager(),c.seed(),root,0,c.heightAccessor(),other.biomes()::contains);
+                    if(stopped())return Start.unknown();
                     if(!start.isValid())continue; // only failure permits native fallback
                     var boxes=start.getPieces().stream().map(StructurePiece::getBoundingBox).toList();
                     // Ocean ruins and shipwrecks are the exact stock native
@@ -374,6 +398,7 @@ public final class NativeStructureProtection {
         /** Explicit nearby roots only; native spread/stronghold positions are
          * the real source, with a bounded search even at mineshaft spacing 1. */
         private List<ChunkPos> roots(StructureSet set,BoundingBox bounds,int reach){
+            if(stopped())return null;
             if(reach<0||reach>16)throw new IllegalArgumentException("native reach");
             int loX=(bounds.minX()>>4)-reach,hiX=(bounds.maxX()>>4)+reach,
                 loZ=(bounds.minZ()>>4)-reach,hiZ=(bounds.maxZ()>>4)+reach;
@@ -384,12 +409,16 @@ public final class NativeStructureProtection {
                 int x0=Math.floorDiv(loX,spacing),x1=Math.floorDiv(hiX,spacing),z0=Math.floorDiv(loZ,spacing),z1=Math.floorDiv(hiZ,spacing);
                 if((long)(x1-x0+1)*(z1-z0+1)>4096)throw new IllegalArgumentException("native placement budget");
                 for(int x=x0;x<=x1;x++)for(int z=z0;z<=z1;z++){
+                    if(stopped())return null;
                     var root=spread.getPotentialStructureChunk(state.getLevelSeed(),x*spacing,z*spacing);
                     if(root.x>=loX&&root.x<=hiX&&root.z>=loZ&&root.z<=hiZ&&placement.isStructureChunk(state,root.x,root.z))result.add(root);
                 }
             }else if(placement instanceof ConcentricRingsStructurePlacement rings){
                 var positions=state.getRingPositionsFor(rings);if(positions==null)return null;
-                for(var root:positions)if(root.x>=loX&&root.x<=hiX&&root.z>=loZ&&root.z<=hiZ&&placement.isStructureChunk(state,root.x,root.z))result.add(root);
+                for(var root:positions){
+                    if(stopped())return null;
+                    if(root.x>=loX&&root.x<=hiX&&root.z>=loZ&&root.z<=hiZ&&placement.isStructureChunk(state,root.x,root.z))result.add(root);
+                }
             }else return null;
             return List.copyOf(result);
         }
@@ -408,6 +437,7 @@ public final class NativeStructureProtection {
                 var roots=roots(set,search,reach);if(roots==null)return new OutpostEnvelopes(Verdict.UNKNOWN,List.of());
                 var boxes=new ArrayList<BoundingBox>();
                 for(var root:roots){
+                    if(stopped())return new OutpostEnvelopes(Verdict.UNKNOWN,List.of());
                     var k=new Key(key,root.toLong());var start=memo.starts.get(k);
                     if(start==null){start=stock(set,root);if(start.verdict()!=Verdict.UNKNOWN)memo.starts.put(k,start);}
                     if(start.verdict()!=Verdict.CLEAR)return new OutpostEnvelopes(start.verdict(),List.of());
@@ -435,6 +465,7 @@ public final class NativeStructureProtection {
                 var roots=roots(set,search,reach);if(roots==null)return new OutpostEnvelopes(Verdict.UNKNOWN,List.of());
                 var boxes=new ArrayList<BoundingBox>();
                 for(var root:roots){
+                    if(stopped())return new OutpostEnvelopes(Verdict.UNKNOWN,List.of());
                     var k=new Key(key,root.toLong());var start=memo.starts.get(k);
                     if(start==null){start=stock(set,root);if(start.verdict()!=Verdict.UNKNOWN)memo.starts.put(k,start);}
                     if(start.verdict()!=Verdict.CLEAR)return new OutpostEnvelopes(start.verdict(),List.of());
@@ -479,7 +510,7 @@ public final class NativeStructureProtection {
         }
         private Verdict checkStock(String id,BoundingBox search,int reach,Function<BoundingBox,Verdict> relation,boolean mobileOcean,boolean mine,StockObserver observer){
             var key=new ResourceLocation(id);
-            if(!key.getNamespace().equals("minecraft"))return Verdict.UNKNOWN;
+            if(stopped()||!key.getNamespace().equals("minecraft"))return Verdict.UNKNOWN;
             try{
                 var set=c.registryAccess().registryOrThrow(Registries.STRUCTURE_SET).get(key);
                 if(set==null)return Verdict.UNKNOWN;
@@ -487,6 +518,7 @@ public final class NativeStructureProtection {
                     return Verdict.CLEAR;
                 var roots=roots(set,search,reach);if(roots==null)return Verdict.UNKNOWN;
                 for(var root:roots){
+                    if(stopped())return Verdict.UNKNOWN;
                     var k=new Key(key,root.toLong());var start=memo.starts.get(k);
                     if(start==null){start=stock(set,root);if(start.verdict()!=Verdict.UNKNOWN)memo.starts.put(k,start);}
                     if(observer!=null){var observed=observer.verify(evidenceKey(k),stockAuthority(start));if(observed!=Verdict.CLEAR)return Verdict.UNKNOWN;}
@@ -512,12 +544,13 @@ public final class NativeStructureProtection {
         private DirectedMemo directed(StructureSet set,ChunkPos root,DirectedProvider provider,boolean known,long epoch){
             var members=new ArrayList<String>();
             for(var entry:nativeMemberOrder(set,state.getLevelSeed(),root)){
-                if(++nativeAttempts>96){var plan=DirectedStart.unknown();return new DirectedMemo(plan,directedAuthority(plan,members,known,epoch));}
+                if(stopped()||++nativeAttempts>96){var plan=DirectedStart.unknown();return new DirectedMemo(plan,directedAuthority(plan,members,known,epoch));}
                 var member=entry.structure().value();var memberId=entry.structure().unwrapKey().map(k->k.location().toString()).orElse("");
                 members.add(memberId+"|"+member.getClass().getName());
                 var context=new Structure.GenerationContext(c.registryAccess(),c.chunkGenerator(),c.biomeSource(),c.randomState(),
                         c.structureTemplateManager(),c.seed(),root,c.heightAccessor(),member.biomes()::contains);
                 var plan=provider.plan(member,context,state);
+                if(stopped())plan=DirectedStart.unknown();
                 if(plan.verdict()!=Verdict.CLEAR||!plan.logical().isEmpty())return new DirectedMemo(plan,directedAuthority(plan,members,known,epoch));
             }
             var plan=DirectedStart.absent();return new DirectedMemo(plan,directedAuthority(plan,members,known,epoch));
@@ -534,7 +567,7 @@ public final class NativeStructureProtection {
         private Verdict checkDirected(String caller,String target,BoundingBox search,int reach,List<BoundingBox> ownLogical,
                 Function<BoundingBox,Verdict> forward,DirectedProvider provider,DirectedObserver observer,boolean known){
             int a=rank(caller),b=rank(target);
-            if(a<0||b<0||ownLogical.isEmpty()||ownLogical.size()>512)return Verdict.UNKNOWN;
+            if(stopped()||a<0||b<0||ownLogical.isEmpty()||ownLogical.size()>512)return Verdict.UNKNOWN;
             if(otherworld(caller)!=otherworld(target))return Verdict.CLEAR;
             if(a==b)return Verdict.UNKNOWN;
             if(b>a)return Verdict.CLEAR; // lower families must avoid this caller
@@ -547,6 +580,7 @@ public final class NativeStructureProtection {
                     return Verdict.CLEAR;
                 var candidates=roots(set,search,reach);if(candidates==null)return Verdict.UNKNOWN;
                 for(var root:candidates){
+                    if(stopped())return Verdict.UNKNOWN;
                     var key=new Key(new ResourceLocation(target),root.toLong());var resolved=memo.directedStarts.get(key);
                     if(resolved==null){
                         var previous=ACTIVE.get();ACTIVE.set(memo);

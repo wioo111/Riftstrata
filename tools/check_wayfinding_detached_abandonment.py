@@ -24,7 +24,9 @@ def source(f):
 def unchanged(f, text):
     return hashlib.sha256(text.encode("utf-8")).hexdigest()==BASE_SHA256[f]
 w,t,n=[source(f) for f in (W,T,N)]
-assert unchanged(W,w), 'queue/deadline/checkout source changed'
+from merchant_copy119_inverse import before_wayfinding_copy, WAYFINDING_NEW_SHA
+assert hashlib.sha256(w.encode()).hexdigest()==WAYFINDING_NEW_SHA
+assert unchanged(W,before_wayfinding_copy(w)), 'queue/deadline/checkout source changed'
 # Check the reviewed cancellation additions before undoing them below.
 # Inversion alone discards a whole scope and cannot detect extra work in it.
 # A deliberate source change needs review against the new public snapshot.

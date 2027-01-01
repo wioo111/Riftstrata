@@ -70,6 +70,8 @@ def audit(v,w):
  for n,o in fairness_patches:
   assert x.count(n)==1,n
   x=x.replace(n,o,1)
+ from merchant_copy119_inverse import before_wayfinding_copy
+ x=before_wayfinding_copy(x)
  assert hashlib.sha256(x.encode('utf-8')).hexdigest()==BASELINE_SHA256
 audit(v,w)
 # Source negative mutations preserve all other source bytes.

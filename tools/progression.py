@@ -261,7 +261,7 @@ STRINGS = {
     "item.riftstrata.iris_focus.hint": ("右键照出 22 格内的敌对生物", "Use to reveal hostile creatures within 22 blocks."),
     "riftstrata.progression.iris_night": ("潜行右键获得 60 秒夜视 · 0 魔力", "Sneak + use: night vision for 60s · 0 MP"),
     "riftstrata.progression.iris_shared_cooldown": ("两种用法共用冷却：感知 8 秒，夜视 90 秒", "Modes share a cooldown: sense 8s, night vision 90s"),
-    "riftstrata.progression.iris_already_lit": ("已有的夜视至少还剩60秒，未消耗魔力。", "Your night vision has at least 60 s left. No mana spent."),
+    "riftstrata.progression.iris_already_lit": ("夜视仍有至少60秒。", "Night Vision has at least 60 seconds left."),
     "item.riftstrata.night_iris.hint": ("右键获得 60 秒夜视 · 0 魔力", "Use: night vision for 60s · 0 MP"),
     "riftstrata.progression.night_iris_upgrade": ("寻影虹瞳保留夜视，感知需 25 点魔力", "Seeking Iris keeps Night Vision. Sensing costs 25 mana before Efficiency."),
     "item.riftstrata.glacier_heart.hint": ("用于制作凛冬裂刃", "Crafts the Rimeblade."),

@@ -1,95 +1,95 @@
 {
   "riftstrata.deer.busy": [
-    "召唤还在准备、战斗尚未结束，或还有信号弹待退回。稍后再试；信号弹还在。",
-    "A Deerclops call, fight, or flare refund is still in progress. Wait and try again; your flare was kept."
+    "等上次召唤结束再发射。",
+    "Finish the previous encounter before firing again."
   ],
   "riftstrata.deer.nearby": [
-    "附近已有独眼巨鹿。等它离开或走远再试；信号弹还在。",
-    "A Deerclops is already nearby. Wait for it to leave or move away; your flare was kept."
+    "远离独眼巨鹿再发射。",
+    "Move away from Deerclops before firing again."
   ],
   "riftstrata.deer.clear_site": [
-    "附近没有安全的出场地。换一片宽敞、干燥的露天平地；信号弹还在。",
-    "There is no safe arrival site nearby. Try a wide, dry clearing under open sky; your flare was kept."
+    "换一片宽敞、干燥的露天平地。",
+    "Find a broad, dry clearing under open sky."
   ],
   "riftstrata.eye.overworld": [
-    "回到主世界再使用可疑晶状体。晶状体仍在。",
-    "Return to the Overworld before using the lens. Your lens was kept."
+    "回到主世界再使用可疑晶状体。",
+    "Return to the Overworld before using the lens."
   ],
   "riftstrata.eye.wait_night": [
-    "等到夜晚再使用。晶状体仍在。",
-    "Wait until night. Your lens was kept."
+    "等到夜晚再使用。",
+    "Wait until night."
   ],
   "riftstrata.eye.look_up": [
-    "向上仰望至少 30° 后再使用。晶状体仍在。",
-    "Look up at least 30 degrees before using the lens. Your lens was kept."
+    "向上仰望至少 30° 后再使用。",
+    "Look up at least 30 degrees before using the lens."
   ],
   "riftstrata.eye.non_peaceful": [
-    "将难度调到简单或更高再使用。晶状体仍在。",
-    "Set the difficulty to Easy or higher. Your lens was kept."
+    "将难度调到简单或更高再使用。",
+    "Set the difficulty to Easy or higher."
   ],
   "riftstrata.eye.open_sky": [
-    "走到头顶无遮挡的室外再使用。晶状体仍在。",
-    "Move outside with no roof overhead. Your lens was kept."
+    "走到头顶无遮挡的室外再使用。",
+    "Move outside with no roof overhead."
   ],
   "riftstrata.eye.nearby": [
-    "附近已有克苏鲁之眼，等这场战斗结束或走远再试。晶状体仍在。",
-    "An Eye of Cthulhu is already nearby. Finish the fight or move farther away. Your lens was kept."
+    "附近已有克苏鲁之眼，等这场战斗结束或走远再试。",
+    "An Eye of Cthulhu is already nearby. Finish the fight or move farther away."
   ],
   "riftstrata.eye.clear_air": [
-    "面对前方和上方都无遮挡的空地再试。晶状体仍在。",
-    "Face a clearing with open air ahead and above, then try again. Your lens was kept."
+    "面对前方和上方都无遮挡的空地再试。",
+    "Face a clearing with open air ahead and above, then try again."
   ],
   "riftstrata.eye.unavailable": [
-    "暂时无法召出克苏鲁之眼。晶状体仍在；过一会儿再试。",
-    "The Eye of Cthulhu could not appear right now. Your lens was kept; try again shortly."
+    "换一片露天空地再使用。",
+    "Use the lens in another open clearing."
   ],
   "riftstrata.king_slime.non_peaceful": [
-    "将难度调到简单或更高再使用。王冠仍在。",
-    "Set the difficulty to Easy or higher. Your crown was kept."
+    "将难度调到简单或更高再使用。",
+    "Set the difficulty to Easy or higher."
   ],
   "riftstrata.king_slime.top_face": [
-    "用王冠右击脚下方块的上表面。王冠仍在。",
-    "Use the crown on the top face of a ground block. Your crown was kept."
+    "用王冠右击脚下方块的上表面。",
+    "Use the crown on the top face of a ground block."
   ],
   "riftstrata.king_slime.overworld": [
-    "回到主世界的沼泽再使用。王冠仍在。",
-    "Return to an Overworld swamp before using the crown. Your crown was kept."
+    "回到主世界的沼泽再使用。",
+    "Return to an Overworld swamp before using the crown."
   ],
   "riftstrata.king_slime.wait_night": [
-    "等到夜晚再使用。王冠仍在。",
-    "Wait until night. Your crown was kept."
+    "等到夜晚再使用。",
+    "Wait until night."
   ],
   "riftstrata.king_slime.swamp": [
-    "去沼泽或红树林沼泽，再点干燥地面。王冠仍在。",
-    "Find a swamp or mangrove swamp, then use the crown on dry ground. Your crown was kept."
+    "去沼泽或红树林沼泽，再点干燥地面。",
+    "Find a swamp or mangrove swamp, then use the crown on dry ground."
   ],
   "riftstrata.king_slime.ground": [
-    "换一片宽敞、无积水的实心平地，把周围让空。王冠仍在。",
-    "Choose a broad, dry, solid patch of level ground with room around it. Your crown was kept."
+    "换一片宽敞、无积水的实心平地，把周围让空。",
+    "Choose a broad, dry, solid patch of level ground with room around it."
   ],
   "riftstrata.king_slime.nearby": [
-    "附近已有史莱姆王，等它离开或走远再试。王冠仍在。",
-    "A King Slime is already nearby. Wait or move farther away. Your crown was kept."
+    "附近已有史莱姆王，等它离开或走远再试。",
+    "A King Slime is already nearby. Wait or move farther away."
   ],
   "riftstrata.king_slime.unavailable": [
-    "暂时无法召出史莱姆王。王冠仍在；过一会儿再试。",
-    "King Slime could not appear right now. Your crown was kept; try again shortly."
+    "换一片干燥沼泽平地再使用。",
+    "Use the crown on another dry, level patch of swamp."
   ],
   "riftstrata.deer.player_unavailable": [
     "请在存活且非旁观状态下使用信号弹。",
     "Fire the flare while alive and out of Spectator mode."
   ],
   "riftstrata.deer.arrival_refunded": [
-    "独眼巨鹿未能出现。信号弹已退回；背包满时查看脚边。找露天开阔处再试。",
-    "Deerclops could not arrive. Your flare was returned; check the ground if your inventory was full. Try again in an open area."
+    "取回信号弹，背包满时到脚边拾取。换露天开阔地。",
+    "Recover your flare from your inventory or the ground. Find an open clearing."
   ],
   "riftstrata.deer.arrival_cancelled": [
-    "独眼巨鹿未能出现。找一片露天开阔地再试。",
-    "Deerclops could not arrive. Try again in an open area under the sky."
+    "找一片露天开阔地。",
+    "Find an open clearing."
   ],
   "riftstrata.wall.shore_unloaded": [
-    "岸边还没加载，等地形出现后重试。",
-    "The shoreline is still loading. Wait for the terrain, then retry."
+    "沿岸走近些。",
+    "Move closer along the shore."
   ],
   "riftstrata.wall.shore_block": [
     "拿恶魂之泪潜行右击地狱岩、玄武岩或黑石的顶面。",
@@ -104,8 +104,8 @@
     "Stand on solid ground within four blocks and use the tear on top."
   ],
   "riftstrata.wall.shore_clearance": [
-    "换一处熔岩上方有宽高通道的岸边。恶魂之泪未消耗。",
-    "Find a shore with a tall, wide passage above the lava. The tear was not consumed."
+    "换一处熔岩上方有宽高通道的岸边。",
+    "Find a shore with a tall, wide passage above the lava."
   ],
   "riftstrata.wall.shore_peaceful": [
     "和平难度下不能召唤血肉墙。",
@@ -116,8 +116,8 @@
     "Leave Creative mode before summoning the Wall of Flesh."
   ],
   "riftstrata.wall.shore_busy": [
-    "血肉墙战斗正在准备、进行或冷却。恶魂之泪未消耗。",
-    "A Wall of Flesh encounter is pending, active, or on cooldown. The tear was not consumed."
+    "等上次血肉墙遭遇结束。",
+    "Wait for the previous Wall of Flesh encounter to end."
   ],
   "riftstrata.matriarch.peaceful": [
     "和平难度下晶簇不会回应。",
@@ -156,12 +156,12 @@
     "Activate the dais in Survival or Adventure."
   ],
   "riftstrata.court_lord.summon.busy": [
-    "王庭战斗正在准备、进行或冷却。紫水晶碎片未消耗。",
-    "The rite is pending, active, or on cooldown. Your shard was not consumed."
+    "等上次王庭仪式结束。",
+    "Wait for the previous court rite to end."
   ],
   "riftstrata.court_lord.summon.interrupted": [
-    "仪式中断。留在祭台十二格内，保持中央畅通，再试一次。碎片未消耗。",
-    "The rite stopped. Stay within twelve blocks of the dais and keep its center clear. Your shard was not consumed."
+    "留在祭台十二格内，保持中央畅通。",
+    "Stay within twelve blocks of the dais and keep its center clear."
   ],
   "riftstrata.sky_whale.summon.peaceful": [
     "和平难度下不能召唤天穹巨鲸。",
@@ -184,8 +184,8 @@
     "Move out from under cover so the sky is visible above you."
   ],
   "riftstrata.sky_whale.summon.unloaded": [
-    "平台还有地形没加载，等它出现再试。",
-    "Part of the platform is still loading. Wait for the terrain."
+    "走近平台再试。",
+    "Move closer to the platform."
   ],
   "riftstrata.sky_whale.summon.floor": [
     "站在7×7平地中央：末地石、苔藓块、深板岩圆石或平滑玄武岩。",
@@ -196,24 +196,24 @@
     "Clear two blocks of headroom over the whole 7×7 platform."
   ],
   "riftstrata.sky_whale.summon.busy": [
-    "巨鲸已被呼唤、正在战斗，或仍在冷却。",
-    "A Sky Whale encounter is pending, active, or on cooldown."
+    "等上次巨鲸遭遇结束。",
+    "Wait for the previous Sky Whale encounter to end."
   ],
   "riftstrata.sky_whale.summon.interrupted": [
-    "巨鲸未能现身。留在原位置十八格内，保持平台和上空畅通。望远镜未消耗。",
-    "Spyglass kept. Stay within 18 blocks of the start; keep platform and sky clear."
+    "留在原位置十八格内，保持平台和上空畅通。",
+    "Stay within 18 blocks of the start; keep platform and sky clear."
   ],
   "riftstrata.matriarch.busy": [
-    "共振正在准备、进行或冷却。紫水晶碎片未消耗。",
-    "The resonance is pending, active, or on cooldown. Your shard was not consumed."
+    "等上次共振结束。",
+    "Wait for the previous resonance to end."
   ],
   "riftstrata.matriarch.interrupted": [
-    "共振中断。留在距离巨窟中央不到十五格的位置，保持晶簇和中央空地完整。碎片未消耗。",
-    "Shard kept. Stay under 15 blocks from center; keep crystals and clearing intact."
+    "距巨窟中央不到15格，保持晶簇和空地完整。",
+    "Stay less than 15 blocks from center; keep the crystals and clearing intact."
   ],
   "riftstrata.wall.unavailable": [
-    "恶魂之泪未耗。主手持泪，站稳在原岸四格内，疏通熔岩道。",
-    "Tear kept. Main hand; stand within 4 blocks of start shore; clear lava lane."
+    "主手持泪，站稳在原岸四格内，疏通熔岩道。",
+    "Hold the tear in your main hand, stand within four blocks of the shore, and clear the lava lane."
   ],
   "riftstrata.wyrm.call.spectator": [
     "退出旁观模式再吹响深渊螺号。",
@@ -244,8 +244,8 @@
     "Swim into a wider stretch of deep water so the wyrm has room to appear."
   ],
   "riftstrata.wyrm.call.failed": [
-    "这次没能唤来妖龙，螺号还在。稍后再试。",
-    "The wyrm did not appear. You still have the conch. Try again in a moment."
+    "重新吹响螺号。",
+    "Sound the conch again."
   ],
   "item.riftstrata.abyssal_conch.hint": [
     "潜入深海，吹响螺号",
@@ -264,28 +264,28 @@
     "You are outside the Corruption. Use Worm Food in the Overworld's Corruption biome."
   ],
   "riftstrata.worm.retry": [
-    "这次没能召出世界吞噬怪。道具还在，可以再试。",
-    "The Eater of Worlds did not appear. Your item was kept; try again."
+    "重新使用蠕虫诱饵。",
+    "Use Worm Food again."
   ],
   "riftstrata.destroyer.face_inward": [
-    "毁灭者在前方的落点越过了世界边界。背对边界再试。",
-    "The Destroyer's spawn point ahead is outside the world border. Face away from the border and try again."
+    "背对世界边界。",
+    "Face away from the world border."
   ],
   "riftstrata.destroyer.above_bottom": [
-    "毁灭者的落点太低。把红石灯放到更高的位置再试。",
-    "The Destroyer's spawn point is too low. Move the redstone lamp to a higher spot and try again."
+    "把红石灯放到更高的位置。",
+    "Move the redstone lamp higher."
   ],
   "riftstrata.moon.land_on_altar": [
     "先落到祭坛中央的黑曜石上，再使用天界符文。",
     "Land on the altar's central obsidian before using the Celestial Sigil."
   ],
   "riftstrata.moon.retry": [
-    "这次没能召出月亮领主。天界符文还在，可以再试。",
-    "The Moon Lord did not appear. The Celestial Sigil was kept; try again."
+    "重新举起天界符文。",
+    "Raise the Celestial Sigil again."
   ],
   "riftstrata.moon.arena_clear": [
-    "祭坛四周没有合适的出现位置。找一片已加载的干燥空地，四周和上方都留出空间。",
-    "There is no clear arrival spot around the altar. Use a loaded, dry clearing with room around and above it."
+    "找一片干燥空地，四周和上方都留出空间。",
+    "Find a dry clearing with room around and above it."
   ],
   "riftstrata.corruption.overworld": [
     "封印只能在主世界的腐化裂谷开启。",
@@ -300,8 +300,8 @@
     "You are too far from the seal. Move closer and try again."
   ],
   "riftstrata.corruption.native_seal": [
-    "没有找到已加载的天然裂谷封印。等裂谷加载完，在原封印处再试。",
-    "No loaded natural rift seal was found. Wait for the rift to load and use its original seal."
+    "在天然裂谷的原封印处触碰。",
+    "Touch the original seal in the natural ravine."
   ],
   "riftstrata.corruption.border": [
     "封印上方的出现区域越过了世界边界。",
@@ -316,8 +316,8 @@
     "An Eater of Worlds is nearby. Wait until it leaves or is defeated before opening the seal."
   ],
   "riftstrata.corruption.request_wait": [
-    "这次没有开启封印。稍等片刻再试。",
-    "The seal did not open this time. Wait a little and try again."
+    "再次触碰封印。",
+    "Touch the seal again."
   ],
   "item.riftstrata.sky_lure.hint": [
     "黄昏在高山露天吹响引空哨",
@@ -368,8 +368,8 @@
     "A Froststone Guardian is already nearby. Try farther away."
   ],
   "riftstrata.sigil.fail.retry": [
-    "这次没能唤来守卫，印记还在。稍后再试。",
-    "The Guardian did not arrive. You still have the sigil. Try again shortly."
+    "重新刻下印记。",
+    "Place the sigil again."
   ],
   "riftstrata.sigil.hint": [
     "在会下雪的地方，把印记放到冰雪旁的石块顶面。",
@@ -420,8 +420,8 @@
     "A Brain of Cthulhu is already nearby. Try farther away."
   ],
   "riftstrata.brain.retry": [
-    "这次没能唤来克苏鲁之脑，脊骨还在。稍后再试。",
-    "The Brain did not arrive. You still have the spine. Try again shortly."
+    "重新举起血腥脊骨。",
+    "Raise the Bloody Spine again."
   ],
   "item.riftstrata.bloody_spine.hint": [
     "在猩红地穴深处，找一处干燥宽敞的洞室唤醒它。",
@@ -440,8 +440,8 @@
     "Room for Brain and guards. No live Brain within ~48."
   ],
   "item.riftstrata.sky_lure.conditions": [
-    "主世界黄昏（11000–13999），非和平难度。",
-    "Overworld, dusk (11000–13999), non-Peaceful."
+    "主世界黄昏11000–13999，非和平难度。",
+    "Overworld, dusk 11000–13999, non-Peaceful."
   ],
   "item.riftstrata.sky_lure.conditions_position": [
     "被点击方块的正上方一格须达到 Y≥100，且上方露天。",
@@ -452,8 +452,8 @@
     "Leave dry takeoff space below the build limit and inside the world border."
   ],
   "item.riftstrata.sky_lure.conditions_nearby": [
-    "附近若已有裂隙鳐（幼鳐除外），这次无法召唤。",
-    "A nearby Rift Ray other than a pup blocks another call."
+    "远离成年裂隙鳐。",
+    "Move away from adult Rift Rays."
   ],
   "item.riftstrata.suspicious_lens.hint": [
     "把镜片对准露天的夜空。",
@@ -492,20 +492,20 @@
     "Use the flare at night in an open, snowy place."
   ],
   "item.riftstrata.hostile_flare.hint_detail": [
-    "主世界夜间（13000–22999），非和平难度。",
-    "Overworld, night (13000–22999), non-Peaceful."
+    "主世界夜间13000–22999，非和平难度。",
+    "Overworld, night 13000–22999, non-Peaceful."
   ],
   "item.riftstrata.hostile_flare.hint_detail_stance": [
     "存活且非旁观状态，双脚落地，站在冷到能降雪的露天地点。",
     "Use while alive and grounded, under open sky where it can snow. No Spectators."
   ],
   "item.riftstrata.hostile_flare.hint_detail_site": [
-    "附近留一片高度相近、干燥空旷的平地；发出信号后会再检查。",
-    "Leave a dry, level clearing near your height. It is checked again after firing."
+    "留一片高度相近、干燥空旷的平地。",
+    "Leave a broad, dry, level clearing nearby."
   ],
   "item.riftstrata.hostile_flare.hint_detail_busy": [
-    "附近有独眼巨鹿，或已有待处理的遭遇或退款时，暂不能再召唤。",
-    "A nearby Deerclops, active or queued encounter, or pending refund blocks the call."
+    "远离独眼巨鹿，等上次遭遇结束。",
+    "Move away from Deerclops and wait for the previous encounter to end."
   ],
   "riftstrata.king_slime.crown_hint": [
     "夜里把王冠放在沼泽里一块干燥平坦的地面上。",
@@ -708,16 +708,16 @@
     "Move farther from the world border before blowing the lure."
   ],
   "riftstrata.lure.failed": [
-    "这次没能唤来裂隙鳐，引空哨还在。稍后再试。",
-    "The Rift Ray did not appear. You still have the lure. Try again later."
+    "重新吹响引空哨。",
+    "Sound the Sky Lure again."
   ],
   "item.riftstrata.abyssal_conch.attune": [
     "潜行使用深渊海沟的海晶灯 · 开战获得 %1$s %2$s 秒",
-    "Abyss Trench: sneak-use a sea lantern. Battle start: %1$s (%2$s s)."
+    "Abyss Trench: sneak-use a sea lantern. Battle start: %1$s for %2$s s."
   ],
   "item.riftstrata.mechanical_worm.attune": [
     "潜行使用远古驿站的红石灯 · 开战获得 %1$s %2$s 秒",
-    "Ancient Waystation: sneak-use a redstone lamp. Battle start: %1$s (%2$s s)."
+    "Ancient Waystation: sneak-use a redstone lamp. Battle start: %1$s for %2$s s."
   ],
   "advancement.riftstrata.guide.corruption_and_crimson": [
     "腐土与血壤",
@@ -864,8 +864,8 @@
     "Stand on a redstone lamp powered by adjacent redstone, under open sky."
   ],
   "item.riftstrata.mechanical_worm.hint_detail_3": [
-    "前方约 7 格的出场点须已加载且在世界边界内",
-    "Spawn point ~7 blocks ahead: loaded and inside the border."
+    "前方约7格留出出场空间，避开世界边界。",
+    "Leave space about seven blocks ahead, within the world border."
   ],
   "item.riftstrata.mechanical_worm.hint_detail_4": [
     "出场点距世界底部至少 2 格；附近无毁灭者",
@@ -1020,44 +1020,44 @@
     "In the End, build an altar of obsidian and purpur."
   ],
   "riftstrata.summon_sensing.overworld": [
-    "这里没有回应。回主世界再试。",
-    "No answer here. Try again in the Overworld."
+    "回主世界再使用。",
+    "Use it in the Overworld."
   ],
   "riftstrata.summon_sensing.entrance": [
     "寻得入口：%s",
     "Entrance found: %s"
   ],
   "riftstrata.summon_sensing.area": [
-    "只感到大致方位：%s",
-    "Area only: %s"
+    "%s一带",
+    "%s area"
   ],
   "riftstrata.summon_sensing.optional": [
-    "%s · 驿站并非召唤所必需",
-    "%s · A station is optional"
+    "%s",
+    "%s"
   ],
   "riftstrata.summon_sensing.target.snow_fields": [
     "雪地",
     "snowfields"
   ],
   "riftstrata.summon_sensing.fallback.snow_fields": [
-    "沿雪线查找，附近没有可靠回声。",
-    "Follow the snowline; no reliable echo nearby."
+    "沿雪线查找。",
+    "Follow the snowline."
   ],
   "riftstrata.summon_sensing.target.highlands": [
     "高地",
     "highlands"
   ],
   "riftstrata.summon_sensing.fallback.highlands": [
-    "找能看见天空的高处，这里没有可靠回声。",
-    "Look for high ground under open sky; no reliable echo here."
+    "找能看见天空的高处。",
+    "Look for high ground under open sky."
   ],
   "riftstrata.summon_sensing.target.swamp": [
     "沼泽",
     "swamp"
   ],
   "riftstrata.summon_sensing.fallback.swamp": [
-    "沿低洼湿地找沼泽，这里没有可靠回声。",
-    "Look for wet lowlands; no reliable echo here."
+    "沿低洼湿地找沼泽。",
+    "Look for wet lowlands."
   ],
   "riftstrata.summon_sensing.target.corruption_ravine": [
     "腐化裂谷",
@@ -1088,16 +1088,16 @@
     "ancient waystation"
   ],
   "riftstrata.summon_sensing.fallback.ancient_waystation": [
-    "留意残轨和铜柱。驿站并非召唤所必需。",
-    "Look for rail remains and copper posts. A station is optional."
+    "留意残轨和铜柱。",
+    "Look for rail remains and copper posts."
   ],
   "riftstrata.summon_sensing.target.far_rift_ring": [
     "裂隙石环",
     "Far Rift ring"
   ],
   "riftstrata.summon_sensing.fallback.far_rift_ring": [
-    "这段回声消失了。寻找石环和磁石。",
-    "The echo faded. Look for a stone ring and a lodestone."
+    "寻找石环和磁石。",
+    "Look for a stone ring and a lodestone."
   ],
   "riftstrata.far_rift_wayfinding.arrive": [
     "落脚处已记下。空手潜行可辨回路",
@@ -1108,32 +1108,32 @@
     "Use a shard standing: gate. Crouch empty for spawn."
   ],
   "riftstrata.far_rift_wayfinding.return_far": [
-    "原落脚处在这边。沿相连陆地走，勿横跨虚空",
-    "Original footing this way. Follow connected land; do not cross the void"
+    "原落脚处在这边。沿相连陆地走。",
+    "Original footing this way. Follow connected land."
   ],
   "riftstrata.far_rift_wayfinding.return_obstructed": [
-    "原落脚处已变。持碎片潜行点地，可回安全出生点。",
-    "Footing changed. Sneak-use shard on ground: spawn."
+    "持碎片潜行点地，可回出生点。",
+    "Sneak-use a shard on the ground to return toward spawn."
   ],
   "riftstrata.far_rift_wayfinding.return_obstructed_keyless": [
-    "旧落脚处受阻。空手潜行点脚下，可回出生点。",
-    "Arrival blocked. Sneak empty-handed and click your safe footing to return to spawn."
+    "空手潜行点脚下，可回出生点。",
+    "Sneak empty-handed and click the ground to return toward spawn."
   ],
   "riftstrata.far_rift_wayfinding.return_landmark": [
-    "紫色原落脚处 · 沿相连陆地行走，勿横跨虚空",
-    "Purple original footing · Follow connected land; do not cross the void"
+    "紫色原落脚处 · 沿相连陆地走",
+    "Purple original footing · Follow connected land"
   ],
   "riftstrata.far_rift_wayfinding.border": [
-    "旧落脚处已越界。持碎片潜行点地，可回安全出生点。",
-    "Past the border. Crouch-use a shard on ground for spawn."
+    "持碎片潜行点地，可回出生点。",
+    "Sneak-use a shard on the ground to return toward spawn."
   ],
   "riftstrata.far_rift_wayfinding.no_tower": [
-    "此处无塔镜校准。沿石柱和断桥找路，勿跨虚空。",
-    "No tower lens here. Use pillars and broken bridges as landmarks; do not cross the void."
+    "沿相连陆地找石柱和断桥。",
+    "Follow connected land toward pillars and broken bridges."
   ],
   "riftstrata.far_rift_wayfinding.no_landmark": [
-    "这边没有已确认的地标。转向再看，沿陆地行走。",
-    "No confirmed landmark in view. Turn and try again; follow solid ground."
+    "转向再望，沿陆地走。",
+    "Turn and look along solid ground."
   ],
   "riftstrata.far_rift_wayfinding.palace": [
     "金色王庭 · 沿陆地绕行",
@@ -1192,8 +1192,8 @@
     "The villagers are abed. The houses fall quiet."
   ],
   "riftstrata.summon_sensing.pending": [
-    "回声尚远。稍等片刻再试。",
-    "The echo has not returned. Try again in a moment."
+    "沿地标找路。",
+    "Follow the landmarks."
   ],
   "riftstrata.summon_sensing.wall": [
     "找临熔岩的下界岩岸，站稳再潜行点岸面。",
@@ -1208,8 +1208,8 @@
     "%s · %s"
   ],
   "riftstrata.far_rift_wayfinding.view_open_land": [
-    "沿山脊、河岸望一望。镜中还没有可确认的地标。",
-    "Scan ridgelines and riverbanks. No landmark can be confirmed yet."
+    "沿山脊、河岸望一望。",
+    "Scan ridgelines and riverbanks."
   ],
   "riftstrata.far_rift_wayfinding.sight_landmark": [
     "望见地标：%s",
@@ -1280,7 +1280,7 @@
     "Supplies inside"
   ],
   "riftstrata.observatory.sky": [
-    "天象%s·月相%s/8·流星%s·血月%s（非预报）",
+    "天象%s·月相%s/8·流星%s·血月%s",
     "Now: %s·Moon %s/8·Starfall%s·Blood%s"
   ],
   "riftstrata.observatory.thunder": [
@@ -1380,8 +1380,8 @@
     "Face open land"
   ],
   "riftstrata.wayfinding.map.planned": [
-    "%s（勘探地点，入口待核验）",
-    "%s (survey site, entrance unverified)"
+    "%s",
+    "%s"
   ],
   "riftstrata.wayfinding.clue.blue_buoy": [
     "先找海面浮标，从旁边静水道下潜，认准上升气泡返程。",
@@ -1396,8 +1396,8 @@
     "Notes from the deep mine"
   ],
   "riftstrata.badlands.deep_seal_clue": [
-    "矿脉深处的古拱与印纹出自同一文明。手持旧王印，潜行时朝空气使用，便可探查古代驿站。若四周仍无回响，先去找废轨、铜饰与通风井。",
-    "The buried arch and seal bear the same ancient mark. Hold the Old King Seal, crouch and use it toward open air to survey an ancient waystation. If no lead returns, look for old rails, copperwork and a vent shaft."
+    "主手持旧王印，潜行对空使用。沿废轨、铜饰与通风井找远古驿站。",
+    "Hold the Old King Seal, sneak-use it in open air. Follow old rails, copperwork and vent shafts toward the ancient waystation."
   ],
   "riftstrata.summon_sensing.listening": [
     "回声还远。把它留在手中，听一会儿。",
@@ -1420,16 +1420,16 @@
     "Old well"
   ],
   "riftstrata.wayfinding.field.tip": [
-    "潜行对空使用：核对这条路",
-    "Sneak and use in open air to check the route."
+    "持线索潜行对空使用。",
+    "Sneak-use your clue in open air."
   ],
   "riftstrata.wayfinding.field.alternate_area": [
-    "原图标记保留；附近线索：%s",
-    "Original mark kept. Nearby lead: %s"
+    "附近线索：%s",
+    "Nearby lead: %s"
   ],
   "riftstrata.wayfinding.field.alternate_entrance": [
-    "原图标记保留；已确认入口：%s",
-    "Original mark kept. Verified entrance: %s"
+    "入口：%s",
+    "Entrance: %s"
   ],
   "riftstrata.daily.wreck_sighting": [
     "断桅露出水面，水下或有沉船。",
@@ -1464,36 +1464,36 @@
     "Offering barrel in the throne hall’s side aisle"
   ],
   "riftstrata.wayfinding.search.no_record": [
-    "这里尚无%1$s的勘查记录。%2$s",
-    "%1$s has not been surveyed here. %2$s"
+    "%1$s：%2$s",
+    "%1$s: %2$s"
   ],
   "riftstrata.wayfinding.search.seeking": [
-    "还在查找%1$s。%2$s",
-    "Still looking for %1$s. %2$s"
+    "%1$s：%2$s",
+    "%1$s: %2$s"
   ],
   "riftstrata.wayfinding.search.not_found": [
-    "这次没找到能标出的%1$s。%2$s",
-    "No %1$s could be marked on this pass. %2$s"
+    "%1$s：%2$s",
+    "%1$s: %2$s"
   ],
   "riftstrata.wayfinding.search.incomplete": [
-    "%1$s还没查完，先沿实物找。%2$s",
-    "The survey for %1$s is unfinished. %2$s"
+    "%1$s：%2$s",
+    "%1$s: %2$s"
   ],
   "riftstrata.wayfinding.search.unconfirmed": [
-    "暂时核实不了%1$s的入口。%2$s",
-    "The entrance to %1$s cannot be confirmed yet. %2$s"
+    "%1$s：%2$s",
+    "%1$s: %2$s"
   ],
   "riftstrata.wayfinding.field.rift_return": [
     "这张图指向主世界。%s",
     "This chart points to the Overworld. %s"
   ],
   "riftstrata.wayfinding.field.rift_unpaired": [
-    "这是主世界的图。持紫水晶碎片，潜行点异界的末地石可请求返回出生点。",
-    "This chart points to the Overworld. Sneak-use an amethyst shard on end stone here to return toward spawn."
+    "返程：持紫水晶碎片，潜行点末地石。",
+    "Return journey: sneak-use an amethyst shard on end stone."
   ],
   "riftstrata.wayfinding.field.nether_return": [
-    "这是主世界的图。先过下界传送门，回去再对照路标。",
-    "This chart points to the Overworld. Return through a Nether portal, then check the landmarks."
+    "过下界传送门，回主世界循地标找路。",
+    "Return through a Nether portal and follow the Overworld landmarks."
   ],
   "riftstrata.wayfinding.field.at_threshold": [
     "已到%s的入口。认住来路，再往里走。",
@@ -1512,20 +1512,20 @@
     "Pass the open gate. Follow the red sandstone."
   ],
   "riftstrata.wayfinding.field.gate_uncertain": [
-    "通路未核实。留在干地，稍后再查。",
-    "Crossing unverified. Stay on dry ground and recheck."
+    "退回干地。",
+    "Return to dry ground."
   ],
   "riftstrata.wayfinding.field.at_water_threshold": [
     "已到%s的浮标。走静水道下潜，从钟底入内换气。",
     "You’ve reached the buoy above %s. Dive in the still lane and enter the air bell from below."
   ],
   "riftstrata.wayfinding.field.trade_refresh": [
-    "旧图未收款。取回交易物品，关闭并重新打开交易，核对新图。",
-    "No payment taken. Take back your items, close and reopen trades, then review any new chart."
+    "取回交易物品，重新交谈。",
+    "Take back your items and reopen trades."
   ],
   "riftstrata.wayfinding.field.no_charge": [
-    "未收款。%s",
-    "No payment taken. %s"
+    "%s",
+    "%s"
   ],
   "riftstrata.summon_sensing.mine.sorting_gate": [
     "分选厅的北门。绕过矿槽进车间。",
@@ -1588,72 +1588,72 @@
     "Catch your breath in the air pocket before taking the return current."
   ],
   "riftstrata.wayfinding.menu.available": [
-    "模组地图已备好，可查看交易项。",
-    "Chart ready in the trade list."
+    "查看交易栏中的地图。",
+    "See the chart in the trade list."
   ],
   "riftstrata.wayfinding.menu.survey_only": [
-    "%1$s勘探图，入口待核验 · %2$s。",
-    "%1$s survey chart. Entrance unverified · %2$s."
+    "%1$s · %2$s",
+    "%1$s · %2$s"
   ],
   "riftstrata.wayfinding.menu.restock": [
-    "地图已售罄，可等原版补货。",
-    "Chart sold out; await restock."
+    "地图售罄，等补货。",
+    "Charts sold out. Return after restocking."
   ],
   "riftstrata.wayfinding.menu.sold_out": [
     "地图已售罄。",
     "Chart sold out."
   ],
   "riftstrata.wayfinding.menu.alternate_entrance": [
-    "这次无图可售；%1$s入口在此处%2$s · %3$s。",
-    "No chart for sale. %1$s entrance %2$s from here · %3$s."
+    "%1$s入口在此处%2$s · %3$s",
+    "%1$s entrance %2$s from here · %3$s"
   ],
   "riftstrata.wayfinding.menu.alternate_area": [
-    "这次无图可售；往此处%2$s的%1$s一带 · %3$s（入口未核实）。",
-    "No chart for sale. %1$s area %2$s from here · %3$s (entrance unverified)."
+    "往此处%2$s的%1$s一带 · %3$s",
+    "%1$s area %2$s from here · %3$s"
   ],
   "riftstrata.wayfinding.menu.pending": [
-    "正在勘查%1$s；暂不售空图 · %2$s。",
-    "Surveying %1$s; no empty chart · %2$s."
+    "%1$s · %2$s",
+    "%1$s · %2$s"
   ],
   "riftstrata.wayfinding.menu.not_found": [
-    "上次勘查未找到可标出的%1$s · %2$s。",
-    "Last survey found no mappable %1$s · %2$s."
+    "%1$s · %2$s",
+    "%1$s · %2$s"
   ],
   "riftstrata.wayfinding.menu.interrupted": [
-    "%1$s勘查未完成 · %2$s；可先沿实物找。",
-    "%1$s survey incomplete · %2$s; follow physical signs."
+    "%1$s · %2$s",
+    "%1$s · %2$s"
   ],
   "riftstrata.wayfinding.menu.queued": [
-    "村庄勘查已排队；暂无可信图 · %s。",
-    "Village survey queued; no verified chart · %s."
+    "%s",
+    "%s"
   ],
   "riftstrata.wayfinding.menu.interval": [
-    "暂无可信图；村庄仍在勘查间隔，稍后再看 · %s。",
-    "No verified chart; village survey interval. Check later · %s."
+    "%s",
+    "%s"
   ],
   "riftstrata.wayfinding.menu.unknown": [
-    "暂无可信图；可先沿实物找 · %s。",
-    "No verified chart; look for physical signs · %s."
+    "%s",
+    "%s"
   ],
   "riftstrata.wayfinding.menu.continue_local": [
-    "没找到踪迹，就去邻村问问。",
-    "No trail? Ask in another village."
+    "去邻村问路。",
+    "Ask in another village."
   ],
   "riftstrata.wayfinding.menu.origin_moved": [
-    "制图师挪了位置，重新交谈可再查。",
-    "The cartographer moved. Reopen trades to check again."
+    "关闭交易，重新交谈。",
+    "Close trades and speak again."
   ],
   "riftstrata.wayfinding.menu.reopen_required": [
-    "旧%s地图已失效；关闭重开，若有新图请核对。",
-    "Old %s chart invalid. Close and reopen to review any new chart."
+    "%s：关闭交易，重新交谈。",
+    "%s: close trades and speak again."
   ],
   "riftstrata.wayfinding.menu.reopen_closed": [
-    "旧%s地图需复核；重新打开交易，查看可信新图。",
-    "Old %s chart needs checking. Reopen trades to review any new chart."
+    "%s：重新交谈。",
+    "%s: speak again."
   ],
   "riftstrata.wayfinding.menu.refreshed": [
-    "已更新%s地图；请重新核对地图标记。",
-    "Updated %s chart. Check its marker again."
+    "%s地图已更新。",
+    "%s chart updated."
   ],
   "riftstrata.wayfinding.menu.novice_chart": [
     "%1$s在售 · %2$s。另找去处，可交易升到学徒后再问。",
@@ -1664,15 +1664,67 @@
     "%1$s available · %2$s."
   ],
   "riftstrata.wayfinding.menu.shown_rank": [
-    "此处暂无%1$s。可问%2$s制图师，或持线索潜行对空使用。",
-    "No %1$s here. Ask at %2$s rank or sneak-use your clue in open air."
+    "%1$s：找%2$s制图师，或持线索潜行对空使用。",
+    "%1$s: ask a %2$s cartographer or sneak-use your clue in open air."
   ],
   "riftstrata.wayfinding.menu.shown_unlisted": [
-    "暂无可售的%1$s。%2$s",
-    "No %1$s for sale. %2$s"
+    "%1$s · %2$s",
+    "%1$s · %2$s"
   ],
   "riftstrata.wayfinding.menu.mine_board": [
     "可空手读失落村庄的路牌。",
     "Read the Lost Village sign empty-handed."
+  ],
+  "riftstrata.wayfinding.field.badlands_route_incomplete": [
+    "走近后再用线索。",
+    "Move closer and use your clue again."
+  ],
+  "riftstrata.wayfinding.field.badlands_route_blocked": [
+    "退回干地。",
+    "Return to dry ground."
+  ],
+  "riftstrata.deer.unavailable": [
+    "换一片露天开阔地再试。",
+    "Try an open clearing."
+  ],
+  "riftstrata.ritual.wait_for_chunks": [
+    "朝近处再试。",
+    "Try closer to you."
+  ],
+  "riftstrata.moon.altar_unloaded": [
+    "靠近祭坛再试。",
+    "Move closer to the altar."
+  ],
+  "riftstrata.destroyer.retry": [
+    "再次启动机械蠕虫。",
+    "Activate the Mechanical Worm again."
+  ],
+  "riftstrata.corruption.busy": [
+    "清空封印上方，远离吞噬怪，使用非和平难度。",
+    "Clear the space above the seal, move away from Eaters, and use non-Peaceful difficulty."
+  ],
+  "riftstrata.corruption.interrupted": [
+    "再次触碰封印。",
+    "Touch the seal again."
+  ],
+  "riftstrata.moon.protected": [
+    "抗性生效中。",
+    "Resistance is active."
+  ],
+  "riftstrata.brain.blink": [
+    "瞄准畅通的落脚处。",
+    "Aim at clear footing."
+  ],
+  "riftstrata.progression.iris_already_lit": [
+    "夜视仍有至少60秒。",
+    "Night Vision has at least 60 seconds left."
+  ],
+  "riftstrata.far_rift.unavailable": [
+    "裂隙无法通行。",
+    "The rift is impassable."
+  ],
+  "riftstrata.far_rift.crossing": [
+    "裂隙中光芒流转。",
+    "Light shimmers in the rift."
   ]
 }

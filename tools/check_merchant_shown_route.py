@@ -230,7 +230,7 @@ def copy_checks():
         tb=tables[lang]
         apply_contextual_copy(tb,lang)
         assert (json.dumps(tb,ensure_ascii=False,indent=2)+'\n').encode()==(assets/'lang'/(lang+'.json')).read_bytes()
-        for k,n in [('novice_chart',2),('shown_chart',2),('shown_rank',2),('shown_unlisted',2),('mine_board',0)]:
+        for k,n in [('novice_chart',2),('shown_chart',2),('shown_rank',2),('shown_unlisted',2),('mine_board',0),('survey_only',2),('reopen_required',1),('origin_moved',0),('reopen_closed',1),('refreshed',1),('continue_local',0)]:
             key='riftstrata.wayfinding.menu.'+k
             assert s[key][i]==tb[key]
             assert placeholder_signature(tb[key])==placeholder_signature('%s'*n)
@@ -334,9 +334,12 @@ if __name__=='__main__':
         try:audit(text.replace(old,new,1))
         except (ValueError,AssertionError):pass
         else:raise AssertionError('accepted source mutation: '+old)
-    assert hashlib.sha256(text.encode()).hexdigest()==BASE
+    from merchant_copy119_inverse import before_merchant_copy, MERCHANT_NEW_SHA
+    assert hashlib.sha256(text.encode()).hexdigest()==MERCHANT_NEW_SHA
+    historical=before_merchant_copy(text)
+    assert hashlib.sha256(historical.encode()).hexdigest()==BASE
     # Local renaming is the only change allowed on top of the drift fix.
     assert text.count('freshEvidence')==4 and text.count('priorEvidence')==3
-    assert hashlib.sha256(text.replace('freshEvidence','exact').replace('priorEvidence','exact').encode()).hexdigest()=='f6af3d0c68cad11c9dd6e29e0115e99aa32d05fd697b759182578bee5e1536d0'
-    print(json.dumps(dict(sourceSHA=BASE,sourceMutantsRejected=len(mutants),finiteCases=controls(),priorityCases=priority_controls(text),routes=natural_inputs(),
+    assert hashlib.sha256(historical.replace('freshEvidence','exact').replace('priorEvidence','exact').encode()).hexdigest()=='f6af3d0c68cad11c9dd6e29e0115e99aa32d05fd697b759182578bee5e1536d0'
+    print(json.dumps(dict(sourceSHA=MERCHANT_NEW_SHA,sourceMutantsRejected=len(mutants),finiteCases=controls(),priorityCases=priority_controls(text),routes=natural_inputs(),
          copy=copy_checks(),client=False,native=False,actualCompile=False,scope='SOURCE_AND_MODEL_ONLY'),sort_keys=True))

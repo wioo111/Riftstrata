@@ -15,12 +15,12 @@
     "item.riftstrata.scrap_copper_parts": "废旧铜件",
     "item.riftstrata.scrap_copper_parts.hint": "高炉可重熔为一枚铜锭。",
     "riftstrata.blast_salvage.confirm": "会销毁这件武器，回收 %s 枚铁粒。双手留空，潜行右键确认。",
-    "riftstrata.blast_salvage.started": "已确认回收。别取走武器或燃料。",
+    "riftstrata.blast_salvage.started": "回收中，别取出武器和燃料。",
     "riftstrata.blast_salvage.finished": "回收完成：%s 枚铁粒。",
     "riftstrata.blast_salvage.fuel_or_space": "放入足够燃料，腾出高炉输出槽再确认。",
-    "riftstrata.blast_salvage.expired": "回收已取消，武器和燃料未扣。",
+    "riftstrata.blast_salvage.expired": "回收已取消。",
     "riftstrata.blast_salvage.protected": "只回收耐久不足四分之一的普通武器。命名、附魔与强化件不回收。",
-    "riftstrata.blast_salvage.other_recipe": "这件武器有另一种高炉配方，不能走确认回收。",
+    "riftstrata.blast_salvage.other_recipe": "这件武器按原高炉配方处理。",
     "riftstrata.blast_salvage.busy": "回收在忙，等现有任务完成再试。"
   },
   "en_us": {
@@ -39,12 +39,12 @@
     "item.riftstrata.scrap_copper_parts": "Scrap Copper Parts",
     "item.riftstrata.scrap_copper_parts.hint": "Blast into a copper ingot.",
     "riftstrata.blast_salvage.confirm": "Destroys the weapon for %s iron nuggets. Sneak-use with both hands empty to confirm.",
-    "riftstrata.blast_salvage.started": "Salvage started. Leave the weapon and fuel in place.",
+    "riftstrata.blast_salvage.started": "Salvaging. Leave the weapon and fuel in place.",
     "riftstrata.blast_salvage.finished": "Salvaged %s iron nuggets.",
     "riftstrata.blast_salvage.fuel_or_space": "Add fuel and make room in the furnace output, then confirm.",
-    "riftstrata.blast_salvage.expired": "Salvage canceled. No weapon or fuel consumed.",
+    "riftstrata.blast_salvage.expired": "Salvage canceled.",
     "riftstrata.blast_salvage.protected": "Salvage takes plain weapons below one quarter durability. Named, enchanted and enhanced weapons are protected.",
-    "riftstrata.blast_salvage.other_recipe": "This weapon has another blasting recipe and cannot be salvaged here.",
+    "riftstrata.blast_salvage.other_recipe": "Use the weapon’s existing blasting recipe.",
     "riftstrata.blast_salvage.busy": "Too many salvage jobs. Try after one finishes."
   }
 }

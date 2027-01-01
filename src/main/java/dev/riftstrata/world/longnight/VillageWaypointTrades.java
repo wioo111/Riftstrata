@@ -886,16 +886,16 @@ public final class VillageWaypointTrades {
     private static final String MENU_STATUS="riftstrata.wayfinding.menu.";
     private static Component menuStatus(String state,Object... args){
         return switch(state){
-            case "survey_only" -> Component.translatableWithFallback(MENU_STATUS+state,"%1$s survey chart. Entrance unverified · %2$s.",args);
-            case "reopen_required" -> Component.translatableWithFallback(MENU_STATUS+state,"Old %s chart invalid. Close and reopen to review any new chart.",args);
-            case "origin_moved" -> Component.translatableWithFallback(MENU_STATUS+state,"The cartographer moved. Reopen trades to check again.",args);
-            case "reopen_closed" -> Component.translatableWithFallback(MENU_STATUS+state,"Old %s chart needs checking. Reopen trades to review any new chart.",args);
-            case "refreshed" -> Component.translatableWithFallback(MENU_STATUS+state,"Updated %s chart. Check its marker again.",args);
-            case "continue_local" -> Component.translatableWithFallback(MENU_STATUS+state,"No trail? Ask in another village.",args);
+            case "survey_only" -> Component.translatableWithFallback(MENU_STATUS+state,"%1$s · %2$s",args);
+            case "reopen_required" -> Component.translatableWithFallback(MENU_STATUS+state,"%s: close trades and speak again.",args);
+            case "origin_moved" -> Component.translatableWithFallback(MENU_STATUS+state,"Close trades and speak again.",args);
+            case "reopen_closed" -> Component.translatableWithFallback(MENU_STATUS+state,"%s: speak again.",args);
+            case "refreshed" -> Component.translatableWithFallback(MENU_STATUS+state,"%s chart updated.",args);
+            case "continue_local" -> Component.translatableWithFallback(MENU_STATUS+state,"Ask in another village.",args);
             case "novice_chart" -> Component.translatableWithFallback(MENU_STATUS+state,"%1$s available · %2$s. Trade up to Apprentice to ask about other routes.",args);
             case "shown_chart" -> Component.translatableWithFallback(MENU_STATUS+state,"%1$s available · %2$s.",args);
-            case "shown_rank" -> Component.translatableWithFallback(MENU_STATUS+state,"No %1$s here. Ask at %2$s rank or sneak-use your clue in open air.",args);
-            case "shown_unlisted" -> Component.translatableWithFallback(MENU_STATUS+state,"No %1$s for sale. %2$s",args);
+            case "shown_rank" -> Component.translatableWithFallback(MENU_STATUS+state,"%1$s: ask a %2$s cartographer or sneak-use your clue in open air.",args);
+            case "shown_unlisted" -> Component.translatableWithFallback(MENU_STATUS+state,"%1$s · %2$s",args);
             case "mine_board" -> Component.translatableWithFallback(MENU_STATUS+state,"Read the Lost Village sign empty-handed.",args);
             default -> Component.translatable(MENU_STATUS+state,args);
         };

@@ -717,7 +717,7 @@ public final class Wayfinding {
         var seen=trusted?observedOverworldSite(level,target,at,crossing.root()):null;
         if(seen==null||seen.status()!=Status.ENTRANCE){
             player.displayClientMessage(net.minecraft.network.chat.Component.translatableWithFallback(
-                    "riftstrata.wayfinding.field.gate_uncertain","Crossing unverified. Stay on dry ground and recheck."),true);
+                    "riftstrata.wayfinding.field.gate_uncertain","Return to dry ground."),true);
             return true;
         }
         LEVELS.get(level).directory.note(target,at,seen.evidence(),false);

@@ -54,7 +54,7 @@ public final class MarineFreshSettlement {
     private record Owner(Structure structure,long root){}
     private record FenceSource(BlockState state,int authoredNeighbors){}
     private static final class Pending {
-        final Identity identity;final Set<Owner> owners=new HashSet<>();final Int2ObjectOpenHashMap<BlockState> cells=new Int2ObjectOpenHashMap<>();final Int2ObjectOpenHashMap<FenceSource> fences=new Int2ObjectOpenHashMap<>();final BitSet authored=new BitSet(),occupied=new BitSet();final Int2LongOpenHashMap contacts=new Int2LongOpenHashMap();boolean top;
+        final Identity identity;final Set<Owner> owners=new HashSet<>();final Int2ObjectOpenHashMap<BlockState> cells=new Int2ObjectOpenHashMap<>();final Int2ObjectOpenHashMap<FenceSource> fences=new Int2ObjectOpenHashMap<>();final BitSet authored=new BitSet(),occupied=new BitSet();final it.unimi.dsi.fastutil.ints.IntOpenHashSet plantClearance=new it.unimi.dsi.fastutil.ints.IntOpenHashSet();final Int2LongOpenHashMap contacts=new Int2LongOpenHashMap();boolean top;
         Pending(Identity identity){this.identity=identity;}
     }
     private static final class Ready {
@@ -108,10 +108,18 @@ public final class MarineFreshSettlement {
         return (y<<8)|(p.getX()&15)|((p.getZ()&15)<<4);
     }
     static synchronized boolean capture(WorldGenRegion region,ProtoChunk proto,Structure owner,long root,Map<BlockPos,BlockState> expected,List<BlockPos> authored,boolean city,Map<BlockPos,Integer> wreckFenceNeighbors,List<MarineFreshFooting.Anchor> contacts){
+        return capture(region,proto,owner,root,expected,authored,city,wreckFenceNeighbors,contacts,Set.of());
+    }
+    static synchronized boolean capture(WorldGenRegion region,ProtoChunk proto,Structure owner,long root,Map<BlockPos,BlockState> expected,List<BlockPos> authored,boolean city,Map<BlockPos,Integer> wreckFenceNeighbors,List<MarineFreshFooting.Anchor> contacts,Set<BlockPos> plantClearance){
         if(owner==null||proto.getClass()!=ProtoChunk.class||proto.isUpgrading()||proto.isOldNoiseGeneration()||proto.getStatus().isOrAfter(ChunkStatus.FULL)||!proto.getPos().equals(region.getCenter())){MarinePlacementWitness.invalidateNative(proto);return false;}
         var level=region.getLevel();var k=key(proto);var pending=PENDING.get(k);
         if(pending==null){if(fullEntries()>=MAX_PENDING){LOG.warn("RIFTSTRATA_MARINE_SETTLE_HOLD capacity tile={}",proto.getPos());MarinePlacementWitness.invalidateNative(proto);return false;}pending=new Pending(new Identity(new WeakReference<>(level),proto.getPos(),refs(proto)));PENDING.put(k,pending);}
         if(pending.top||!exact(pending.identity,level,proto)){PENDING.remove(k);LOG.warn("RIFTSTRATA_MARINE_SETTLE_HOLD changed identity tile={}",proto.getPos());MarinePlacementWitness.invalidateNative(proto);return false;}
+        for(var p:plantClearance){
+            if(!city||sourceIndex(proto,p)<0||!Blocks.WATER.defaultBlockState().equals(expected.get(p))||hasBE(proto,p)){
+                PENDING.remove(k);MarinePlacementWitness.invalidateNative(proto);return false;
+            }
+        }
         int additions=0;
         for(var e:expected.entrySet()){
             var p=e.getKey();var s=e.getValue();if(s.hasBlockEntity())continue;
@@ -145,8 +153,54 @@ public final class MarineFreshSettlement {
             if(city){int i=sourceIndex(proto,e.getKey());if(i<0){PENDING.remove(k);MarinePlacementWitness.invalidateNative(proto);return false;}pending.occupied.set(i);}
         }
         pending.contacts.putAll(newContacts);pending.fences.putAll(fenceAdditions);
+        for(var p:plantClearance)pending.plantClearance.add(packed(p));
         for(var p:authored){int i=sourceIndex(proto,p);var state=expected.get(p);if(i>=0&&state!=null&&!state.hasBlockEntity())pending.authored.set(i);}
         return true;
+    }
+    private static boolean plant(BlockState s){
+        return s.is(Blocks.KELP)||s.is(Blocks.KELP_PLANT)||s.is(Blocks.SEAGRASS)||s.is(Blocks.TALL_SEAGRASS);
+    }
+    private static boolean kelp(BlockState s){return s.is(Blocks.KELP)||s.is(Blocks.KELP_PLANT);}
+    /** Invoked only by the existing WorldGenRegion setter guard. A foreign/old/no-receipt or non-water state never gets a new write veto.
+     * Never amputate an existing chain rooted outside our proven rows. */
+    public static boolean denyVegetation(WorldGenRegion region,BlockPos at,BlockState proposed){
+        if(!plant(proposed))return false;
+        synchronized(MarineFreshSettlement.class){if(PENDING.isEmpty())return false;}
+        int x=at.getX()>>4,z=at.getZ()>>4;if(!region.hasChunk(x,z))return false;
+        var target=region.getChunk(x,z,ChunkStatus.CARVERS,false);
+        if(target==null||target.getClass()!=ProtoChunk.class||target.isUpgrading()||target.isOldNoiseGeneration()||target.getStatus().isOrAfter(ChunkStatus.FULL)||sourceIndex(target,at)<0)return false;
+        synchronized(MarineFreshSettlement.class){
+            var p=PENDING.get(key(target));
+            if(p==null||!p.plantClearance.contains(packed(at))||!exact(p.identity,region.getLevel(),target)||p.owners.size()!=1||hasBE(target,at))return false;
+            var water=Blocks.WATER.defaultBlockState();
+            if(!water.equals(p.cells.get(packed(at)))||!water.equals(target.getBlockState(at)))return false;
+            if(proposed.is(Blocks.TALL_SEAGRASS)){
+                var other=proposed.getValue(net.minecraft.world.level.block.TallSeagrassBlock.HALF)==net.minecraft.world.level.block.state.properties.DoubleBlockHalf.LOWER?at.above():at.below();
+                // Vanilla performs both setters even if the first returns false.
+                // Suppress only an entirely captured two-cell plant; leave a
+                // boundary-straddling pair unchanged, never orphan its partner.
+                return sourceIndex(target,other)>=0&&p.plantClearance.contains(packed(other))&&water.equals(p.cells.get(packed(other)))&&water.equals(target.getBlockState(other))&&!hasBE(target,other);
+            }
+            if(kelp(proposed)){
+                var below=at.below();
+                if(sourceIndex(target,below)<0||kelp(target.getBlockState(below)))return false;
+                // Vanilla checks its continuing stem can survive on the
+                // previous segment. Leaving this first seed cell as source
+                // water prevents subsequent unsupported growth.
+            }
+            return true;
+        }
+    }
+    private static void clearanceReadback(ChunkAccess chunk,Pending pending,String phase){
+        if(pending.plantClearance.isEmpty())return;
+        int unresolved=0;BlockPos first=null;
+        for(int k:pending.plantClearance){
+            var at=pos(chunk.getPos(),k);if(hasBE(chunk,at)||plant(chunk.getBlockState(at))){unresolved++;if(first==null)first=at;}
+        }
+        // Plant absence is distinct from the existing structural/footing
+        // witness. Do not suppress its bounded settling on unresolved plants.
+        if(unresolved!=0)LOG.warn("RIFTSTRATA_MARINE_CLEARANCE_HOLD phase={} tile={} rows={} unresolved={} first={}",phase,chunk.getPos(),pending.plantClearance.size(),unresolved,first);
+        else LOG.info("RIFTSTRATA_MARINE_CLEARANCE_READBACK phase={} tile={} rows={}",phase,chunk.getPos(),pending.plantClearance.size());
     }
     private static final class Top extends Feature<NoneFeatureConfiguration>{
         Top(){super(NoneFeatureConfiguration.CODEC);}
@@ -157,7 +211,7 @@ public final class MarineFreshSettlement {
             if(supplied==null||supplied.getClass()!=ProtoChunk.class||supplied.isUpgrading()||supplied.isOldNoiseGeneration())return false;
             Pending p;synchronized(MarineFreshSettlement.class){p=PENDING.get(key(supplied));if(p==null||p.top)return false;p.top=true;}
             if(!exact(p.identity,region.getLevel(),supplied)||!repair(region,supplied,p,MAX_EDITS,"feature")){synchronized(MarineFreshSettlement.class){PENDING.remove(key(supplied));}MarinePlacementWitness.invalidateNative(supplied);return false;}
-            return true;
+            clearanceReadback(supplied,p,"feature");return true;
         }
     }
     private static boolean playerNear(ServerLevel level,ChunkPos c){for(var p:level.players())if(p.isAlive()&&p.getX()>=c.getMinBlockX()-16&&p.getX()<=c.getMaxBlockX()+17&&p.getZ()>=c.getMinBlockZ()-16&&p.getZ()<=c.getMaxBlockZ()+17)return true;return false;}
@@ -475,6 +529,7 @@ public final class MarineFreshSettlement {
         var near=playerNear(level,chunk.getPos());long born=level.getGameTime();Pending p;boolean queued=false;
         synchronized(MarineFreshSettlement.class){
             p=PENDING.remove(key(chunk));if(p==null)return;
+            if(event.isNewChunk()&&p.top&&exact(p.identity,level,chunk)){clearanceReadback(chunk,p,"new_chunk");}
             if(event.isNewChunk()&&p.top&&exact(p.identity,level,chunk)&&!near){
                 READY.computeIfAbsent(level,l->new ArrayDeque<>()).addLast(new Ready(p.identity,chunk,p.cells,p.fences,born,Stage.NEW_CHUNK,Set.copyOf(p.owners),p.authored,p.occupied,p.contacts));queued=true;
             }

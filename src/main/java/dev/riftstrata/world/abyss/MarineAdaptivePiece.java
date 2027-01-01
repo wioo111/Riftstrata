@@ -18,6 +18,7 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.*;
 import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.chunk.*;
 import net.minecraft.world.level.levelgen.structure.*;
 import net.minecraft.world.level.levelgen.structure.pieces.*;
@@ -48,6 +49,7 @@ public final class MarineAdaptivePiece extends PoolElementStructurePiece {
     private final boolean valid,extendedVent;
     // Set exactly once on the unpublished optional detached marker candidate.
     private int highMarker;
+    private boolean shaftMouths,clearShaftPlants;
     private record Rows(int[] packed,BlockState[] palette,Map<Integer,CompoundTag> blockEntities){}
     private static final Map<StructureTemplate,Rows> ROWS=Collections.synchronizedMap(new WeakHashMap<>());
     private record Cell(BlockPos pos,BlockState state,CompoundTag nbt){}
@@ -94,7 +96,14 @@ public final class MarineAdaptivePiece extends PoolElementStructurePiece {
         var boxes=pieces.stream().map(MarineAdaptivePiece::getBoundingBox).toList();var search=BoundingBox.encapsulatingBoxes(boxes).orElseThrow();
         return survey.checkDirected(caller,target,search,reach,boxes,box->relation(c,pieces,box),NativeStructureProtection::knownDirected);
     }
-    public record Stored(Role role,ResourceLocation asset,BlockPos pos,Rotation rotation,long root,int upper,BoundingBox authored,int accessA,int accessB,List<Integer> wreckTops,boolean extendedVent,int highMarker){}
+    public record Stored(Role role,ResourceLocation asset,BlockPos pos,Rotation rotation,long root,int upper,BoundingBox authored,int accessA,int accessB,List<Integer> wreckTops,boolean extendedVent,int highMarker,boolean shaftMouths,boolean clearShaftPlants){
+        public Stored(Role role,ResourceLocation asset,BlockPos pos,Rotation rotation,long root,int upper,BoundingBox authored,int accessA,int accessB,List<Integer> wreckTops,boolean extendedVent,int highMarker,boolean shaftMouths){
+            this(role,asset,pos,rotation,root,upper,authored,accessA,accessB,wreckTops,extendedVent,highMarker,shaftMouths,false);
+        }
+        public Stored(Role role,ResourceLocation asset,BlockPos pos,Rotation rotation,long root,int upper,BoundingBox authored,int accessA,int accessB,List<Integer> wreckTops,boolean extendedVent,int highMarker){
+            this(role,asset,pos,rotation,root,upper,authored,accessA,accessB,wreckTops,extendedVent,highMarker,false);
+        }
+    }
     public static Optional<Stored> decodeStored(ChunkPos root,CompoundTag tag){
         try{
             if(!"riftstrata:marine_adaptive".equals(tag.getString("id"))||!tag.contains("MarineFormat",Tag.TAG_INT)||tag.getInt("MarineFormat")!=FORMAT||!tag.contains("MarineRole",Tag.TAG_STRING)||!tag.contains("MarineAsset",Tag.TAG_STRING)||!tag.contains("MarineRoot",Tag.TAG_LONG)||tag.getLong("MarineRoot")!=root.toLong()||!tag.contains("MarineUpper",Tag.TAG_INT)||!tag.contains("PosX",Tag.TAG_INT)||!tag.contains("PosY",Tag.TAG_INT)||!tag.contains("PosZ",Tag.TAG_INT)||!tag.contains("rotation",Tag.TAG_STRING)||!tag.contains("pool_element",Tag.TAG_COMPOUND))return Optional.empty();
@@ -107,11 +116,12 @@ public final class MarineAdaptivePiece extends PoolElementStructurePiece {
             boolean vent=tag.contains("MarineVent");if(vent&&(!tag.contains("MarineVent",Tag.TAG_BYTE)||tag.getByte("MarineVent")!=1||role!=Role.ROOT||top<=authored.minY()+48))return Optional.empty();
             int marker=tag.getInt("MarineHighMarker");
             if(tag.contains("MarineHighMarker")&&(!tag.contains("MarineHighMarker",Tag.TAG_INT)||!HighMarineMarker.valid(marker,role,vent,top,authored.minY())||!HighMarineMarker.sameChunk(pos,rotation,top,marker)))return Optional.empty();
+            boolean mouths=tag.contains("MarineShaftMouths");if(mouths&&(!tag.contains("MarineShaftMouths",Tag.TAG_BYTE)||(tag.getByte("MarineShaftMouths")!=1&&tag.getByte("MarineShaftMouths")!=2)||!mouthBody(role,asset)))return Optional.empty();
             int[] wreck=tag.getIntArray("MarineWreckTops");
             if(role==Role.WRECK?(!tag.contains("MarineWreckTops",Tag.TAG_INT_ARRAY)||!wreckProfile(authored,top,wreck)):tag.contains("MarineWreckTops"))return Optional.empty();
             var full=facility?facilityExtent(role,pos,rotation,authored,a,b):extent(authored,top+(marker==0?0:1));
             if((facility?top!=full.maxY():!upperValid(role,authored,top))||!within(root,full)||!Arrays.equals(tag.getIntArray("BB"),new int[]{full.minX(),full.minY(),full.minZ(),full.maxX(),full.maxY(),full.maxZ()}))return Optional.empty();
-            return Optional.of(new Stored(role,asset,pos,rotation,root.toLong(),top,authored,a,b,wreck.length==4?List.of(wreck[0],wreck[1],wreck[2],wreck[3]):List.of(),vent,marker));
+            return Optional.of(new Stored(role,asset,pos,rotation,root.toLong(),top,authored,a,b,wreck.length==4?List.of(wreck[0],wreck[1],wreck[2],wreck[3]):List.of(),vent,marker,mouths,mouths&&tag.getByte("MarineShaftMouths")==2));
         }catch(RuntimeException malformed){return Optional.empty();}
     }
     public static boolean completeStoredAbyss(ChunkPos root,CompoundTag start){return OceanDistrictLayout.completeStored(root,start);}
@@ -164,6 +174,8 @@ public final class MarineAdaptivePiece extends PoolElementStructurePiece {
     public long rootKey(){return rootKey;}
     public int upperTop(){return upperTop;}
     public boolean extendedVent(){return extendedVent;}
+    boolean shaftMouths(){return shaftMouths;}
+    boolean clearShaftPlants(){return clearShaftPlants;}
     public int highMarker(){return highMarker;}
     public int accessA(){return accessA;}
     public int accessB(){return accessB;}
@@ -264,6 +276,8 @@ public final class MarineAdaptivePiece extends PoolElementStructurePiece {
         role=r;asset=id;rootKey=tag.getLong("MarineRoot");upperTop=tag.getInt("MarineUpper");accessA=tag.getInt("MarineAccessA");accessB=tag.getInt("MarineAccessB");wreckAccess=tag.getIntArray("MarineWreckTops");extendedVent=tag.contains("MarineVent",Tag.TAG_BYTE)&&tag.getByte("MarineVent")==1;
         authored=getElement().getBoundingBox(context.structureTemplateManager(),getPosition(),getRotation());
         highMarker=tag.getInt("MarineHighMarker");
+        shaftMouths=tag.contains("MarineShaftMouths",Tag.TAG_BYTE)&&(tag.getByte("MarineShaftMouths")==1||tag.getByte("MarineShaftMouths")==2);
+        clearShaftPlants=shaftMouths&&tag.getByte("MarineShaftMouths")==2;
         BoundingBox b=extent(authored,upperTop+(highMarker==0?0:1));boolean profile=true;
 
         if(FacilityAccessPlan.facility(role)){profile=tag.contains("MarineAccessA",Tag.TAG_INT)&&tag.contains("MarineAccessB",Tag.TAG_INT);try{b=facilityExtent(role,getPosition(),getRotation(),authored,accessA,accessB);profile&=upperTop==b.maxY();}catch(RuntimeException malformed){profile=false;}}
@@ -271,19 +285,20 @@ public final class MarineAdaptivePiece extends PoolElementStructurePiece {
         profile&=role==Role.WRECK?tag.contains("MarineWreckTops",Tag.TAG_INT_ARRAY)&&wreckProfile(authored,upperTop,wreckAccess):!tag.contains("MarineWreckTops");
         profile&=!tag.contains("MarineVent")||extendedVent&&role==Role.ROOT&&upperTop>authored.minY()+48;
         profile&=!tag.contains("MarineHighMarker")||tag.contains("MarineHighMarker",Tag.TAG_INT)&&HighMarineMarker.valid(highMarker,role,extendedVent,upperTop,authored.minY())&&HighMarineMarker.sameChunk(getPosition(),getRotation(),upperTop,highMarker);
+        profile&=!tag.contains("MarineShaftMouths")||shaftMouths&&mouthBody(role,asset);
         int[] stored=tag.getIntArray("BB");
         boolean shape=stored.length==6&&Arrays.equals(stored,new int[]{b.minX(),b.minY(),b.minZ(),b.maxX(),b.maxY(),b.maxZ()});
         boolean canonical=false;
         if(assetMatches(r,id)){
             var t=context.structureTemplateManager().get(id);
             var enc=StructurePoolElement.CODEC.encodeStart(RegistryOps.create(JsonOps.INSTANCE,context.registryAccess()),getElement()).result();
-            canonical=t.isPresent()&&sourceMatches(t.get(),r,asset)&&enc.filter(v->v.isJsonObject()).map(v->{var j=v.getAsJsonObject();return text(j,"location").equals(asset.toString())&&text(j,"element_type").equals("minecraft:single_pool_element")&&text(j,"processors").equals("minecraft:empty")&&text(j,"projection").equals("rigid");}).orElse(false);
+            canonical=t.isPresent()&&sourceMatches(t.get(),r,asset)&&(!shaftMouths||mouthGaps(rows(t.get()))!=null)&&enc.filter(v->v.isJsonObject()).map(v->{var j=v.getAsJsonObject();return text(j,"location").equals(asset.toString())&&text(j,"element_type").equals("minecraft:single_pool_element")&&text(j,"processors").equals("minecraft:empty")&&text(j,"projection").equals("rigid");}).orElse(false);
         }
         valid=tag.contains("MarineFormat",Tag.TAG_INT)&&tag.getInt("MarineFormat")==FORMAT&&tag.contains("MarineRoot",Tag.TAG_LONG)&&tag.contains("MarineUpper",Tag.TAG_INT)&&shape&&canonical&&profile&&(FacilityAccessPlan.facility(r)||upperValid(r,authored,upperTop))&&within(new ChunkPos(rootKey),b);
         if(valid)boundingBox=b;
     }
     private static String text(JsonObject j,String k){var v=j.get(k);return v!=null&&v.isJsonPrimitive()&&v.getAsJsonPrimitive().isString()?v.getAsString():"";}
-    @Override protected void addAdditionalSaveData(StructurePieceSerializationContext c,CompoundTag tag){super.addAdditionalSaveData(c,tag);if(!valid)return;tag.putInt("MarineFormat",FORMAT);tag.putString("MarineRole",role.name());tag.putString("MarineAsset",asset.toString());tag.putLong("MarineRoot",rootKey);tag.putInt("MarineUpper",upperTop);if(extendedVent)tag.putByte("MarineVent",(byte)1);if(highMarker!=0)tag.putInt("MarineHighMarker",highMarker);if(role==Role.WRECK)tag.putIntArray("MarineWreckTops",wreckAccess);if(FacilityAccessPlan.facility(role)){tag.putInt("MarineAccessA",accessA);tag.putInt("MarineAccessB",accessB);}}
+    @Override protected void addAdditionalSaveData(StructurePieceSerializationContext c,CompoundTag tag){super.addAdditionalSaveData(c,tag);if(!valid)return;tag.putInt("MarineFormat",FORMAT);tag.putString("MarineRole",role.name());tag.putString("MarineAsset",asset.toString());tag.putLong("MarineRoot",rootKey);tag.putInt("MarineUpper",upperTop);if(extendedVent)tag.putByte("MarineVent",(byte)1);if(highMarker!=0)tag.putInt("MarineHighMarker",highMarker);if(shaftMouths)tag.putByte("MarineShaftMouths",(byte)(clearShaftPlants?2:1));if(role==Role.WRECK)tag.putIntArray("MarineWreckTops",wreckAccess);if(FacilityAccessPlan.facility(role)){tag.putInt("MarineAccessA",accessA);tag.putInt("MarineAccessB",accessB);}}
 
     private static Rows rows(StructureTemplate t){
         synchronized(ROWS){
@@ -350,6 +365,134 @@ public final class MarineAdaptivePiece extends PoolElementStructurePiece {
         for(int i=0;i<r.packed().length;i++)if(((r.packed()[i]>>>14)&63)==0){var s=rowState(r,i);if(!s.isAir()&&s.getFluidState().isEmpty())out.add(new Foot(rowPos(r.packed()[i]),fill));}
         return out;
     }
+    private static boolean mouthBody(Role role,ResourceLocation asset){
+        return role==Role.BODY&&assetMatches(role,asset)&&asset.getPath().endsWith("_full");
+    }
+    /** These collars are inside the original BODY volume, outside every
+     * 5x5 shaft. Existing authored source water remains exactly unchanged.
+     * Never override a source row or infer permission from an empty box. */
+    private static BlockState thresholdState(){
+        return Blocks.PRISMARINE_BRICK_SLAB.defaultBlockState().setValue(BlockStateProperties.SLAB_TYPE,net.minecraft.world.level.block.state.properties.SlabType.BOTTOM).setValue(BlockStateProperties.WATERLOGGED,true);
+    }
+    private Map<BlockPos,BlockState> mouthGaps(Rows rows){return mouthGaps(rows,clearShaftPlants);}
+    private Map<BlockPos,BlockState> mouthGaps(Rows rows,boolean thresholds){
+        if(rows==null||!mouthBody(role,asset))return null;
+        var localCells=new LinkedHashSet<Integer>();
+        for(int x:new int[]{5,19})for(int z:new int[]{5,19})for(int y=12;y<=14;y++)for(int j=-1;j<=1;j++){
+            localCells.add((x-3)|((z+j)<<7)|(y<<14));localCells.add((x+3)|((z+j)<<7)|(y<<14));
+            localCells.add((x+j)|((z-3)<<7)|(y<<14));localCells.add((x+j)|((z+3)<<7)|(y<<14));
+        }
+        if(localCells.size()!=144)return null;
+        var water=Blocks.WATER.defaultBlockState();
+        for(int i=0;i<rows.packed().length;i++){
+            int key=rows.packed()[i]&0xfffff;
+            if(!localCells.remove(key))continue;
+            if(rows.blockEntities().containsKey(i)||!rowState(rows,i).equals(water))return null;
+        }
+        // Cap only the absent collar columns: three full clear rows below,
+        // then one supported-looking prismarine lintel at BODY y15. A raw
+        // falling sand/gravel column above cannot fall into the wet throat.
+        // No authored roof or adjacent glass/bubble column is overwritten.
+        var roof=new LinkedHashSet<Integer>();
+        for(int key:localCells)roof.add((key&16383)|(15<<14));
+        for(int row:rows.packed())if(roof.contains(row&0xfffff))return null;
+        var out=new LinkedHashMap<BlockPos,BlockState>();
+        for(int key:localCells)out.put(rowPos(key),water);
+        for(int key:roof)out.put(rowPos(key),Blocks.PRISMARINE_BRICKS.defaultBlockState());
+        if(thresholds){
+            // Bottom-half, waterlogged threshold blocks a raw rooted stem
+            // under the opening without a full sturdy upper planting face.
+            // Only absence in the original BODY, directly beneath a gap.
+            var floors=new LinkedHashSet<Integer>();
+            for(int key:localCells)floors.add((key&16383)|(11<<14));
+            for(int row:rows.packed())floors.remove(row&0xfffff);
+            for(int key:floors)out.put(rowPos(key),thresholdState());
+        }
+        return out;
+    }
+    /** Fresh detached layout only; reject any gap shared with a sibling's
+     * actual logical reservation (including its possible extended extent). */
+    boolean enableShaftMouths(Structure.GenerationContext c,List<MarineAdaptivePiece> siblings){
+        if(shaftMouths||!mouthBody(role,asset))return false;
+        var t=c.structureTemplateManager().get(asset);var gaps=t.isEmpty()?null:mouthGaps(rows(t.get()),true);
+        if(gaps==null)return false;
+        for(var p:gaps.keySet()){
+            if(!authored.isInside(p))return false;
+            for(var sibling:siblings)if(sibling!=this&&sibling.getBoundingBox().isInside(p))return false;
+        }
+        if(!thresholdSupports(c.structureTemplateManager(),gaps,siblings))return false;
+        shaftMouths=true;clearShaftPlants=true;return true;
+    }
+    /** Every new slab is an actual one/two-cell cantilever of an adjacent
+     * shaft's original solid lit perimeter, never a floating island.
+     * Exact template proof only, no live terrain read or cross-chunk write. */
+    private boolean thresholdSupports(StructureTemplateManager manager,Map<BlockPos,BlockState> gaps,List<MarineAdaptivePiece> siblings){
+        var floors=new HashSet<BlockPos>();
+        for(var e:gaps.entrySet())if(e.getValue().equals(thresholdState()))floors.add(e.getKey());
+        var bonded=new HashSet<BlockPos>();
+        for(var p:floors)for(var d:Direction.Plane.HORIZONTAL){
+            var q=p.relative(d);
+            for(var sibling:siblings){
+                if(sibling.role!=Role.SHAFT||!sibling.authored.isInside(q)||q.getY()!=sibling.getPosition().getY())continue;
+                var t=manager.get(sibling.asset);var rr=t.isEmpty()?null:rows(t.get());
+                if(rr==null||!sourceMatches(t.get(),Role.SHAFT,sibling.asset))return false;
+                int key=sibling.sourceCoordinate(q);
+                for(int i=0;i<rr.packed().length;i++)if((rr.packed()[i]&0xfffff)==key){
+                    var state=sibling.rowState(rr,i);
+                    if(!rr.blockEntities().containsKey(i)&&(state.equals(Blocks.SHROOMLIGHT.defaultBlockState())||state.equals(Blocks.SEA_LANTERN.defaultBlockState()))&&state.isCollisionShapeFullBlock(EmptyBlockGetter.INSTANCE,q)&&state.isFaceSturdy(EmptyBlockGetter.INSTANCE,q,d.getOpposite()))bonded.add(p);
+                    break;
+                }
+            }
+        }
+        // One supported neighboring slab at most. This limits unsupported
+        // reach and preserves the complete original 3-high water aperture.
+        for(var p:floors){
+            if(bonded.contains(p))continue;
+            boolean connected=false;
+            for(var d:Direction.Plane.HORIZONTAL)if(bonded.contains(p.relative(d))){connected=true;break;}
+            if(!connected)return false;
+        }
+        return true;
+    }
+    /** Local authored entrance water and directly connected vertical seed columns.
+     * Stop at the first missing/solid/nonwater BODY row. No unowned root or
+     * additional terrain/neighbor chunk is requested or modified. */
+    private Set<BlockPos> shaftClearance(WorldGenRegion region,Map<BlockPos,BlockState> expected,ChunkPos chunk){
+        var water=Blocks.WATER.defaultBlockState();
+        var out=new HashSet<BlockPos>();
+        if(role==Role.SHAFT){
+            for(var e:expected.entrySet()){int y=e.getKey().getY()-getPosition().getY();if((y<=4||y>=24)&&authored.isInside(e.getKey())&&e.getValue().equals(water))out.add(e.getKey());}
+        }else if(role==Role.BODY&&clearShaftPlants){
+            for(int x:new int[]{5,19})for(int z:new int[]{5,19}){
+                // External collar source water, including the newly reserved gaps.
+                for(int j=-1;j<=1;j++)for(var p:List.of(local(x-3,12,z+j),local(x+3,12,z+j),local(x+j,12,z-3),local(x+j,12,z+3))){
+                    if(!inChunk(chunk,p))continue;
+                    for(int dy=0;dy<=3;dy++){var q=p.above(dy);if(!water.equals(expected.get(q)))break;out.add(q);}
+                    for(int dy=1;dy<=12;dy++){var q=p.below(dy);if(!water.equals(expected.get(q)))break;out.add(q);}
+                }
+                // A submerged seed below the shaft may otherwise grow upward
+                // into the neutral landing. Read only the corresponding raw
+                // existing shaft asset; no invented support or new world read.
+                var id=new ResourceLocation("riftstrata","abyss/district/shaft_"+(x==5?"up":"down")+"_v2");
+                var t=region.getLevel().getStructureManager().get(id);var rr=t.isEmpty()?null:rows(t.get());
+                if(rr==null||!sourceMatches(t.get(),Role.SHAFT,id))return null;
+                for(int i=0;i<rr.packed().length;i++){
+                    int key=rr.packed()[i];
+                    if(((key>>>14)&63)!=0||rr.blockEntities().containsKey(i)||!rr.palette()[key>>>20].equals(water))continue;
+                    var p=local(x-2+(key&127),10,z-2+((key>>>7)&127));
+                    if(!inChunk(chunk,p))continue;
+                    for(int dy=0;dy<=10;dy++){var q=p.below(dy);if(!water.equals(expected.get(q)))break;out.add(q);}
+                }
+            }
+        }
+        return out;
+    }
+    private static boolean mouthTerrain(BlockState state){
+        // Extra collars cannot consume lava, unknown fluids, ores, BEs,
+        // or non-native building materials. Normal raw terrain only.
+        return !state.hasBlockEntity()&&BuiltInRegistries.BLOCK.getKey(state.getBlock()).getNamespace().equals("minecraft")&&((state.is(Blocks.WATER)||state.is(Blocks.SEAGRASS)||state.is(Blocks.TALL_SEAGRASS)||state.is(Blocks.KELP)||state.is(Blocks.KELP_PLANT))&&state.getFluidState().is(FluidTags.WATER)&&state.getFluidState().isSource()
+            ||state.getFluidState().isEmpty()&&(state.isAir()||state.is(BlockTags.BASE_STONE_OVERWORLD)||state.is(BlockTags.DIRT)||state.is(BlockTags.SAND)||state.is(Blocks.GRAVEL)||state.is(Blocks.CLAY)));
+    }
     private Map<BlockPos,BlockState> extra(Rows rows){
         Map<BlockPos,BlockState> out=new LinkedHashMap<>();var water=Blocks.WATER.defaultBlockState();var stone=Blocks.PRISMARINE_BRICKS.defaultBlockState();
         if(role==Role.ROOT){ // original lift reaches local y48. Additional owned ascent is only this exact wet shaft.
@@ -360,6 +503,8 @@ public final class MarineAdaptivePiece extends PoolElementStructurePiece {
                 if(z==1&&(x==1||x==3))s=Blocks.BUBBLE_COLUMN.defaultBlockState().setValue(BubbleColumnBlock.DRAG_DOWN,x==1);
                 out.put(local(x,y,z),s);
             }
+        }else if(shaftMouths){
+            var gaps=mouthGaps(rows);if(gaps==null)throw new IllegalStateException("invalid shaft mouth source");out.putAll(gaps);
         }else if(role==Role.WRECK){
             for(int i=0;i<2;i++){
                 int cx=i==0?36:69,top=wreckAccess[i]-getPosition().getY();
@@ -451,14 +596,14 @@ public final class MarineAdaptivePiece extends PoolElementStructurePiece {
     private Structure nativeOwner(WorldGenRegion region){
         return region.registryAccess().registryOrThrow(Registries.STRUCTURE).get(new ResourceLocation(role==Role.WRECK?"riftstrata:abyss/large_wreck":FacilityAccessPlan.facility(role)?facilityId(role):role==Role.PALACE||role==Role.RETURN?"riftstrata:expansion_sunken_palace":"riftstrata:abyss_trench"));
     }
-    private List<BoundingBox> foreign(WorldGenRegion region,ProtoChunk proto,ChunkPos local){
+    private List<BoundingBox> foreign(WorldGenRegion region,ProtoChunk proto,ChunkPos local,boolean[] clearPlants){
         var own=nativeOwner(region);
         if(own==null)return null;var refs=proto.getReferencesForStructure(own);if(!refs.contains(rootKey)&&local.toLong()!=rootKey)return null;
         int rootX=ChunkPos.getX(rootKey),rootZ=ChunkPos.getZ(rootKey);if(!region.hasChunk(rootX,rootZ))return null;
         var sourceRoot=region.getChunk(rootX,rootZ,ChunkStatus.STRUCTURE_STARTS,false);if(sourceRoot==null)return null;
         var ownStart=sourceRoot.getStartForStructure(own);
         if(role==Role.WRECK?!completeWreck(ownStart):FacilityAccessPlan.facility(role)?!completeFacility(ownStart):role==Role.PALACE||role==Role.RETURN?!completePalace(ownStart):!completeAbyss(ownStart))return null;
-        if(ownStart.getPieces().stream().noneMatch(part->part instanceof MarineAdaptivePiece p&&p.validMarine()&&p.role()==role&&p.asset().equals(asset)&&p.getPosition().equals(getPosition())&&p.getRotation()==getRotation()&&p.upperTop()==upperTop&&p.accessA()==accessA&&p.accessB()==accessB&&p.extendedVent()==extendedVent&&p.highMarker()==highMarker&&Arrays.equals(p.wreckAccess,wreckAccess)))return null;
+        if(ownStart.getPieces().stream().noneMatch(part->part instanceof MarineAdaptivePiece p&&p.validMarine()&&p.role()==role&&p.asset().equals(asset)&&p.getPosition().equals(getPosition())&&p.getRotation()==getRotation()&&p.upperTop()==upperTop&&p.accessA()==accessA&&p.accessB()==accessB&&p.extendedVent()==extendedVent&&p.highMarker()==highMarker&&p.shaftMouths()==shaftMouths&&p.clearShaftPlants()==clearShaftPlants&&Arrays.equals(p.wreckAccess,wreckAccess)))return null;
         var all=new ArrayList<BoundingBox>();int visited=0;
         for(var e:proto.getAllReferences().entrySet())for(long key:e.getValue()){
             if(e.getKey()==own&&key==rootKey)continue;if(++visited>96)return null;
@@ -468,6 +613,14 @@ public final class MarineAdaptivePiece extends PoolElementStructurePiece {
             for(var part:st.getPieces()){if(all.size()>=2048)return null;all.add(part.getBoundingBox());}
         }
         for(var e:proto.getAllStarts().entrySet())if(e.getValue().isValid()&&!(e.getKey()==own&&local.toLong()==rootKey))for(var part:e.getValue().getPieces()){if(all.size()>=2048)return null;all.add(part.getBoundingBox());}
+        clearPlants[0]=(role==Role.SHAFT||role==Role.BODY)&&ownStart.getPieces().stream().anyMatch(part->part instanceof MarineAdaptivePiece p&&p.clearShaftPlants());
+        if(clearPlants[0]&&role==Role.BODY){
+            var manager=region.getLevel().getStructureManager();var t=manager.get(asset);var gaps=t.isEmpty()?null:mouthGaps(rows(t.get()));
+            if(gaps==null)return null;
+            var siblings=ownStart.getPieces().stream().map(part->(MarineAdaptivePiece)part).toList();
+            for(var p:gaps.keySet())for(var sibling:siblings)if(!(sibling.role==role&&sibling.asset.equals(asset)&&sibling.getPosition().equals(getPosition())&&sibling.getRotation()==getRotation())&&sibling.getBoundingBox().isInside(p))return null;
+            if(!thresholdSupports(manager,gaps,siblings))return null;
+        }
         return all;
     }
     private static boolean beMatches(WorldGenRegion region,Cell cell){
@@ -613,8 +766,8 @@ public final class MarineAdaptivePiece extends PoolElementStructurePiece {
         var supplied=region.getChunk(chunk.x,chunk.z,ChunkStatus.CARVERS,false);
         if(supplied==null||supplied.getClass()!=ProtoChunk.class||supplied.isUpgrading()||supplied.isOldNoiseGeneration()||supplied.getStatus().isOrAfter(ChunkStatus.FULL))return;
         var proto=(ProtoChunk)supplied;var source=region.getLevel().getStructureManager().get(asset);var r=source.isPresent()?rows(source.get()):null;
-        if(r==null){hold(chunk,"asset",getPosition());return;}
-        var protection=foreign(region,proto,chunk);if(protection==null){hold(chunk,"reference",getPosition());return;}
+        if(r==null||shaftMouths&&mouthGaps(r)==null){hold(chunk,"asset",getPosition());return;}
+        boolean[] clearPlants={false};var protection=foreign(region,proto,chunk,clearPlants);if(protection==null){hold(chunk,"reference",getPosition());return;}
         Map<BlockPos,BlockState> prep=new LinkedHashMap<>();Map<BlockPos,BlockState> expected=new LinkedHashMap<>();List<Cell> body=new ArrayList<>();
         for(int i=0;i<r.packed().length;i++){
             int row=r.packed()[i],x=rowX(row),z=rowZ(row);if((x>>4)!=chunk.x||(z>>4)!=chunk.z)continue;
@@ -627,7 +780,8 @@ public final class MarineAdaptivePiece extends PoolElementStructurePiece {
         for(var e:expected.entrySet()){
             var p=e.getKey();var old=proto.getBlockState(p);
             boolean owned=writable.isInside(p)&&region.ensureCanWrite(p)&&!protectedAt(protection,p)&&!old.hasBlockEntity()&&proto.getBlockEntity(p)==null;
-            boolean ordinary=old.equals(e.getValue())||nativeTerrain(old);
+            if(shaftMouths&&prep.containsKey(p)&&(proto.getBlockEntities().containsKey(p)||proto.getBlockEntityNbt(p)!=null)){hold(chunk,"shaft mouth block entity",p);return;}
+            boolean ordinary=shaftMouths&&prep.containsKey(p)?old.equals(e.getValue())||mouthTerrain(old):old.equals(e.getValue())||nativeTerrain(old);
             // At this point prep contains only the extra routes, not raw
             // authored rows nor future foundations. Never apply the narrow
             // mineral exception to those extra/footing cells.
@@ -654,10 +808,10 @@ public final class MarineAdaptivePiece extends PoolElementStructurePiece {
             for(int i=run.size()-1;i>=0;i--){var p=run.get(i);prep.put(p,f.fill());expected.put(p,f.fill());supports++;}
         }
         // Complete preflight before first mutation; masonry/foundations before water/air.
-        for(var e:prep.entrySet())if(e.getValue().getFluidState().isEmpty()&&!e.getValue().isAir()){
+        for(var e:prep.entrySet())if(e.getValue().getFluidState().isEmpty()&&!e.getValue().isAir()||clearShaftPlants&&e.getValue().equals(thresholdState())){
             if(!region.setBlock(e.getKey(),e.getValue(),2)&&!proto.getBlockState(e.getKey()).equals(e.getValue())){hold(chunk,"prep solid write rejected",e.getKey());return;}
         }
-        for(var e:prep.entrySet())if(!e.getValue().getFluidState().isEmpty()||e.getValue().isAir()){
+        for(var e:prep.entrySet())if((!e.getValue().getFluidState().isEmpty()||e.getValue().isAir())&&!(clearShaftPlants&&e.getValue().equals(thresholdState()))){
             if(!region.setBlock(e.getKey(),e.getValue(),2)){var actual=proto.getBlockState(e.getKey());if(!actual.equals(e.getValue())&&!wetEquivalent(e.getValue(),actual)){hold(chunk,"prep wet write rejected",e.getKey());return;}}
         }
         // Native template places exact source BEs/entities only inside supplied writable area; no cross-edge shape writes.
@@ -678,7 +832,8 @@ public final class MarineAdaptivePiece extends PoolElementStructurePiece {
         if(!MarineFreshSettlement.initialWreckFences(region,proto,expected,fenceNeighbors)){hold(chunk,"wreck initial fence",getPosition());return;}
         if(role==Role.BODY&&!AbyssDistrictResidents.populate(region,proto,new ChunkPos(rootKey),asset,getPosition(),getRotation())){hold(chunk,"district residents",getPosition());return;}
         if(role==Role.WRECK&&!LargeWreckResident.populate(region,proto,new ChunkPos(rootKey),asset,getPosition(),getRotation())){hold(chunk,"wreck resident",getPosition());return;}
-        if(!MarineFreshSettlement.capture(region,proto,nativeOwner(region),rootKey,expected,body.stream().map(Cell::pos).toList(),city,fenceNeighbors,contacts)){hold(chunk,"late source mask",getPosition());return;}
+        var clear=clearPlants[0]?shaftClearance(region,expected,chunk):Set.<BlockPos>of();
+        if(clear==null||!MarineFreshSettlement.capture(region,proto,nativeOwner(region),rootKey,expected,body.stream().map(Cell::pos).toList(),city,fenceNeighbors,contacts,clear)){hold(chunk,"late source mask",getPosition());return;}
         placeHighMarker(region,proto,writable,protection,expected);
         MarinePlacementWitness.note(region,proto,this);
         if(copper>0||geode>0)LOG.info("RIFTSTRATA_MARINE_NATIVE_GEOLOGY root={} tile={} phase=initial rawCopper={} geode={}",new ChunkPos(rootKey),chunk,copper,geode);

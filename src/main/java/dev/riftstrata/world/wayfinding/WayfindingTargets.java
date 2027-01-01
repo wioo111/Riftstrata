@@ -1416,6 +1416,8 @@ final class WayfindingTargets {
         @Nullable DetachedSurveyInputs inputs;
         @Nullable DetachedPlan proposed;
         boolean canPlanVirgin;
+        int planBusyRetries;
+        long nextPlanAttemptTick;
         boolean nativeStarted, planningStarted, postPlanPreflight, postPlanNative, detached, unresolved=true;
         AbyssScan(ChunkPos candidate,long startedTick,java.nio.file.Path file,java.util.concurrent.CompletableFuture<RegionSlot> preflight){
             this.candidate=candidate;this.startedTick=startedTick;this.file=file;this.future=preflight;
@@ -1566,10 +1568,24 @@ final class WayfindingTargets {
                 // absence can authorize a detached preview. Never create a missing file.
                 if(request.presence==null||!request.presence.provenAbsent())return false;
                 if(!request.canPlanVirgin){request.unresolved=false;return false;}
-                var inputs=DetachedSurveyInputs.capture(level,t,candidate);
-                if(inputs==null)return false;
-                request.future=java.util.concurrent.CompletableFuture.supplyAsync(inputs::plan,NATIVE_PLAN_WORKER);
-                request.inputs=inputs;request.planningStarted=true;return true;
+                // The single worker has no backlog. A busy submission did not
+                // start a native plan; keep this same admitted, already-read
+                // candidate for at most two spaced retries in its original
+                // pre-plan window. The caller still enforces startedTick and
+                // the original global in-flight, queue and per-tick limits.
+                if(level.getGameTime()<request.nextPlanAttemptTick)return true;
+                var inputs=request.inputs!=null?request.inputs:DetachedSurveyInputs.capture(level,t,candidate);
+                if(inputs==null||!inputs.current(level,t))return false;
+                request.inputs=inputs;
+                try{
+                    request.future=java.util.concurrent.CompletableFuture.supplyAsync(inputs::plan,NATIVE_PLAN_WORKER);
+                    request.planningStarted=true;return true;
+                }catch(java.util.concurrent.RejectedExecutionException busy){
+                    if(NATIVE_PLAN_WORKER.isShutdown()||request.planBusyRetries>=2)return false;
+                    request.planBusyRetries++;
+                    request.nextPlanAttemptTick=level.getGameTime()+20;
+                    return true; // unchanged completed absence future; no extra I/O
+                }
             }
             if(result==RegionSlot.EMPTY_EXISTING_FILE||result==RegionSlot.MISSING_FILE){
                 if(!WayfindingRegionRead.Installed.class.isAssignableFrom(net.minecraft.world.level.chunk.storage.RegionFileStorage.class))return false;

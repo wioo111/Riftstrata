@@ -47,12 +47,20 @@ def all_allowed(mask,r):
 # Preserve original R3 reproduction. A candidate proof is an explicit,
 # independently hashed input and cannot replace the original official pair.
 def derive(root,jar,*,candidate_sha256=None):
+ palette_sha=SOURCE_PALETTE
  manifest_sha, grid_sha, integration_sha, areas, jar_sha = SOURCE_MANIFEST,SOURCE_GRID,SOURCE_INTEGRATION,14,OFFICIAL
  if candidate_sha256 is not None:
   assert len(candidate_sha256)==64 and all(c in '0123456789abcdef' for c in candidate_sha256)
   manifest_sha='e34ab1a6f24d78c0a8f6b6d167416f6def0749b4c3abbd076b3904a84233d1e7'
   grid_sha='918dc9a1354cdb5eb10cb0f5e33516f37cef2e2e62995ff5282e31e6906b3943'
   integration_sha='2a64944d938effa58fcb71ddb104d1e38ab4624a6b10fc1260dad9716e06a17e'
+  # R91 (unpowered) and R96 (traction) are distinct immutable source
+  # profiles. Never accept a new palette under the old grid or vice versa.
+  traction_sha='7733a8919bc18df76778ae6f76e3e74a2acce767dcfa0c108f169efd3e8d6fbb'
+  if sha((root/'src/main/resources'/PREFIX/'source-manifest.json').read_bytes())==traction_sha:
+   manifest_sha=traction_sha
+   palette_sha='8b85771d6ad9f93f8071cefac14bf0324944bd08e8783e0a196d25a391e0a5b2'
+   grid_sha='49776cb3c5a5b43d738366233ee5af75c29505e8a5adef41b13f86352f86a14c'
   areas,jar_sha=15,candidate_sha256
  path=root/'src/main/resources'/PREFIX
  assert sha((root/'art/world/badlands/world.py').read_bytes())==SOURCE_WORLD
@@ -62,7 +70,7 @@ def derive(root,jar,*,candidate_sha256=None):
   b=(path/n).read_bytes(); assert zf.read(PREFIX+n)==b,(n,'packaged source differs');return b
  ma=read('source-manifest.json');assert sha(ma)==manifest_sha
  man=json.loads(ma)
- pa=read('palette.txt');assert sha(pa)==SOURCE_PALETTE and man['paletteSHA']==SOURCE_PALETTE
+ pa=read('palette.txt');assert sha(pa)==palette_sha and man['paletteSHA']==palette_sha
  pal=pa.decode().splitlines();assert pal[0]=='air' and TERRAIN.issubset(set(pal))
  i=read('integration.json');assert sha(i)==integration_sha and man['integrationSHA']==integration_sha
  integ=json.loads(i);assert integ['size']==[224,112,224] and len(integ['areas'])==areas and len(integ['containers'])==26 and len(integ['route_support_blocks'])==24
@@ -137,7 +145,7 @@ def derive(root,jar,*,candidate_sha256=None):
   for p in pts:assert not bit(mask,p[0],p[2])
  for x,z in [(91,198),(110,8),(164,80),(50,166),(112,112),(-1,0),(0,224)]:assert not bit(mask,x,z)
  for x,z in [(0,0),(223,223)]:assert bit(mask,x,z)
- result={'schema':1,'coordinateOrder':'x*224+z, LSB first within byte; bits only in 224x224 core','size':SIZE,'bytes':len(mask),'allowedColumns':count,'totalColumns':SIZE*SIZE,'allYPureTerrainColumns':sum(terrain_only),'nonterrainWith4BlockChebyshevHaloExcludedColumns':nonterrain_exclusion_count,'functionalAndRoadExclusionUnionColumns':sum(excluded),'cornerOnly':True,'pad':PAD,'terrainPaletteExact':sorted(TERRAIN),'sourceManifestSHA':manifest_sha,'gridSHA':grid_sha,'paletteSHA':SOURCE_PALETTE,'integrationSHA':integration_sha,'partsIndexSHA':SOURCE_PARTS,'originalRoadSourceSHA':SOURCE_WORLD,'actualPackageSHA':jar_sha,'maskSHA':sha(mask),'controls':ctrl,'limits':'Source classification only. Native stock reservation and exact live support/terrain/persistence remain independently required.'}
+ result={'schema':1,'coordinateOrder':'x*224+z, LSB first within byte; bits only in 224x224 core','size':SIZE,'bytes':len(mask),'allowedColumns':count,'totalColumns':SIZE*SIZE,'allYPureTerrainColumns':sum(terrain_only),'nonterrainWith4BlockChebyshevHaloExcludedColumns':nonterrain_exclusion_count,'functionalAndRoadExclusionUnionColumns':sum(excluded),'cornerOnly':True,'pad':PAD,'terrainPaletteExact':sorted(TERRAIN),'sourceManifestSHA':manifest_sha,'gridSHA':grid_sha,'paletteSHA':palette_sha,'integrationSHA':integration_sha,'partsIndexSHA':SOURCE_PARTS,'originalRoadSourceSHA':SOURCE_WORLD,'actualPackageSHA':jar_sha,'maskSHA':sha(mask),'controls':ctrl,'limits':'Source classification only. Native stock reservation and exact live support/terrain/persistence remain independently required.'}
  if candidate_sha256 is not None:
   assert bundled_mask==mask and sha(mask)=='b9eeeee1e336603f4b6d482a1eb01421bbd17eee54238c1e21df2b9ec053a702'
   result['candidateOnly']=True

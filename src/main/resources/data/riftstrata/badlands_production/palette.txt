@@ -216,3 +216,6 @@ dark_oak_fence:east=false,north=false,south=true,waterlogged=false,west=true
 dark_oak_fence:east=true,north=false,south=false,waterlogged=false,west=true
 dark_oak_fence:east=true,north=false,south=true,waterlogged=false,west=true
 dark_oak_fence:east=true,north=true,south=false,waterlogged=false,west=true
+powered_rail:shape=north_south,powered=true
+powered_rail:shape=ascending_south,powered=true
+redstone_torch:lit=true

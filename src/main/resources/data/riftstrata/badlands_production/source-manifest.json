@@ -1,7 +1,7 @@
 {
   "artGridSHA": "18bae6361712ba973602e7cc36f1fea9be4f630f14c2be110b0f4ac3f37b65b6",
   "artPaletteSHA": "4555d97c5ed7580638ae7a2b3a5e5d925f0a1a6d7dc8a752e4631b58d5135b84",
-  "columnMaskSHA": "a419f8f78ee8569130d795547b84d62f12fdaa412637d7e030823508a01a784b",
+  "columnMaskSHA": "e00d923d13077e157b01d71209bc50dd26299656802c780869339961cfa0311d",
   "columns": 50176,
   "deadTreeOverlay": [
     {
@@ -1366,8 +1366,8 @@
       ]
     }
   ],
-  "gridSHA": "918dc9a1354cdb5eb10cb0f5e33516f37cef2e2e62995ff5282e31e6906b3943",
-  "hiddenBasalSolidRows": 2019930,
+  "gridSHA": "49776cb3c5a5b43d738366233ee5af75c29505e8a5adef41b13f86352f86a14c",
+  "hiddenBasalSolidRows": 2019911,
   "integrationSHA": "2a64944d938effa58fcb71ddb104d1e38ab4624a6b10fc1260dad9716e06a17e",
   "mineRailJoinBand": {
     "after": [
@@ -1403,7 +1403,382 @@
       ]
     }
   ],
-  "paletteSHA": "97015f11fdde405afea1f0669d7d68035173f70a0a617b25e45302c77946b665",
+  "mineTractionGroups": [
+    [
+      3,
+      4
+    ],
+    [
+      11,
+      12
+    ],
+    [
+      17,
+      18
+    ],
+    [
+      24,
+      25
+    ],
+    [
+      34,
+      35
+    ],
+    [
+      39,
+      40
+    ],
+    [
+      45,
+      46
+    ],
+    [
+      49,
+      50
+    ],
+    [
+      53,
+      54
+    ],
+    [
+      57,
+      58
+    ],
+    [
+      61,
+      62
+    ],
+    [
+      65
+    ]
+  ],
+  "mineTractionOverlay": [
+    {
+      "after": "powered_rail:shape=north_south,powered=true",
+      "before": "rail:shape=north_south",
+      "position": [
+        109,
+        15,
+        52
+      ]
+    },
+    {
+      "after": "powered_rail:shape=north_south,powered=true",
+      "before": "rail:shape=north_south",
+      "position": [
+        109,
+        15,
+        53
+      ]
+    },
+    {
+      "after": "powered_rail:shape=north_south,powered=true",
+      "before": "rail:shape=north_south",
+      "position": [
+        109,
+        15,
+        60
+      ]
+    },
+    {
+      "after": "powered_rail:shape=north_south,powered=true",
+      "before": "rail:shape=north_south",
+      "position": [
+        109,
+        15,
+        61
+      ]
+    },
+    {
+      "after": "powered_rail:shape=north_south,powered=true",
+      "before": "rail:shape=north_south",
+      "position": [
+        109,
+        15,
+        66
+      ]
+    },
+    {
+      "after": "powered_rail:shape=north_south,powered=true",
+      "before": "rail:shape=north_south",
+      "position": [
+        109,
+        15,
+        67
+      ]
+    },
+    {
+      "after": "powered_rail:shape=north_south,powered=true",
+      "before": "rail:shape=north_south",
+      "position": [
+        109,
+        15,
+        73
+      ]
+    },
+    {
+      "after": "powered_rail:shape=north_south,powered=true",
+      "before": "rail:shape=north_south",
+      "position": [
+        109,
+        15,
+        74
+      ]
+    },
+    {
+      "after": "powered_rail:shape=east_west,powered=true",
+      "before": "rail:shape=east_west",
+      "position": [
+        102,
+        15,
+        76
+      ]
+    },
+    {
+      "after": "powered_rail:shape=east_west,powered=true",
+      "before": "rail:shape=east_west",
+      "position": [
+        101,
+        15,
+        76
+      ]
+    },
+    {
+      "after": "powered_rail:shape=north_south,powered=true",
+      "before": "rail:shape=north_south",
+      "position": [
+        98,
+        15,
+        77
+      ]
+    },
+    {
+      "after": "powered_rail:shape=north_south,powered=true",
+      "before": "rail:shape=north_south",
+      "position": [
+        98,
+        15,
+        78
+      ]
+    },
+    {
+      "after": "powered_rail:shape=north_south,powered=true",
+      "before": "rail:shape=north_south",
+      "position": [
+        98,
+        15,
+        83
+      ]
+    },
+    {
+      "after": "powered_rail:shape=ascending_south,powered=true",
+      "before": "rail:shape=ascending_south",
+      "position": [
+        98,
+        15,
+        84
+      ]
+    },
+    {
+      "after": "powered_rail:shape=north_south,powered=true",
+      "before": "rail:shape=north_south",
+      "position": [
+        98,
+        17,
+        87
+      ]
+    },
+    {
+      "after": "powered_rail:shape=ascending_south,powered=true",
+      "before": "rail:shape=ascending_south",
+      "position": [
+        98,
+        17,
+        88
+      ]
+    },
+    {
+      "after": "powered_rail:shape=north_south,powered=true",
+      "before": "rail:shape=north_south",
+      "position": [
+        98,
+        19,
+        91
+      ]
+    },
+    {
+      "after": "powered_rail:shape=ascending_south,powered=true",
+      "before": "rail:shape=ascending_south",
+      "position": [
+        98,
+        19,
+        92
+      ]
+    },
+    {
+      "after": "powered_rail:shape=north_south,powered=true",
+      "before": "rail:shape=north_south",
+      "position": [
+        98,
+        21,
+        95
+      ]
+    },
+    {
+      "after": "powered_rail:shape=ascending_south,powered=true",
+      "before": "rail:shape=ascending_south",
+      "position": [
+        98,
+        21,
+        96
+      ]
+    },
+    {
+      "after": "powered_rail:shape=north_south,powered=true",
+      "before": "rail:shape=north_south",
+      "position": [
+        98,
+        23,
+        99
+      ]
+    },
+    {
+      "after": "powered_rail:shape=ascending_south,powered=true",
+      "before": "rail:shape=ascending_south",
+      "position": [
+        98,
+        23,
+        100
+      ]
+    },
+    {
+      "after": "powered_rail:shape=north_south,powered=true",
+      "before": "rail:shape=north_south",
+      "position": [
+        98,
+        25,
+        103
+      ]
+    },
+    {
+      "after": "redstone_torch:lit=true",
+      "before": "stone",
+      "position": [
+        109,
+        13,
+        52
+      ]
+    },
+    {
+      "after": "redstone_torch:lit=true",
+      "before": "stone",
+      "position": [
+        109,
+        13,
+        60
+      ]
+    },
+    {
+      "after": "redstone_torch:lit=true",
+      "before": "stone",
+      "position": [
+        109,
+        13,
+        66
+      ]
+    },
+    {
+      "after": "redstone_torch:lit=true",
+      "before": "stone",
+      "position": [
+        109,
+        13,
+        73
+      ]
+    },
+    {
+      "after": "redstone_torch:lit=true",
+      "before": "stone",
+      "position": [
+        102,
+        13,
+        76
+      ]
+    },
+    {
+      "after": "redstone_torch:lit=true",
+      "before": "stone",
+      "position": [
+        98,
+        13,
+        77
+      ]
+    },
+    {
+      "after": "redstone_torch:lit=true",
+      "before": "stone",
+      "position": [
+        98,
+        13,
+        83
+      ]
+    },
+    {
+      "after": "redstone_torch:lit=true",
+      "before": "stone",
+      "position": [
+        98,
+        15,
+        87
+      ]
+    },
+    {
+      "after": "redstone_torch:lit=true",
+      "before": "brown_terracotta",
+      "position": [
+        98,
+        17,
+        91
+      ]
+    },
+    {
+      "after": "redstone_torch:lit=true",
+      "before": "red_terracotta",
+      "position": [
+        98,
+        19,
+        95
+      ]
+    },
+    {
+      "after": "redstone_torch:lit=true",
+      "before": "red_terracotta",
+      "position": [
+        98,
+        19,
+        96
+      ]
+    },
+    {
+      "after": "redstone_torch:lit=true",
+      "before": "orange_terracotta",
+      "position": [
+        98,
+        21,
+        99
+      ]
+    },
+    {
+      "after": "redstone_torch:lit=true",
+      "before": "light_gray_terracotta",
+      "position": [
+        98,
+        23,
+        103
+      ]
+    }
+  ],
+  "paletteSHA": "8b85771d6ad9f93f8071cefac14bf0324944bd08e8783e0a196d25a391e0a5b2",
   "parts": 127,
   "partsSHA": {
     "parts/000.bin.gz": "48cc1cc53ea812afcf478a64f0376f322266feb351e53855acd06748691d341e",
@@ -1416,21 +1791,21 @@
     "parts/007.bin.gz": "48cc1cc53ea812afcf478a64f0376f322266feb351e53855acd06748691d341e",
     "parts/008.bin.gz": "0e0e6fb4fe23a12e99cd50b87c5e5b2f337bd007173762fdeeae20cf3cbb6e36",
     "parts/009.bin.gz": "f0cbb2e24b03ed969131757583992e9afd35910f8abb3609748d0b62e490021a",
-    "parts/010.bin.gz": "e1d6688eca7715e4637963ed081f0511fa0a14822efd0f5e3d076fead3d4971e",
+    "parts/010.bin.gz": "a00f896416360c5f828b2062caa90ce7cfe93e52a5821cc240f7415cf2e10346",
     "parts/011.bin.gz": "c9d6fe86dd5b4c602edab49988ef5d9ffb3001641f47d11d6769ea9786ff2b20",
     "parts/012.bin.gz": "244e48ade5762d567e1551fd969ea5a261e67cc318bb5a4e3787a8276c548d5a",
     "parts/013.bin.gz": "48cc1cc53ea812afcf478a64f0376f322266feb351e53855acd06748691d341e",
     "parts/014.bin.gz": "48cc1cc53ea812afcf478a64f0376f322266feb351e53855acd06748691d341e",
     "parts/015.bin.gz": "ef8b427d444638da8c7d437a05986260c9bee7809bef70ba972880293c50298a",
     "parts/016.bin.gz": "e33dd6f267cf52ca0911df5f1dcdab0ec2f23618d44d262c1fb978be1c428790",
-    "parts/017.bin.gz": "ee7e0dbc48613c3f330c9a69cf2d9525f01a6cb07283eadaf6fa2281244cc12b",
+    "parts/017.bin.gz": "5e6e1014e84ae9f6e84c63c0bf4efe68c28a14485630a922211a56156a0408f9",
     "parts/018.bin.gz": "99e72e80cc402e391c00aa59e0ee83f091f8bb159b157bd54323c0cea1e183df",
     "parts/019.bin.gz": "48cc1cc53ea812afcf478a64f0376f322266feb351e53855acd06748691d341e",
     "parts/020.bin.gz": "48cc1cc53ea812afcf478a64f0376f322266feb351e53855acd06748691d341e",
     "parts/021.bin.gz": "48cc1cc53ea812afcf478a64f0376f322266feb351e53855acd06748691d341e",
     "parts/022.bin.gz": "48cc1cc53ea812afcf478a64f0376f322266feb351e53855acd06748691d341e",
     "parts/023.bin.gz": "932f9d4a7d8b88c0825025417c8635180d8fc68421c1989d2dcf9b4cf5e18ea8",
-    "parts/024.bin.gz": "b9274caea0e16b68087503a87a69b9d0971554ab61221232470a85bcff12d63d",
+    "parts/024.bin.gz": "151b7aeff11b803be0b740a73d1eb26a5a22abae6ecc17b0d926337cac80fcf1",
     "parts/025.bin.gz": "ff8c965ba7b581e209eaaeb28d72615507854b2a0b7c5e15c2583e36d6fd3805",
     "parts/026.bin.gz": "48cc1cc53ea812afcf478a64f0376f322266feb351e53855acd06748691d341e",
     "parts/027.bin.gz": "48cc1cc53ea812afcf478a64f0376f322266feb351e53855acd06748691d341e",
@@ -2215,5 +2590,5 @@
       ]
     }
   ],
-  "visibleOrTypedSolids": 341685
+  "visibleOrTypedSolids": 341704
 }

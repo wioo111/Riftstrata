@@ -48,6 +48,7 @@ public final class VillageWaypointTrades {
     private static final int MAX_CLOSE_LEADS = 64, OPEN_WINDOW = 2, CLOSE_WINDOW = 12000;
     private static final int MAX_WATCHES = 12, WATCH_TICKS = 1200, RETRY_INTERVAL = 100;
     private static final int MAX_OPEN_OFFERS = 12, OPEN_OFFER_TICKS = 2400, MAX_NATIVE_ROWS = 64;
+    private static final double OPEN_ORIGIN_DRIFT_SQR = 4.0D;
     private static final Map<ServerLevel, WarmQueue> WARM = new WeakHashMap<>();
 
     // Status history is transient and belongs to the same bounded warm region.
@@ -130,6 +131,18 @@ public final class VillageWaypointTrades {
 
     private static long regionOf(BlockPos origin) {
         return Wayfinding.merchantRegionKey(origin);
+    }
+
+    /** The click's immutable merchant block remains the survey origin for this
+     * native menu. Normal villager settling may cross a nearby block face, but
+     * never move the origin, broaden the region, or load another chunk. */
+    private static boolean merchantOriginStillLocal(ServerLevel level,AbstractVillager merchant,BlockPos origin){
+        if(merchant.level()!=level||!merchant.isAlive()||merchant.isBaby())return false;
+        var current=merchant.blockPosition();
+        return regionOf(current)==regionOf(origin)&&origin.distSqr(current)<=OPEN_ORIGIN_DRIFT_SQR
+                &&!level.isOutsideBuildHeight(origin)&&!level.isOutsideBuildHeight(current)
+                &&level.getWorldBorder().isWithinBounds(origin)&&level.getWorldBorder().isWithinBounds(current)
+                &&level.hasChunkAt(origin)&&level.hasChunkAt(current);
     }
 
     private static void noteActiveVisit(ServerLevel level, BlockPos origin, net.minecraft.server.level.ServerPlayer visitor) {
@@ -606,8 +619,9 @@ public final class VillageWaypointTrades {
         }
     }
 
-    /** Read-only exact live session origin for an explicitly denied native checkout.
-     * Never create a watch or substitute a buyer position for the watched merchant. */
+    /** Read-only frozen opening origin for an explicitly denied native checkout.
+     * A small same-region merchant movement does not change that origin; all
+     * native menu, trader, row and reach checks still apply. */
     public static @javax.annotation.Nullable BlockPos currentCheckoutOrigin(ServerLevel level,ServerPlayer player,MerchantMenu menu){
         if(!level.getServer().isSameThread()||player.serverLevel()!=level||player.containerMenu!=menu||!player.isAlive()||player.isSpectator()
                 ||player instanceof net.minecraftforge.common.util.FakePlayer
@@ -618,7 +632,7 @@ public final class VillageWaypointTrades {
                 ||watch.recoveryMenu==null||watch.recoveryMenu.get()!=menu||level.getGameTime()>=watch.expires
                 ||!(level.getEntity(watch.merchant) instanceof AbstractVillager merchant)||!merchant.isAlive()||merchant.isBaby()
                 ||merchant.getTradingPlayer()!=player||!menu.stillValid(player)||merchantTier(merchant)!=watch.tier
-                ||!merchant.blockPosition().equals(watch.origin)||!level.hasChunkAt(watch.origin)
+                ||!merchantOriginStillLocal(level,merchant,watch.origin)
                 ||player.distanceToSqr(merchant)>64||menu.getOffers()!=merchant.getOffers())return null;
         var offers=merchant.getOffers();
         if(!plainRows(offers)||!unchangedPrefix(offers,watch.prefix))return null;
@@ -645,7 +659,7 @@ public final class VillageWaypointTrades {
                 ||watch.recoveryMenu==null||watch.recoveryMenu.get()!=menu
                 ||!(level.getEntity(watch.merchant) instanceof AbstractVillager merchant)||!merchant.isAlive()||merchant.isBaby()
                 ||merchant.getTradingPlayer()!=player||!menu.stillValid(player)||merchantTier(merchant)!=watch.tier
-                ||!merchant.blockPosition().equals(watch.origin)||!level.hasChunkAt(watch.origin)
+                ||!merchantOriginStillLocal(level,merchant,watch.origin)
                 ||player.distanceToSqr(merchant)>64||menu.getOffers()!=merchant.getOffers()){clearRouteStatus(player,watch);return;}
         var offers=merchant.getOffers();
         // Structural changes by leveling or another mod require ordinary reopen.
@@ -975,15 +989,18 @@ public final class VillageWaypointTrades {
             // so a new proof still has to exist at the next ordinary open.
             if(watch.reopenTarget!=null&&player.isAlive()&&!player.isSpectator()&&player.connection!=null
                     &&player.connection.isAcceptingMessages()&&level.getGameTime()<=watch.expires
-                    &&level.hasChunkAt(watch.origin)&&player.distanceToSqr(net.minecraft.world.phys.Vec3.atCenterOf(watch.origin))<=16*16
-                    &&level.getEntity(watch.merchant) instanceof AbstractVillager merchant&&merchant.isAlive())
+                    &&player.distanceToSqr(net.minecraft.world.phys.Vec3.atCenterOf(watch.origin))<=16*16
+                    &&level.getEntity(watch.merchant) instanceof AbstractVillager merchant
+                    &&merchantTier(merchant)==watch.tier&&merchantOriginStillLocal(level,merchant,watch.origin)
+                    &&event.getContainer() instanceof MerchantMenu menu
+                    &&menu.getOffers()==merchant.getOffers()&&plainRows(merchant.getOffers())
+                    &&unchangedPrefix(merchant.getOffers(),watch.prefix))
                 reopen=menuStatus("reopen_closed",Component.translatable("riftstrata.wayfinding.short."+watch.reopenTarget.getPath()));
             if(reopen==null&&!queue.closeLeads.containsKey(player.getUUID())
                     &&player.isAlive()&&!player.isSpectator()&&player.connection!=null
                     &&player.connection.isAcceptingMessages()&&level.getGameTime()<watch.expires
-                    &&level.hasChunkAt(watch.origin)
-                    &&level.getEntity(watch.merchant) instanceof AbstractVillager merchant&&merchant.isAlive()
-                    &&merchantTier(merchant)==watch.tier&&merchant.blockPosition().equals(watch.origin)
+                    &&level.getEntity(watch.merchant) instanceof AbstractVillager merchant
+                    &&merchantTier(merchant)==watch.tier&&merchantOriginStillLocal(level,merchant,watch.origin)
                     &&player.distanceToSqr(merchant)<=64&&event.getContainer() instanceof MerchantMenu menu
                     &&menu.getOffers()==merchant.getOffers()&&plainRows(merchant.getOffers())
                     &&unchangedPrefix(merchant.getOffers(),watch.prefix)&&!hasAvailableRoute(level,merchant.getOffers())){
@@ -1004,8 +1021,9 @@ public final class VillageWaypointTrades {
         clearLead(level,player.getUUID()); // exactly once, even if following preconditions fail
         if(!player.isAlive()||player.isSpectator()||player.connection==null||!player.connection.isAcceptingMessages()
                 ||level.getGameTime()>lead.expires()
-                || !level.hasChunkAt(lead.origin()) || player.distanceToSqr(net.minecraft.world.phys.Vec3.atCenterOf(lead.origin()))>16*16
-                || !(level.getEntity(lead.merchant()) instanceof AbstractVillager merchant) || !merchant.isAlive()){
+                || player.distanceToSqr(net.minecraft.world.phys.Vec3.atCenterOf(lead.origin()))>16*16
+                || !(level.getEntity(lead.merchant()) instanceof AbstractVillager merchant)
+                || merchantTier(merchant)<=0||!merchantOriginStillLocal(level,merchant,lead.origin())){
             if(reopen!=null)player.displayClientMessage(reopen,true);
             return;
         }

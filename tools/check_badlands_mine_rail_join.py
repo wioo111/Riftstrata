@@ -2,6 +2,7 @@
 """Actual compressed source route continuity, not Minecraft cart motion."""
 from pathlib import Path
 import gzip,struct,json,functools
+from badlands_mine_traction_overlay import POWERED,powered
 P=Path(__file__).resolve().parents[1]/'src/main/resources/data/riftstrata/badlands_production'
 palette=(P/'palette.txt').read_text().splitlines()
 parts=[list(map(int,line.split()))for line in (P/'parts.tsv').read_text().splitlines()[1:]]
@@ -18,8 +19,8 @@ def route(get):
  points+=[(x,15,76,'east_west')for x in range(108,98,-1)]
  points+=[(98,15,76,'south_east')]
  points += [(98,15+min(10,max(0,(z-83)//2)),z,'ascending_south' if z%2==0 and 84<=z<=102 else 'north_south') for z in range(77,106)]
- for x,y,z,shape in points:
-  if get(x,y,z)!='rail:shape='+shape:return False
+ for i,(x,y,z,shape) in enumerate(points):
+  if get(x,y,z)!=(powered(i) if i in POWERED else 'rail:shape='+shape):return False
   if get(x,y-1,z)=='air' or any(get(x,y+d,z)!='air'for d in (1,2)):return False
  return True
 assert route(cell)

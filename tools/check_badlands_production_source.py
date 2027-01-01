@@ -9,6 +9,7 @@ from badlands_saloon_anchor_overlay import SALOON_ANCHOR
 from badlands_rear_kitchen_art_overlay import REAR_KITCHEN
 from badlands_saloon_guest_access_overlay import GUEST_ACCESS
 from badlands_mine_rail_join_overlay import MINE_RAIL_JOIN
+from badlands_mine_traction_overlay import TRACTION,PALETTE_APPEND,GROUPS
 R=Path(__file__).resolve().parents[1]
 A=R/'art/world/badlands'; O=R/'src/main/resources/data/riftstrata/badlands_production'
 source=(A/'grid.bin').read_bytes(); original=json.loads((A/'integration.json').read_text())
@@ -21,7 +22,7 @@ assert (O/'integration.json').read_bytes()==(A/'integration.json').read_bytes()
 doors={(78,y,z):f'spruce_door:facing=west,half={half},hinge={hinge},open=true,powered=false'
        for z,hinge in ((102,'right'),(103,'left')) for y,half in ((35,'lower'),(36,'upper'))}
 old_palette=(A/'palette.txt').read_bytes()
-assert (O/'palette.txt').read_bytes()==old_palette+('\n'.join(doors.values())+'\nstripped_dark_oak_log:axis=z\n'+'\n'.join(sorted(set(FENCE_RAILS.values())))+'\n').encode()
+assert (O/'palette.txt').read_bytes()==old_palette+('\n'.join(doors.values())+'\nstripped_dark_oak_log:axis=z\n'+'\n'.join(sorted(set(FENCE_RAILS.values())))+'\n').encode()+('\n'.join(PALETTE_APPEND)+'\n').encode()
 assert manifest['productionOverlay']==[dict(position=list(q),before='air',after=s)for q,s in doors.items()]
 assert manifest['deadTreeOverlay']==[dict(position=list(q),before='air',after=s)for q,s in TREE_BRIDGES.items()]
 assert len(TREE_BRIDGES)==116 and not set(doors)&set(TREE_BRIDGES)
@@ -37,7 +38,9 @@ assert manifest['saloonGuestAccessOverlay']==[dict(position=list(q),before=b,aft
 assert not set(GUEST_ACCESS)&(set(doors)|set(TREE_BRIDGES)|set(FENCE_RAILS)|set(TELEGRAPH_BEAM)|set(SALOON_ANCHOR)|set(REAR_KITCHEN))
 assert manifest["mineRailJoinOverlay"]==[dict(position=list(q),before=b,after=a) for q,(b,a) in MINE_RAIL_JOIN.items()]
 assert manifest["mineRailJoinBand"]==dict(column=[98,80],before=[11,35],after=[10,35])
-expected_changes={**{q:a for q,(b,a) in MINE_RAIL_JOIN.items()},**{q:a for q,(b,a)in GUEST_ACCESS.items()},**doors,**TREE_BRIDGES,**FENCE_RAILS,**TELEGRAPH_BEAM,**{q:a for q,(b,a)in SALOON_ANCHOR.items()},**{q:a for q,(b,a)in REAR_KITCHEN.items()}}
+assert manifest["mineTractionOverlay"]==[dict(position=list(q),before=b,after=a) for q,(b,a) in TRACTION.items()]
+assert manifest["mineTractionGroups"]==[list(g)for g in GROUPS]
+expected_changes={**{q:a for q,(b,a) in TRACTION.items()},**{q:a for q,(b,a) in MINE_RAIL_JOIN.items()},**{q:a for q,(b,a)in GUEST_ACCESS.items()},**doors,**TREE_BRIDGES,**FENCE_RAILS,**TELEGRAPH_BEAM,**{q:a for q,(b,a)in SALOON_ANCHOR.items()},**{q:a for q,(b,a)in REAR_KITCHEN.items()}}
 added=sum(b=='air' for b,a in REAR_KITCHEN.values())
 old_names=old_palette.decode().splitlines()
 palette=(O/'palette.txt').read_text().splitlines()
@@ -61,7 +64,7 @@ changes={}
 for i,((a,),(b,)) in enumerate(zip(old_ids,new_ids)):
     if a!=b:
         x,r=divmod(i,224*112);z,y=divmod(r,112)
-        assert (old_names[a]=='dark_oak_fence' if (x,y,z)in FENCE_RAILS else old_names[a]=='chain' if (x,y,z)in TELEGRAPH_BEAM else old_names[a]==SALOON_ANCHOR[(x,y,z)][0] if (x,y,z)in SALOON_ANCHOR else old_names[a]==REAR_KITCHEN[(x,y,z)][0] if (x,y,z)in REAR_KITCHEN else old_names[a]==GUEST_ACCESS[(x,y,z)][0] if (x,y,z)in GUEST_ACCESS else old_names[a]==MINE_RAIL_JOIN[(x,y,z)][0] if (x,y,z)in MINE_RAIL_JOIN else a==0) and palette[b]==expected_changes[(x,y,z)]
+        assert (old_names[a]=='dark_oak_fence' if (x,y,z)in FENCE_RAILS else old_names[a]=='chain' if (x,y,z)in TELEGRAPH_BEAM else old_names[a]==SALOON_ANCHOR[(x,y,z)][0] if (x,y,z)in SALOON_ANCHOR else old_names[a]==REAR_KITCHEN[(x,y,z)][0] if (x,y,z)in REAR_KITCHEN else old_names[a]==GUEST_ACCESS[(x,y,z)][0] if (x,y,z)in GUEST_ACCESS else old_names[a]==MINE_RAIL_JOIN[(x,y,z)][0] if (x,y,z)in MINE_RAIL_JOIN else old_names[a]==TRACTION[(x,y,z)][0] if (x,y,z)in TRACTION else a==0) and palette[b]==expected_changes[(x,y,z)]
         changes[x,y,z]=palette[b]
 assert changes==expected_changes and exact_solids==2361613+added-len(GUEST_ACCESS)+1 and manifest['sourceSolids']==2361613+added-len(GUEST_ACCESS)+1
 assert manifest['gridSHA']==sha(restored) and manifest['paletteSHA']==sha((O/'palette.txt').read_bytes())
@@ -86,10 +89,10 @@ for x in range(224):
         assert all(at(nx,y,nz) for nx,nz in ((x-1,z),(x+1,z),(x,z-1),(x,z+1)))
         if y>0:assert at(x,y-1,z)
         trimmed+=1
-assert trimmed==manifest['hiddenBasalSolidRows']==2019930 and exact_solids-trimmed==manifest['visibleOrTypedSolids']==341682+added-len(GUEST_ACCESS)+2
+assert trimmed==manifest['hiddenBasalSolidRows']==2019911 and exact_solids-trimmed==manifest['visibleOrTypedSolids']==341682+added-len(GUEST_ACCESS)+21
 assert manifest['saloonAnchorBand']==dict(column=[102,124],before=[30,40],after=[30,46],addedAirY=[41,42,43,44,45],addedSolidY=46) and band(102,124)==(30,46)
 assert all(palette[at(102,y,124)]=='air' for y in range(41,46))
-assert sum(hi-lo+1 for lo,hi in zip(mask[::2],mask[1::2]))==424754
+assert sum(hi-lo+1 for lo,hi in zip(mask[::2],mask[1::2]))==424773
 # The four original AIR cells become open typed door states, not a broader
 # obstacle approximation. Same X/Z vertical halves remain adjacent in all turns.
 for turn in range(4):

@@ -8,6 +8,7 @@ from badlands_saloon_anchor_overlay import apply_saloon_anchor,SALOON_ANCHOR
 from badlands_rear_kitchen_art_overlay import apply_rear_kitchen,REAR_KITCHEN
 from badlands_saloon_guest_access_overlay import apply_guest_access,GUEST_ACCESS
 from badlands_mine_rail_join_overlay import apply_mine_rail_join
+from badlands_mine_traction_overlay import apply_mine_traction
 R=Path(__file__).resolve().parents[1]; A=R/'art/world/badlands'; O=R/'src/main/resources/data/riftstrata/badlands_production'
 sha=lambda b:hashlib.sha256(b).hexdigest()
 manifest={n:h for h,n in (line.split('  ',1) for line in (A/'SNAPSHOT.sha256').read_text().splitlines())}
@@ -21,6 +22,7 @@ raw,production_palette,overlay=apply_saloon_anchor(raw,production_palette,overla
 raw,production_palette,overlay=apply_rear_kitchen(raw,production_palette,overlay)
 raw,production_palette,overlay=apply_guest_access(raw,production_palette,overlay)
 raw,production_palette,overlay=apply_mine_rail_join(raw,production_palette,overlay)
+raw,production_palette,overlay=apply_mine_traction(raw,production_palette,overlay)
 palette=production_palette.decode().splitlines();assert palette[0]=='air' and len(palette)<65536
 assert len(raw)==224*224*112*2 and index['size']==[224,112,224]
 assert len(index['parts'])==127 and sum(len(v)-1 for v in index['route_support_blocks'].values())==102 and len(index['containers'])==26

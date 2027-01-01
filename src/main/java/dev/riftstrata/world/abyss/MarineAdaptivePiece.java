@@ -188,7 +188,7 @@ public final class MarineAdaptivePiece extends PoolElementStructurePiece {
         String p=a.getPath();
         return switch(r){
             case ROOT->Set.of("abyss/trench_living_route","abyss/thermal_living_route","abyss/trench_living_wreck_pocket_route").contains(p);
-            case BODY->p.matches("abyss/district/body_(archive|market|foundry|ossuary|relay)(_full)?");
+            case BODY->p.matches("abyss/district/body_(archive|market|foundry|ossuary|relay)(_full)?")||p.equals("abyss/district/body_relay_air_full");
             case SHAFT->p.equals("abyss/district/shaft_up")||p.equals("abyss/district/shaft_down")||p.equals("abyss/district/shaft_up_v2")||p.equals("abyss/district/shaft_down_v2");
             case GALLERY->p.equals("abyss/district/gallery")||p.matches("abyss/district/gallery_(18|24|26|32|35|56|58|62|64|74|80)");
             case TURN->p.matches("abyss/district/turn_(ws|wn|sw|se|es|en|ne|nw)(_full)?");
@@ -463,6 +463,19 @@ public final class MarineAdaptivePiece extends PoolElementStructurePiece {
         if(role==Role.SHAFT){
             for(var e:expected.entrySet()){int y=e.getKey().getY()-getPosition().getY();if((y<=4||y>=24)&&authored.isInside(e.getKey())&&e.getValue().equals(water))out.add(e.getKey());}
         }else if(role==Role.BODY&&clearShaftPlants){
+            // The capped relay is lower than the lift collars. Reserve its
+            // four side exits at the source, before sea-grass placement.
+            // Never include the driver, bubbles, cap, or another piece.
+            if(asset.getPath().equals("abyss/district/body_relay_air_full")){
+                for(var side:Direction.Plane.HORIZONTAL){
+                    var foot=local(9,2,17).relative(side);
+                    if(!inChunk(chunk,foot))continue;
+                    for(int dy=0;dy<6;dy++){
+                        var p=foot.above(dy);
+                        if(water.equals(expected.get(p)))out.add(p);
+                    }
+                }
+            }
             for(int x:new int[]{5,19})for(int z:new int[]{5,19}){
                 // External collar source water, including the newly reserved gaps.
                 for(int j=-1;j<=1;j++)for(var p:List.of(local(x-3,12,z+j),local(x+3,12,z+j),local(x+j,12,z-3),local(x+j,12,z+3))){

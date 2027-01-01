@@ -117,7 +117,49 @@ def main():
     assert 'setBlock(' not in guard and 'getChunkNow(' not in guard and 'random' not in guard
     assert G.count('MarineFreshSettlement.denyVegetation(region,pos,proposed)')==1
     for z in ('Blocks.PRISMARINE_BRICK_SLAB.defaultBlockState()','SlabType.BOTTOM','BlockStateProperties.WATERLOGGED,true','floors.remove(row&0xfffff)','thresholdSupports(manager,gaps,siblings)','state.isFaceSturdy(EmptyBlockGetter.INSTANCE,q,d.getOpposite())','clearShaftPlants&&e.getValue().equals(thresholdState())','clearShaftPlants?2:1' ,'clearPlants[0]=(role==Role.SHAFT||role==Role.BODY)','shaftClearance(region,expected,chunk)','dy<=12','dy<=10','old.equals(e.getValue())||mouthTerrain(old)'):assert z in A,z
-    assert 'version==4&&s.role()==BODY' in L and 'version==4&&b.role()==BODY' in L
+    # Both live and decoded layouts must admit the two plant-safe
+    # generations. Only v5 substitutes the capped relay; older saves must
+    # still see their original relay and feature-protection flags.
+    assert L.count('for(int version:new int[]{5,4,3,2,1,0})')==2
+    assert L.count('var expected=version==5?airSpecs(')==2
+    assert L.count(':version>=2?freshSpecs(')==2
+    assert 's.role()==BODY&&s.asset().getPath().equals("abyss/district/body_relay_full")' in L
+    assert L.count('"abyss/district/body_relay_air_full"')==1
+    for actual,expected in [('p','s'),('a','b')]:
+        for flag,since in [('shaftMouths',3),('clearShaftPlants',4)]:
+            rule=f'{actual}.{flag}()!=(version>={since}&&{expected}.role()==BODY)'
+            assert L.count(rule)==1,rule
+    original=g.read(g.BASE/'body_relay_full.nbt')
+    relay=g.read(g.BASE/'body_relay_air_full.nbt')
+    assert set(original)==set(relay)
+    changes={(9,1,17):g.state('soul_sand')}
+    changes.update({(9,y,17):g.state('bubble_column',drag='false') for y in range(2,8)})
+    assert {p:v for p,v in relay.items() if v!=original[p]}==changes
+    assert source_clear(relay,up,down)==by['relay']
+    assert thresholds(relay,up,down)==floor_by['relay']
+    # The relay adds a separate, finite set of neutral side water; a
+    # rotated vertical stem cannot straddle a horizontal chunk boundary.
+    relay_branch=A.split('}else if(role==Role.BODY&&clearShaftPlants){',1)[1].split('for(int x:new int[]{5,19})',1)[0]
+    for required in ('if(asset.getPath().equals("abyss/district/body_relay_air_full"))',
+                     'for(var side:Direction.Plane.HORIZONTAL)', 'local(9,2,17).relative(side)',
+                     'if(!inChunk(chunk,foot))continue;', 'for(int dy=0;dy<6;dy++)',
+                     'var p=foot.above(dy);', 'if(water.equals(expected.get(p)))out.add(p);'):
+        assert relay_branch.count(required)==1,required
+    assert all(op not in relay_branch for op in ('getChunk','getBlockState','setBlock','getLevel('))
+    sides={(1,0),(-1,0),(0,1),(0,-1)}
+    ring={(9+dx,y,17+dz) for dx,dz in sides for y in range(2,8)}
+    assert len(ring)==24 and all(relay[p]==WATER for p in ring)
+    assert not ring.intersection(changes)
+    for rot in range(4):
+        for ox,oz in itertools.product(range(16),repeat=2):
+            centre=g.add((ox,0,oz),g.rot((9,2,17),rot))
+            world={g.add((ox,0,oz),g.rot(p,rot)) for p in ring}
+            assert world=={g.add(centre,(dx,h,dz)) for dx,dz in sides for h in range(6)}
+            for x,y,z in world:
+                if y<7:assert (x,y+1,z) in world
+    # The two real tall seagrass stems at the failed clockwise site.
+    actual={g.add((-7246,27,7860),g.rot(p,1)) for p in ring}
+    assert {(x,y,7869) for x in (-7264,-7262) for y in (29,30)} <= actual
     # Known historical 4/6 unowned root must stay outside strict; neither
     # invent ownership nor deny natural plant there. 10/15 lower root stems
     # have actual owned continuous source water through BODY y2..10.

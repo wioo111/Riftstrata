@@ -1010,8 +1010,13 @@ public final class Wayfinding {
             // request can complete naturally but never gets a later native dispatch.
             if(level.getGameTime()-scan.startedTick()>=(scan.planningStarted?1200:120)){
                 job.unresolvedSurvey=true;
+                // A completed absence whose plan never entered the worker is
+                // one unresolved candidate, not an outstanding I/O timeout.
+                // Retire this exact slot at its original deadline; never
+                // extend it, publish an answer from it, or restart the slot.
+                boolean missedPlanSlot=scan.expiredPlanWait();
                 job.detachAbyssScan();
-                return true;
+                return !missedPlanSlot||distantComplete(job,job.step-1-localCount);
             }
             if(!scan.future().isDone())return false;
             if(WayfindingTargets.advanceAbyssScan(level,job.target,scan))
@@ -1068,6 +1073,25 @@ public final class Wayfinding {
         // Rank nearby lattice points. N4 cannot use an unconfirmed area, so it may
         // finish the existing second ring looking for a real, currently loaded root.
         return distantComplete(job, distant);
+    }
+
+    /** First-ready admission within the existing bounded roster; never enqueue
+     * a native task or inspect world data here. A true return is only permission
+     * to attempt the original guarded submission, not proof of target validity. */
+    static boolean planTurn(ServerLevel level,WayfindingTargets.AbyssScan request){
+        var state=LEVELS.get(level);
+        if(state==null||!surveyReady||state.surveyEpoch!=SURVEY_EPOCH.get()
+                ||!state.abyssInFlight.contains(request))return false;
+        long now=level.getGameTime();
+        WayfindingTargets.AbyssScan first=null;
+        for(var scan:state.abyssInFlight){
+            // Detached/completed native tasks retain their old ownership until
+            // reclaimable. Only attached, ready and currently eligible waiters
+            // can arbitrate a new submission. Ties retain insertion order.
+            if(!scan.readyPlanWait()||scan.nextPlanAttemptTick>now||now-scan.startedTick()>=120)continue;
+            if(first==null||scan.planReadyTick<first.planReadyTick)first=scan;
+        }
+        return first==request;
     }
 
     private static boolean distantComplete(Job job, int distant) {

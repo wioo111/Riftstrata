@@ -663,6 +663,8 @@ if __name__=='__main__':
     for i in range(5):
       b=body(i); write(b,'body_'+NAMES[i])
     for i in range(5):write(full_body(i),'body_'+NAMES[i]+'_full')
+    from generate_marine_relay_air import generate
+    generate(R/'district',write=True)
     for n in FULL_LENGTHS:write(full_gallery(n),'gallery_'+str(n))
     for f in ('ws','wn','sw','se','es','en','ne','nw'):write(full_turn(f),'turn_'+f+'_full')
     write(full_marker(),'marker_full')

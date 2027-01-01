@@ -66,7 +66,7 @@ final class AbyssDistrictResidents {
         if(!name.getNamespace().equals("riftstrata"))return List.of();
         return switch(name.getPath()){
             case "abyss/district/body_archive", "abyss/district/body_archive_full" -> ARCHIVE;
-            case "abyss/district/body_relay", "abyss/district/body_relay_full" -> RELAY;
+            case "abyss/district/body_relay", "abyss/district/body_relay_full", "abyss/district/body_relay_air_full" -> RELAY;
             case "abyss/district/body_market", "abyss/district/body_market_full" -> MARKET;
             case "abyss/district/body_foundry", "abyss/district/body_foundry_full" -> FOUNDRY;
             case "abyss/district/body_ossuary", "abyss/district/body_ossuary_full" -> OSSUARY;

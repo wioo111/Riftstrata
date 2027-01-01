@@ -1418,6 +1418,8 @@ final class WayfindingTargets {
         boolean canPlanVirgin;
         int planBusyRetries;
         long nextPlanAttemptTick;
+        long planReadyTick=-1; // first proven absence, server-thread only
+        boolean planBackpressured; // no new future accepted while waiting
         boolean nativeStarted, planningStarted, postPlanPreflight, postPlanNative, detached, unresolved=true;
         AbyssScan(ChunkPos candidate,long startedTick,java.nio.file.Path file,java.util.concurrent.CompletableFuture<RegionSlot> preflight){
             this.candidate=candidate;this.startedTick=startedTick;this.file=file;this.future=preflight;
@@ -1426,6 +1428,11 @@ final class WayfindingTargets {
         java.util.concurrent.CompletableFuture<?> future(){return future;}
         void detach(){detached=true;}
         boolean reclaimable(){return detached&&future.isDone();}
+        boolean readyPlanWait(){
+            return !detached&&!planningStarted&&nativeStarted&&canPlanVirgin
+                    &&planReadyTick>=0&&future.isDone()&&presence!=null&&presence.provenAbsent();
+        }
+        boolean expiredPlanWait(){return planBackpressured&&readyPlanWait();}
     }
 
     /** The native RegionFileStorage scan may create absent files. Preflight only
@@ -1568,12 +1575,17 @@ final class WayfindingTargets {
                 // absence can authorize a detached preview. Never create a missing file.
                 if(request.presence==null||!request.presence.provenAbsent())return false;
                 if(!request.canPlanVirgin){request.unresolved=false;return false;}
-                // The single worker has no backlog. A busy submission did not
-                // start a native plan; keep this same admitted, already-read
-                // candidate for at most two spaced retries in its original
-                // pre-plan window. The caller still enforces startedTick and
-                // the original global in-flight, queue and per-tick limits.
+                // The existing in-flight roster gives first-ready candidates a
+                // fair chance without enqueueing native work. Known occupancy is
+                // just backpressure: do not burn a real rejection retry while
+                // the sole worker is still active. The original startedTick
+                // deadline and caller's one survey slot per four ticks remain.
+                if(request.planReadyTick<0)request.planReadyTick=level.getGameTime();
+                if(NATIVE_PLAN_WORKER.isShutdown())return false;
                 if(level.getGameTime()<request.nextPlanAttemptTick)return true;
+                if(!Wayfinding.planTurn(level,request)||NATIVE_PLAN_WORKER.getActiveCount()!=0){
+                    request.planBackpressured=true;return true;
+                }
                 var inputs=request.inputs!=null?request.inputs:DetachedSurveyInputs.capture(level,t,candidate);
                 if(inputs==null||!inputs.current(level,t))return false;
                 request.inputs=inputs;
@@ -1583,6 +1595,7 @@ final class WayfindingTargets {
                 }catch(java.util.concurrent.RejectedExecutionException busy){
                     if(NATIVE_PLAN_WORKER.isShutdown()||request.planBusyRetries>=2)return false;
                     request.planBusyRetries++;
+                    request.planBackpressured=true;
                     request.nextPlanAttemptTick=level.getGameTime()+20;
                     return true; // unchanged completed absence future; no extra I/O
                 }

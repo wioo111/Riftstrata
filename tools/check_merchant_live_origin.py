@@ -68,7 +68,23 @@ def audit(s):
     for n in ('openOfferSession','beforeTrade','scheduleVisit','schedule','reservationCurrent','recoveryVisitOpen',
               'warm','readyCharts','routeStatus','updateRouteStatus','idlePayments','unchangedPrefix','appendReadyOffers'):
         body=method(s,n)
+        if n=='openOfferSession':
+            claim='        claimWarmBatch(level,queue,player,menu,watch);\n'
+            assert body.count(claim)==1 and s.count('claimWarmBatch(level,queue,player,menu,watch)')==1
+            assert body.index('watch.prefix=List.copyOf(merchant.getOffers());')<body.index(claim)
+            body=body.replace(claim,'')
         if n=='warm':
+            redirect='''            var requestOrigin=warmRequestOrigin(level,queue,job,next);
+            var result = requestOrigin.equals(job.origin)
+                    ?Wayfinding.requestMerchant(level,job.origin,next,job.recovery==null?-1:job.recovery.epoch())
+                    :Wayfinding.requestMerchant(level,requestOrigin,next,-1);'''
+            history='''            // The batch's history belongs to its old origin. A redirected
+            // target keeps only the native cache proof at the actual new origin.
+            if(requestOrigin.equals(job.origin))rememberOutcome(level,job.origin,job.outcomes,next,result);
+            else job.outcomes.remove(next);'''
+            assert body.count(redirect)==body.count(history)==1 and s.count('warmRequestOrigin(level,queue,job,next)')==1
+            assert body.index(redirect)<body.index(history)<body.index('job.sent.add(next);')
+            body=body.replace(history,'            rememberOutcome(level,job.origin,job.outcomes,next,result);').replace(redirect,'            var result = Wayfinding.requestMerchant(level,job.origin,next,job.recovery==null?-1:job.recovery.epoch());')
             hook='''            // A queued click handoff cannot spend a ticket on a replacement
             // foreign answer or a new active task. Ordinary recovery unchanged.
             if(job.recovery!=null&&next.equals(job.recovery.watch().handoffTarget)
@@ -109,7 +125,12 @@ mutants=[
 ]
 for name,a,b in mutants:
     assert a in new,name
-    try:audit(new.replace(a,b,1))
+    if name=='frozen':
+        # The same literal is now in warmRequestOrigin. Mutate the original checkout method.
+        start=new.index('public static @javax.annotation.Nullable BlockPos currentCheckoutOrigin(')
+        mutant=new[:start]+new[start:].replace(a,b,1)
+    else:mutant=new.replace(a,b,1)
+    try:audit(mutant)
     except AssertionError:pass
     else:raise AssertionError('source mutant accepted: '+name)
 # Model uses exact integer block displacement (not cumulative steps or buyer origin).

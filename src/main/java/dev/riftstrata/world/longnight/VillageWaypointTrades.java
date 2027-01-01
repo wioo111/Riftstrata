@@ -58,6 +58,9 @@ public final class VillageWaypointTrades {
                             UUID visitor,UUID merchant,long clicked,OpenOffers watch) {}
     private static final class WarmJob {
         final BlockPos origin;
+        final Object batchIdentity=new Object();
+        @javax.annotation.Nullable UUID claimant;
+        @javax.annotation.Nullable OpenOffers claimedWatch;
         final java.util.Set<ResourceLocation> sent = new java.util.HashSet<>();
         final Map<ResourceLocation,String> outcomes = new LinkedHashMap<>();
         int tier;
@@ -105,6 +108,9 @@ public final class VillageWaypointTrades {
         final Map<ResourceLocation,Wayfinding.MerchantForeignPending> foreignPending=new LinkedHashMap<>();
         @javax.annotation.Nullable ResourceLocation handoffTarget;
         @javax.annotation.Nullable Wayfinding.MerchantForeignPending handoffProof;
+        @javax.annotation.Nullable Object warmBatch;
+        long warmEpoch=-1;
+        java.util.Set<ResourceLocation> warmTargets=java.util.Set.of();
         OpenOffers(UUID merchant,BlockPos origin,int tier,long now){
             this.merchant=merchant;this.origin=origin.immutable();this.tier=tier;
             clicked=now;expires=now+OPEN_OFFER_TICKS;
@@ -327,7 +333,10 @@ public final class VillageWaypointTrades {
                         ||job.recovery.watch().handoffProof==null||!Wayfinding.merchantForeignFailure(level,
                         job.origin,next,job.recovery.watch().handoffProof)))return;
             boolean already=job.recovery!=null&&Wayfinding.merchantPending(level,job.origin,next);
-            var result = Wayfinding.requestMerchant(level,job.origin,next,job.recovery==null?-1:job.recovery.epoch());
+            var requestOrigin=warmRequestOrigin(level,queue,job,next);
+            var result = requestOrigin.equals(job.origin)
+                    ?Wayfinding.requestMerchant(level,job.origin,next,job.recovery==null?-1:job.recovery.epoch())
+                    :Wayfinding.requestMerchant(level,requestOrigin,next,-1);
             if(job.recovery!=null&&!already&&"pending".equals(result.evidence())&&Wayfinding.merchantPending(level,job.origin,next))
                 markRecoveryAdmitted(level,queue,region,job);
             if ("merchant_recovery_stale".equals(result.evidence()))return;
@@ -339,7 +348,10 @@ public final class VillageWaypointTrades {
                 return;
             }
 
-            rememberOutcome(level,job.origin,job.outcomes,next,result);
+            // The batch's history belongs to its old origin. A redirected
+            // target keeps only the native cache proof at the actual new origin.
+            if(requestOrigin.equals(job.origin))rememberOutcome(level,job.origin,job.outcomes,next,result);
+            else job.outcomes.remove(next);
             job.sent.add(next);
             if (remaining.size() > 1) { queue.pending.put(region, job); return; }
         }
@@ -522,6 +534,17 @@ public final class VillageWaypointTrades {
             var observed=Wayfinding.merchantForeignPending(level,origin,route.target());
             if(observed!=null)watch.foreignPending.put(route.target(),observed);
         }
+        // Only an already queued ordinary batch, and only its unsent targets.
+        // No native work is reserved or moved until the actual menu opens.
+        var pending=queue.pending.get(regionOf(origin));long epoch=Wayfinding.merchantRecoveryEpoch();
+        if(epoch>=0&&pending!=null&&pending.recovery==null&&pending.claimant==null&&!pending.origin.equals(origin)){
+            var targets=VillageWayfinding.routes().stream().filter(r->r.level()<=Math.min(pending.tier,Math.max(2,tier)))
+                    .map(VillageWayfinding.Route::target).filter(id->!pending.sent.contains(id))
+                    .filter(id->Wayfinding.merchantUnrequested(level,origin,id)).collect(java.util.stream.Collectors.toUnmodifiableSet());
+            if(!targets.isEmpty()){
+                watch.warmBatch=pending.batchIdentity;watch.warmEpoch=epoch;watch.warmTargets=targets;
+            }
+        }
         queue.openOffers.put(player.getUUID(),watch);return watch;
     }
 
@@ -624,6 +647,7 @@ public final class VillageWaypointTrades {
         watch.menuId=menu.containerId;
         watch.recoveryMenu=new java.lang.ref.WeakReference<>(menu);
         watch.prefix=List.copyOf(merchant.getOffers());
+        claimWarmBatch(level,queue,player,menu,watch);
         if(merchant instanceof Villager villager){
             watch.reputation=villager.getPlayerReputation(player);
             var hero=player.getEffect(MobEffects.HERO_OF_THE_VILLAGE);
@@ -634,6 +658,32 @@ public final class VillageWaypointTrades {
             updateRouteStatus(level,queue,player,merchant,watch,null);
             watch.repeatInitialStatus=true; // one bounded refresh after native OpenScreen/Offers
         }
+    }
+
+    /** The first actual valid idle native menu claims an existing batch, not a
+     * recovery ticket. Never replace a prior claimant, even if it later leaves. */
+    private static void claimWarmBatch(ServerLevel level,WarmQueue queue,ServerPlayer player,MerchantMenu menu,OpenOffers watch){
+        if(watch.warmBatch==null||watch.warmEpoch!=Wayfinding.merchantRecoveryEpoch()||!idlePayments(menu)
+                ||!watch.origin.equals(currentCheckoutOrigin(level,player,menu)))return;
+        var job=queue.pending.get(regionOf(watch.origin));
+        if(job==null||job.recovery!=null||job.claimant!=null||job.batchIdentity!=watch.warmBatch
+                ||job.origin.equals(watch.origin))return;
+        if(watch.warmTargets.stream().noneMatch(id->!job.sent.contains(id)&&Wayfinding.merchantUnrequested(level,watch.origin,id)))return;
+        job.claimant=player.getUUID();job.claimedWatch=watch;
+    }
+
+    /** Reuse exactly the old selected target slot; a stale claimant falls back
+     * to the existing ordinary origin. No native request is made here. */
+    private static BlockPos warmRequestOrigin(ServerLevel level,WarmQueue queue,WarmJob job,ResourceLocation next){
+        var watch=job.claimedWatch;
+        if(job.recovery!=null||watch==null||job.claimant==null||watch.warmBatch!=job.batchIdentity
+                ||watch.warmEpoch!=Wayfinding.merchantRecoveryEpoch()||!watch.warmTargets.contains(next)||job.sent.contains(next)
+                ||queue.openOffers.get(job.claimant)!=watch||regionOf(watch.origin)!=regionOf(job.origin)
+                ||!(level.getPlayerByUUID(job.claimant) instanceof ServerPlayer player)
+                ||!(player.containerMenu instanceof MerchantMenu menu)||!idlePayments(menu)
+                ||!watch.origin.equals(currentCheckoutOrigin(level,player,menu))
+                ||!Wayfinding.merchantUnrequested(level,watch.origin,next))return job.origin;
+        return watch.origin;
     }
 
     /** Read-only frozen opening origin for an explicitly denied native checkout.

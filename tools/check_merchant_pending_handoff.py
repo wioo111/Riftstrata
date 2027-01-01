@@ -16,7 +16,7 @@ def audit(v,w):
  require(v,'final Map<ResourceLocation,Wayfinding.MerchantForeignPending> foreignPending=new LinkedHashMap<>();',
   'Wayfinding.merchantForeignPending(level,origin,route.target())','if(route.level()>Math.max(2,tier))continue;',
   'watch.foreignPending.put(route.target(),observed)','queue.openOffers.get(player.getUUID())!=watch',
-  '!watch.origin.equals(currentCheckoutOrigin(level,player,menu))','!idlePayments(menu)',
+  '!watch.origin.equals(currentCheckoutOrigin(level,player,menu))','!idlePayments(menu)||queue.openOffers.get(player.getUUID())!=watch',
   'now-watch.clicked>=WARM_RETRY_WINDOW','e.getValue().epoch()!=epoch',
   'recent.recoveredEpoch()==epoch','pending.recovery!=null||pending.deferred!=null',
   'queue.pending.size()>=MAX_QUEUED','!Wayfinding.merchantForeignFailure(level,watch.origin,target,e.getValue())',
@@ -38,6 +38,8 @@ def audit(v,w):
   'cached.origin().equals(observed.origin())','cached.result().status()==Status.UNAVAILABLE',
   '"no_evidence_in_range".equals(cached.result().evidence())||"survey_interrupted".equals(cached.result().evidence())',
   '&&merchantRecoveryNeeded(level,origin,target)')
+ require(w,'public static boolean merchantUnrequested(ServerLevel level,BlockPos origin,ResourceLocation target)',
+  'state.active.containsKey(key)||state.answers.containsKey(key)','"not_requested".equals(present.evidence())')
  a=w.index('    /** Read-only observation captured only');b=w.index('    public static boolean merchantPending(',a)
  require(w,'final Object completionIdentity=new Object();','@Nullable Object completionIdentity',
   'cached.completionIdentity()!=null&&cached.completionIdentity()==observed.completionIdentity()',

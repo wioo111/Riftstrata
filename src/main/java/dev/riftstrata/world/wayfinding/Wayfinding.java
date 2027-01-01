@@ -420,6 +420,19 @@ public final class Wayfinding {
                 &&merchantRecoveryNeeded(level,origin,target);
     }
 
+    /** True only for a survey target with no native admission or cached answer in
+     * this region. A queued ordinary warm target may choose its first origin;
+     * an expired answer, an active task or a directory result never qualifies. */
+    public static boolean merchantUnrequested(ServerLevel level,BlockPos origin,ResourceLocation target){
+        if(!level.getServer().isSameThread()||!surveyReady||!level.getWorldBorder().isWithinBounds(origin)
+                ||!WayfindingTargets.isSurveyTarget(target))return false;
+        var spec=WayfindingTargets.get(target);if(spec==null||!spec.dimension().equals(level.dimension()))return false;
+        var state=LEVELS.get(level);var key=Key.forOrigin(target,origin);
+        if(state!=null&&(state.surveyEpoch!=SURVEY_EPOCH.get()||state.active.containsKey(key)||state.answers.containsKey(key)))return false;
+        var present=resolve(level,origin,target);
+        return present.status()==Status.UNAVAILABLE&&"not_requested".equals(present.evidence());
+    }
+
     public static boolean merchantPending(ServerLevel level,BlockPos origin,ResourceLocation target){
         if(!level.getServer().isSameThread())return false;
         var state=LEVELS.get(level);

@@ -2,15 +2,48 @@
 from pathlib import Path
 from itertools import product
 from dataclasses import dataclass
-import json, subprocess
+import hashlib, json
+if not __debug__:
+    raise RuntimeError('Run this checker with Python assertions enabled')
 ROOT=Path(__file__).resolve().parents[1]
 W='src/main/java/dev/riftstrata/world/wayfinding/Wayfinding.java'
 T='src/main/java/dev/riftstrata/world/wayfinding/WayfindingTargets.java'
 N='src/main/java/dev/riftstrata/world/reshape/NativeStructureProtection.java'
-base='c02bd39b4aa8f418215567f753210b431b802e6581632c2c3aefcf06ae99e7b2'
-w,t,n=[(ROOT/f).read_text() for f in (W,T,N)]
-def old(f): return subprocess.check_output(['git','show',base+':'+f],cwd=ROOT,text=True)
-assert w==old(W), 'queue/deadline/checkout source changed'
+# Baseline: public stage 1d7b9794 and local parent c02bd39b share tree
+# 0a47e1ab380fb688bfae29f47239e2cb5297f286b0078d6e6024487431095ca7.
+# Hash the full inverse source as UTF-8 LF, matching the Git blob bytes.
+BASE_SHA256 = {
+    W: '97bb84db748bd4a2647846fe25066b31acc3d7ccdb7436d473165ae429e89a75',
+    T: 'aa164c65c0176382e6d4e1352e7c25046053c21f4b41653bf59378314387ca01',
+    N: '430eed905f1725b7abe453d7d58999355aa21557f00096655ffff7df3022e1c8',
+}
+def source(f):
+    raw=(ROOT/f).read_bytes().replace(b"\r\n",b"\n")
+    assert b"\r" not in raw, 'unsupported bare CR in '+f
+    return raw.decode("utf-8")
+def unchanged(f, text):
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()==BASE_SHA256[f]
+w,t,n=[source(f) for f in (W,T,N)]
+assert unchanged(W,w), 'queue/deadline/checkout source changed'
+# Check the reviewed cancellation additions before undoing them below.
+# Inversion alone discards a whole scope and cannot detect extra work in it.
+# A deliberate source change needs review against the new public snapshot.
+REVIEWED_SHA256 = {  # stage d9252c1e, normalized LF
+    T: '96b802277684f82b0a71cd7e6624edc0faf8fff62085753b7bafa6f1bfe8dbdb',
+    N: '0d95a51a7026e836d693cb477926c487d0ba8eaa29d3ae35c86ac241c11ae6e7',
+}
+def reviewed(path, text):
+    return hashlib.sha256(text.encode('utf-8')).hexdigest() == REVIEWED_SHA256[path]
+for path, text in ((T, t), (N, n)):
+    assert reviewed(path, text), 'unreviewed cancellation source: '+path
+for mutation in (
+    n.replace('var result=work.get();', 'var result=work.get(); work.get();', 1),
+    n.replace('if(stopped())return null;',
+              'if(stopped())throw new IllegalArgumentException("unexpected scope behavior");\n'
+              '            if(stopped())return null;', 1),
+):
+    assert mutation != n and not reviewed(N, mutation), 'unverified cancellation code accepted'
+
 def contract(t,n):
     assert t.count('abandonedPlan.set(true)')==1
     assert 'if(planningStarted&&!postPlanPreflight&&!future.isDone())abandonedPlan.set(true);' in t
@@ -67,7 +100,7 @@ rest=rest[:a]+'        void detach(){detached=true;}\n'+rest[b:]
 rest=rest.replace('''                    var abandoned=request.abandonedPlan;
                     request.future=java.util.concurrent.CompletableFuture.supplyAsync(
                             ()->NativeStructureProtection.cancellableDetachedSurvey(abandoned::get,inputs::plan),NATIVE_PLAN_WORKER);''','''                    request.future=java.util.concurrent.CompletableFuture.supplyAsync(inputs::plan,NATIVE_PLAN_WORKER);''')
-assert rest==old(T)
+assert unchanged(T,rest), 'inverse WayfindingTargets source changed'
 r=n.replace('import java.util.function.BooleanSupplier;\n','').replace('import java.util.function.Supplier;\n','')
 a=r.index('    // Only the detached map-survey worker');b=r.index('    public enum Verdict',a);r=r[:a]+r[b:]
 a=r.index('        // Null on ordinary generation');b=r.index('        private record Key(',a);r=r[:a]+r[b:]
@@ -77,7 +110,7 @@ r=r.replace('''                for(var root:positions){
                     if(root.x>=loX&&root.x<=hiX&&root.z>=loZ&&root.z<=hiZ&&placement.isStructureChunk(state,root.x,root.z))result.add(root);
                 }''','''                for(var root:positions)if(root.x>=loX&&root.x<=hiX&&root.z>=loZ&&root.z<=hiZ&&placement.isStructureChunk(state,root.x,root.z))result.add(root);''')
 r=''.join(line for line in r.splitlines(keepends=True) if 'if(stopped())' not in line)
-assert r==old(N)
+assert unchanged(N,r), 'inverse NativeStructureProtection source changed'
 @dataclass
 class Owner:
     phase:str

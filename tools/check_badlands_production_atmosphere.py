@@ -7,8 +7,13 @@ R=Path(__file__).resolve().parents[1]
 A=R/'art/world/badlands'
 O=R/'src/main/resources/data/riftstrata/badlands_production'
 S=R/'src/main/resources/assets/riftstrata/sounds/badlands'
-src=json.loads((A/'integration.json').read_text())['areas']
-assert (O/'integration.json').read_bytes()==(A/'integration.json').read_bytes()
+# Original cue/devpack source remains frozen. Only production guardian slot differs.
+art=(A/'integration.json').read_bytes();assert hashlib.sha256(art).hexdigest()=='2a64944d938effa58fcb71ddb104d1e38ab4624a6b10fc1260dad9716e06a17e'
+index=json.loads(art);slot=index['areas']['mine']['spawn_feet'][1]
+assert slot==dict(entity='riftstrata:acid_beetle',block=[109,15,59])
+slot['block']=[104,15,64]
+assert (O/'integration.json').read_bytes()==(json.dumps(index,ensure_ascii=False,indent=2)+'\n').encode()
+src=index['areas']
 names='approach gate window saloon alarm court cells chapel station mine bridge pit hall cache'.split()
 assert set(src)==set(names)|{'bank_vault'} and len(src)==15
 vault=src['bank_vault'];assert vault==dict(bounds_inclusive=[[84,37,83],[100,39,98]],

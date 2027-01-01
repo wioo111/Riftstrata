@@ -1,5 +1,6 @@
 {
   "artGridSHA": "18bae6361712ba973602e7cc36f1fea9be4f630f14c2be110b0f4ac3f37b65b6",
+  "artIntegrationSHA": "2a64944d938effa58fcb71ddb104d1e38ab4624a6b10fc1260dad9716e06a17e",
   "artPaletteSHA": "4555d97c5ed7580638ae7a2b3a5e5d925f0a1a6d7dc8a752e4631b58d5135b84",
   "columnMaskSHA": "e00d923d13077e157b01d71209bc50dd26299656802c780869339961cfa0311d",
   "columns": 50176,
@@ -1367,8 +1368,23 @@
     }
   ],
   "gridSHA": "49776cb3c5a5b43d738366233ee5af75c29505e8a5adef41b13f86352f86a14c",
+  "guardSlotOverlay": {
+    "after": [
+      104,
+      15,
+      64
+    ],
+    "area": "mine",
+    "before": [
+      109,
+      15,
+      59
+    ],
+    "entity": "riftstrata:acid_beetle",
+    "site": 1
+  },
   "hiddenBasalSolidRows": 2019911,
-  "integrationSHA": "2a64944d938effa58fcb71ddb104d1e38ab4624a6b10fc1260dad9716e06a17e",
+  "integrationSHA": "f50177ae96c797a226785ccf4ccec8c8c6e4c88a518e2676b51a5fe281f706d9",
   "mineRailJoinBand": {
     "after": [
       10,

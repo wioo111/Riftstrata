@@ -9,12 +9,13 @@ from badlands_rear_kitchen_art_overlay import apply_rear_kitchen,REAR_KITCHEN
 from badlands_saloon_guest_access_overlay import apply_guest_access,GUEST_ACCESS
 from badlands_mine_rail_join_overlay import apply_mine_rail_join
 from badlands_mine_traction_overlay import apply_mine_traction
+from badlands_guard_slot_overlay import apply_guard_slot
 R=Path(__file__).resolve().parents[1]; A=R/'art/world/badlands'; O=R/'src/main/resources/data/riftstrata/badlands_production'
 sha=lambda b:hashlib.sha256(b).hexdigest()
 manifest={n:h for h,n in (line.split('  ',1) for line in (A/'SNAPSHOT.sha256').read_text().splitlines())}
 for name in ('grid.bin','palette.txt'):
  assert sha((A/name).read_bytes())==manifest[name],name
-index=json.loads((A/'integration.json').read_text()); raw,production_palette,overlay=apply((A/'grid.bin').read_bytes(),(A/'palette.txt').read_bytes())
+source_index=(A/'integration.json').read_bytes(); raw,production_palette,overlay=apply((A/'grid.bin').read_bytes(),(A/'palette.txt').read_bytes())
 raw,production_palette,overlay=apply_tree_bridges(raw,production_palette,overlay)
 raw,production_palette,overlay=apply_tree_rails(raw,production_palette,overlay)
 raw,production_palette,overlay=apply_telegraph_beam(raw,production_palette,overlay)
@@ -23,6 +24,8 @@ raw,production_palette,overlay=apply_rear_kitchen(raw,production_palette,overlay
 raw,production_palette,overlay=apply_guest_access(raw,production_palette,overlay)
 raw,production_palette,overlay=apply_mine_rail_join(raw,production_palette,overlay)
 raw,production_palette,overlay=apply_mine_traction(raw,production_palette,overlay)
+integration,overlay=apply_guard_slot(source_index,raw,production_palette,overlay)
+index=json.loads(integration)
 palette=production_palette.decode().splitlines();assert palette[0]=='air' and len(palette)<65536
 assert len(raw)==224*224*112*2 and index['size']==[224,112,224]
 assert len(index['parts'])==127 and sum(len(v)-1 for v in index['route_support_blocks'].values())==102 and len(index['containers'])==26
@@ -45,7 +48,7 @@ assert occupied==BASE_SOLIDS+len(DOORS)+len(TREE_BRIDGES)+sum(b=='air'for b,a in
 assert all(flag or raw[i]==0 for i,flag in enumerate(coverage)), 'omitted nonzero source byte'
 rows=['# order\tx\ty\tz\tdx\tdy\tdz']
 rows += ['\t'.join(map(str,[p['order'],*p['origin'],*p['size']])) for p in index['parts']]
-out['parts.tsv']=('\n'.join(rows)+'\n').encode(); out['palette.txt']=production_palette; out['integration.json']=(A/'integration.json').read_bytes()
+out['parts.tsv']=('\n'.join(rows)+'\n').encode(); out['palette.txt']=production_palette; out['integration.json']=integration
 # Only trim basal geologic mass hidden on every side in the exact authored grid.
 # The first exposed side/cavity, all non-geology and four original top courses remain.
 grid=array.array('H'); grid.frombytes(raw)

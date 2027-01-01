@@ -17,8 +17,15 @@ manifest=json.loads((O/'source-manifest.json').read_text())
 sha=lambda b:hashlib.sha256(b).hexdigest()
 assert manifest['artGridSHA']==sha(source)=='18bae6361712ba973602e7cc36f1fea9be4f630f14c2be110b0f4ac3f37b65b6'
 assert manifest['artPaletteSHA']==sha((A/'palette.txt').read_bytes())=='4555d97c5ed7580638ae7a2b3a5e5d925f0a1a6d7dc8a752e4631b58d5135b84'
-assert manifest['integrationSHA']==sha((A/'integration.json').read_bytes())
-assert (O/'integration.json').read_bytes()==(A/'integration.json').read_bytes()
+# Independent exact single-slot derivation; the historical art index stays immutable.
+art_integration=(A/'integration.json').read_bytes()
+assert sha(art_integration)==manifest['artIntegrationSHA']=='2a64944d938effa58fcb71ddb104d1e38ab4624a6b10fc1260dad9716e06a17e'
+slot=original['areas']['mine']['spawn_feet'][1]
+assert slot==dict(entity='riftstrata:acid_beetle',block=[109,15,59])
+assert manifest['guardSlotOverlay']==dict(area='mine',site=1,entity=slot['entity'],before=[109,15,59],after=[104,15,64])
+slot['block']=[104,15,64]
+expected=(json.dumps(original,ensure_ascii=False,indent=2)+'\n').encode()
+assert manifest['integrationSHA']==sha(expected) and (O/'integration.json').read_bytes()==expected
 doors={(78,y,z):f'spruce_door:facing=west,half={half},hinge={hinge},open=true,powered=false'
        for z,hinge in ((102,'right'),(103,'left')) for y,half in ((35,'lower'),(36,'upper'))}
 old_palette=(A/'palette.txt').read_bytes()
@@ -121,6 +128,7 @@ for area in original['areas'].values():
     x,y,z=c['block'];low,high=band(x,z); assert low<=y<=high and palette[at(x,y,z)]==c['expected']
  for c in area['spawn_feet']:
     x,y,z=c['block'];low,high=band(x,z); assert low<=y-1<=high and at(x,y-1,z)
+    assert palette[at(x,y,z)].split(':',1)[0] not in {'rail','powered_rail','detector_rail','activator_rail'}
 for x in (77,78,79):
     assert at(x,34,223) and at(x,35,223)==at(x,36,223)==at(x,37,223)==0
 assert band(98,80)==(10,35) and palette[at(98,14,80)]=="stripped_spruce_log:axis=x"

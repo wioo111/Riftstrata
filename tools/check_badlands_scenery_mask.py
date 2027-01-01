@@ -48,6 +48,7 @@ def all_allowed(mask,r):
 # independently hashed input and cannot replace the original official pair.
 def derive(root,jar,*,candidate_sha256=None):
  palette_sha=SOURCE_PALETTE
+ guard_profile=False
  manifest_sha, grid_sha, integration_sha, areas, jar_sha = SOURCE_MANIFEST,SOURCE_GRID,SOURCE_INTEGRATION,14,OFFICIAL
  if candidate_sha256 is not None:
   assert len(candidate_sha256)==64 and all(c in '0123456789abcdef' for c in candidate_sha256)
@@ -59,6 +60,15 @@ def derive(root,jar,*,candidate_sha256=None):
   traction_sha='7733a8919bc18df76778ae6f76e3e74a2acce767dcfa0c108f169efd3e8d6fbb'
   if sha((root/'src/main/resources'/PREFIX/'source-manifest.json').read_bytes())==traction_sha:
    manifest_sha=traction_sha
+   palette_sha='8b85771d6ad9f93f8071cefac14bf0324944bd08e8783e0a196d25a391e0a5b2'
+   grid_sha='49776cb3c5a5b43d738366233ee5af75c29505e8a5adef41b13f86352f86a14c'
+  # R130 keeps the exact R96 geometry/palette, but has one explicitly
+  # derived guardian source coordinate and distinct sealed manifest.
+  guard_sha='fd18dfd3b8a5d8aa1005e278fd1f46ca3018996d55cb97867ba4e21f54b36991'
+  if sha((root/'src/main/resources'/PREFIX/'source-manifest.json').read_bytes())==guard_sha:
+   guard_profile=True
+   manifest_sha=guard_sha
+   integration_sha='f50177ae96c797a226785ccf4ccec8c8c6e4c88a518e2676b51a5fe281f706d9'
    palette_sha='8b85771d6ad9f93f8071cefac14bf0324944bd08e8783e0a196d25a391e0a5b2'
    grid_sha='49776cb3c5a5b43d738366233ee5af75c29505e8a5adef41b13f86352f86a14c'
   areas,jar_sha=15,candidate_sha256
@@ -74,6 +84,14 @@ def derive(root,jar,*,candidate_sha256=None):
  pal=pa.decode().splitlines();assert pal[0]=='air' and TERRAIN.issubset(set(pal))
  i=read('integration.json');assert sha(i)==integration_sha and man['integrationSHA']==integration_sha
  integ=json.loads(i);assert integ['size']==[224,112,224] and len(integ['areas'])==areas and len(integ['containers'])==26 and len(integ['route_support_blocks'])==24
+ if guard_profile:
+  art=(root/'art/world/badlands/integration.json').read_bytes()
+  assert sha(art)==man['artIntegrationSHA']=='2a64944d938effa58fcb71ddb104d1e38ab4624a6b10fc1260dad9716e06a17e'
+  original=json.loads(art);slot=original['areas']['mine']['spawn_feet'][1]
+  assert slot==dict(entity='riftstrata:acid_beetle',block=[109,15,59])
+  assert man['guardSlotOverlay']==dict(area='mine',site=1,entity=slot['entity'],before=[109,15,59],after=[104,15,64])
+  slot['block']=[104,15,64];assert original==integ and (json.dumps(original,ensure_ascii=False,indent=2)+'\n').encode()==i
+
  pts=read('parts.tsv');assert sha(pts)==SOURCE_PARTS
  v=array('H',[0])*(SIZE*SIZE*H)
  seen=set();positions=set()

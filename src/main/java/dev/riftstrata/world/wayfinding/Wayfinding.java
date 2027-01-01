@@ -70,7 +70,7 @@ public final class Wayfinding {
     public static long merchantRegionKey(BlockPos origin) {
         return ((long)(origin.getX() >> REGION_SHIFT) << 32) ^ ((origin.getZ() >> REGION_SHIFT) & 0xffffffffL);
     }
-    private record Cached(Result result, long until, BlockPos origin) {}
+    private record Cached(Result result, long until, BlockPos origin, @Nullable Object completionIdentity) {}
     private record Anchor(ResourceLocation target, BlockPos position) {}
     private record CrystalObservation(ServerPlayer player, ResourceLocation target, BlockPos at) {}
     private record Follow(ResourceLocation target, long until, @Nullable BlockPos lastCrystalApproach, @Nullable net.minecraft.world.phys.Vec3 lastCrystalSample,@Nullable BlockPos door,long nextCheck,@Nullable Long root) {}
@@ -96,6 +96,8 @@ public final class Wayfinding {
     }
     private static final class Job {
         final Key key;
+        // An opaque object carries no Job/world reference and is never reused.
+        final Object completionIdentity=new Object();
         final BlockPos origin;
         final WayfindingTargets.Target target;
         final Map<UUID,java.lang.ref.WeakReference<net.minecraft.world.item.ItemStack>> sensing=new LinkedHashMap<>();
@@ -391,6 +393,33 @@ public final class Wayfinding {
                 &&nextKnownEntrance(level,origin,target,present.position()).isEmpty();
     }
 
+    /** Read-only observation captured only by a real merchant click. Never retain a Job,
+     * ServerLevel or mutable position in the menu. */
+    public record MerchantForeignPending(BlockPos origin,long epoch,long observedAt,Object completionIdentity) {}
+    public static @Nullable MerchantForeignPending merchantForeignPending(ServerLevel level,BlockPos origin,ResourceLocation target){
+        if(!level.getServer().isSameThread()||!surveyReady||!WayfindingTargets.isSurveyTarget(target))return null;
+        var state=LEVELS.get(level);var spec=WayfindingTargets.get(target);
+        if(state==null||spec==null||!spec.dimension().equals(level.dimension())||state.surveyEpoch!=SURVEY_EPOCH.get())return null;
+        var job=state.active.get(Key.forOrigin(target,origin));
+        if(job==null||job.origin.equals(origin))return null;
+        return new MerchantForeignPending(job.origin.immutable(),state.surveyEpoch,level.getGameTime(),job.completionIdentity);
+    }
+    /** A still-retained, real failure at the observed foreign origin, completed
+     * after the click. No cache mutation, new query or inference from mere absence. */
+    public static boolean merchantForeignFailure(ServerLevel level,BlockPos origin,ResourceLocation target,MerchantForeignPending observed){
+        if(!level.getServer().isSameThread()||!surveyReady||observed.epoch()!=SURVEY_EPOCH.get()
+                ||observed.observedAt()>level.getGameTime()||observed.origin().equals(origin)
+                ||merchantRegionKey(observed.origin())!=merchantRegionKey(origin))return false;
+        var state=LEVELS.get(level);if(state==null||state.surveyEpoch!=observed.epoch())return false;
+        var key=Key.forOrigin(target,origin);if(state.active.containsKey(key))return false;
+        var cached=state.answers.get(key);
+        return cached!=null&&cached.until()>=0&&cached.until()-MISS_TICKS>=observed.observedAt()
+                &&cached.completionIdentity()!=null&&cached.completionIdentity()==observed.completionIdentity()
+                &&cached.origin().equals(observed.origin())&&cached.result().status()==Status.UNAVAILABLE
+                &&("no_evidence_in_range".equals(cached.result().evidence())||"survey_interrupted".equals(cached.result().evidence()))
+                &&merchantRecoveryNeeded(level,origin,target);
+    }
+
     public static boolean merchantPending(ServerLevel level,BlockPos origin,ResourceLocation target){
         if(!level.getServer().isSameThread())return false;
         var state=LEVELS.get(level);
@@ -525,10 +554,10 @@ public final class Wayfinding {
                 || "detached_structure_plan".equals(result.evidence()) || ("stored_structure_site".equals(result.evidence())||"stored_verified_site".equals(result.evidence())));
     }
 
-    private static void remember(State state, Key key, BlockPos origin, Result result, long until) {
+    private static void remember(State state, Key key, BlockPos origin, Result result, long until,Object completionIdentity) {
         unindex(state,key);
         if (state.answers.size() >= MAX_CACHE) unindex(state,state.answers.keySet().iterator().next());
-        state.answers.put(key, new Cached(result, until, origin.immutable()));
+        state.answers.put(key, new Cached(result, until, origin.immutable(),until>=0?completionIdentity:null));
         if (nearLoadCanImprove(result))
             state.areaByChunk.computeIfAbsent(result.surveyRoot()==null?new ChunkPos(result.position()).toLong():result.surveyRoot(), ignored -> new HashSet<>()).add(key);
     }
@@ -568,7 +597,7 @@ public final class Wayfinding {
                 for (var key:matches) {
                     var previous=state.answers.get(key);
                     if (previous != null && (previous.until() > now || merchantAreaGrace(previous,now)))
-                        state.answers.put(key,new Cached(previous.result(),AREA_RECHECK,previous.origin()));
+                        state.answers.put(key,new Cached(previous.result(),AREA_RECHECK,previous.origin(),null));
                 }
             }
     }
@@ -632,7 +661,7 @@ public final class Wayfinding {
                 }
                 // A placement candidate may become FULL during the same distributed lookup, before its
                 // ChunkEvent can invalidate the not-yet-indexed answer. Publish just the recheck signal.
-                remember(state, job.key, job.origin, answer, candidateNowLoaded(level,answer) ? AREA_RECHECK : level.getGameTime() + life);
+                remember(state, job.key, job.origin, answer, candidateNowLoaded(level,answer) ? AREA_RECHECK : level.getGameTime() + life,job.completionIdentity);
                 if(!job.sensing.isEmpty()){
                     var safe=currentLead(level,job.origin,job.key.target(),answer);
                     for(var e:job.sensing.entrySet()){

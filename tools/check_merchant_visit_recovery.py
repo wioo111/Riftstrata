@@ -11,8 +11,12 @@ def audit(w,t,m,c):
     need=method(w,"merchantRecoveryNeeded")
     requires(need,"!level.getServer().isSameThread()","!surveyReady","state.surveyEpoch!=SURVEY_EPOCH.get()",
              "!spec.dimension().equals(level.dimension())","!WayfindingTargets.isSurveyTarget(target)","cached.origin().equals(origin)",
-             "cached.result().status()!=Status.AREA","cached.until()>level.getGameTime()||merchantAreaGrace(cached,level.getGameTime())",
-             "withinRange(origin,r.position())","!level.dimension().equals(r.dimension())",
+             "boolean foreignArea=r.status()==Status.AREA", "cached.until()>now||merchantAreaGrace(cached,now)",
+             "boolean foreignMiss=r.status()==Status.UNAVAILABLE&&cached.until()>=0",
+             '("no_evidence_in_range".equals(r.evidence())||"survey_interrupted".equals(r.evidence()))',
+             "cached.until()>now||now-cached.until()<MERCHANT_REFRESH_TICKS-MISS_TICKS",
+             "if(!foreignMiss&&!foreignArea)return false;",
+             "&&!withinRange(origin,r.position())&&level.getWorldBorder().isWithinBounds(r.position())","!level.dimension().equals(r.dimension())",
              "state.directory.invalid(target,r.position())","!saleEntrance(level,target,present.position())",
              "nextKnownEntrance(level,origin,target,present.position()).isEmpty()")
     excludes(need,"enqueue(","getChunk(",".clear(",".put(",".remove(")
@@ -21,10 +25,12 @@ def audit(w,t,m,c):
              'active.origin.equals(origin)?"pending":"merchant_origin_wait"',
              "cachedMerchantSaleArea(level,origin,target)","saleAnchor(level,target,share.surveyRoot(),share.position())",
              "merchantRecoveryNeeded(level,origin,target)",
-             "cached!=null&&!cached.origin().equals(origin)&&cached.result().status()==Status.UNAVAILABLE",
+             "if(merchantRecoveryNeeded(level,origin,target))return enqueue(level,origin,target);",
+             'return unavailable(level,"merchant_recovery_not_needed");',
              "return enqueue(level,origin,target)","if(!staleEntrance)return request(level,origin,target)")
     assert req.index("nextKnownEntrance(")<req.index("if(recovery){")<req.index("if(!staleEntrance)")
     assert req.index("if(active!=null)")<req.index("return enqueue(level,origin,target)")
+    assert req.index("if(merchantRecoveryNeeded(")<req.index('"merchant_recovery_not_needed"')<req.index("if(!staleEntrance)")
     excludes(req,".clear(",".remove(",".put(","getChunk(","setDirty(")
     q=method(w,"enqueue")
     requires(q,"!level.getServer().isSameThread()","refreshSurveyEpoch(state)","state.active.containsKey(key)",
@@ -113,14 +119,18 @@ def request(recovery,epoch,active,legal,foreign_area,foreign_terminal,full,ordin
         if active:return "pending" if active=="B" else "wait"
         if legal:return "share"
         if foreign_area or foreign_terminal:return "full" if full else "admit"
+        return "not_needed"
     return ordinary
 def main():
     args=(source("wayfinding/Wayfinding.java"),source("longnight/VillageWaypointTrades.java"),
           source("wayfinding/VillageWayfinding.java"),source("wayfinding/WayfindingMerchantCheckout.java"))
     audit(*args)
     mutants=[
+        (0,"if(!foreignMiss&&!foreignArea)return false;","if(false)return false;"),
+        (0,"now-cached.until()<MERCHANT_REFRESH_TICKS-MISS_TICKS","true"),
+        (0,'return unavailable(level,"merchant_recovery_not_needed");',"return request(level,origin,target);"),
         (0,"||cached.origin().equals(origin)",""),
-        (0,"||withinRange(origin,r.position())",""),
+        (0,"&&!withinRange(origin,r.position())&&level.getWorldBorder().isWithinBounds(r.position())","&&level.getWorldBorder().isWithinBounds(r.position())"),
         (0,"state.surveyEpoch!=recoveryEpoch","false"),
         (0,'active.origin.equals(origin)?"pending":"merchant_origin_wait"','"pending"'),
         (0,"if(share!=null&&saleAnchor(level,target,share.surveyRoot(),share.position()))return share;",""),
@@ -174,6 +184,7 @@ def main():
         elif recovery and active:assert got==("pending" if active=="B" else "wait")
         elif recovery and legal:assert got=="share"
         elif recovery and (far or miss):assert got==("full" if full else "admit")
+        elif recovery:assert got=="not_needed"
         else:assert got==ordinary
         n+=1
     assert 127>>7==0>>7 and (3199-127)**2==3072**2 and 3199**2>3072**2

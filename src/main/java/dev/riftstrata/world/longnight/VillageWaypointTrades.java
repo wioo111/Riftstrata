@@ -102,6 +102,9 @@ public final class VillageWaypointTrades {
         Component lastStatus;
         boolean repeatInitialStatus;
         List<MerchantOffer> prefix=List.of();
+        final Map<ResourceLocation,Wayfinding.MerchantForeignPending> foreignPending=new LinkedHashMap<>();
+        @javax.annotation.Nullable ResourceLocation handoffTarget;
+        @javax.annotation.Nullable Wayfinding.MerchantForeignPending handoffProof;
         OpenOffers(UUID merchant,BlockPos origin,int tier,long now){
             this.merchant=merchant;this.origin=origin.immutable();this.tier=tier;
             clicked=now;expires=now+OPEN_OFFER_TICKS;
@@ -316,6 +319,13 @@ public final class VillageWaypointTrades {
             ResourceLocation next = remaining.get(0);
             // Transient saturation did not submit this target.
             // Yield to other regions, and do not record the long completed-refresh cooldown.
+            // A queued click handoff cannot spend a ticket on a replacement
+            // foreign answer or a new active task. Ordinary recovery unchanged.
+            if(job.recovery!=null&&next.equals(job.recovery.watch().handoffTarget)
+                    &&(!(level.getPlayerByUUID(job.recovery.visitor()) instanceof ServerPlayer handoffPlayer)
+                        ||!(handoffPlayer.containerMenu instanceof MerchantMenu handoffMenu)||!idlePayments(handoffMenu)
+                        ||job.recovery.watch().handoffProof==null||!Wayfinding.merchantForeignFailure(level,
+                        job.origin,next,job.recovery.watch().handoffProof)))return;
             boolean already=job.recovery!=null&&Wayfinding.merchantPending(level,job.origin,next);
             var result = Wayfinding.requestMerchant(level,job.origin,next,job.recovery==null?-1:job.recovery.epoch());
             if(job.recovery!=null&&!already&&"pending".equals(result.evidence())&&Wayfinding.merchantPending(level,job.origin,next))
@@ -505,6 +515,13 @@ public final class VillageWaypointTrades {
         var queue=WARM.computeIfAbsent(level,ignored->new WarmQueue());
         if(queue.openOffers.size()>=MAX_OPEN_OFFERS&&!queue.openOffers.containsKey(player.getUUID()))return null;
         var watch=new OpenOffers(merchant.getUUID(),origin,tier,level.getGameTime());
+        // Capture only jobs that already belong to a different origin at this click.
+        // Later menu refreshes never add targets to this snapshot.
+        for(var route:VillageWayfinding.routes()){
+            if(route.level()>Math.max(2,tier))continue;
+            var observed=Wayfinding.merchantForeignPending(level,origin,route.target());
+            if(observed!=null)watch.foreignPending.put(route.target(),observed);
+        }
         queue.openOffers.put(player.getUUID(),watch);return watch;
     }
 
@@ -684,8 +701,43 @@ public final class VillageWaypointTrades {
             }
         }
         updateRouteStatus(level,queue,player,merchant,watch,ready);
-        if(offers.size()<MAX_NATIVE_ROWS&&(roomForLateMap(merchant,watch.tier,offered)||hasRouteRow(offers)))queue.openOffers.put(visitor,watch);
+        if(offers.size()<MAX_NATIVE_ROWS&&(roomForLateMap(merchant,watch.tier,offered)||hasRouteRow(offers))){
+            queue.openOffers.put(visitor,watch);
+            if(ready!=null)handoffForeignPending(level,queue,player,menu,merchant,watch,ready);
+        }
         else clearRouteStatus(player,watch);
+    }
+
+    /** Complete a reservation deferred by an actual foreign active job at click.
+     * One exact target, one existing regional ticket, no ordinary schedule call. */
+    private static void handoffForeignPending(ServerLevel level,WarmQueue queue,ServerPlayer player,
+            MerchantMenu menu,AbstractVillager merchant,OpenOffers watch,List<VillageWayfinding.MerchantChart> ready){
+        if(watch.foreignPending.isEmpty()||!idlePayments(menu)||queue.openOffers.get(player.getUUID())!=watch
+                ||!watch.origin.equals(currentCheckoutOrigin(level,player,menu)))return;
+        long now=level.getGameTime(),epoch=Wayfinding.merchantRecoveryEpoch(),region=regionOf(watch.origin);
+        if(epoch<0||now-watch.clicked>=WARM_RETRY_WINDOW||now<watch.clicked){watch.foreignPending.clear();return;}
+        watch.foreignPending.entrySet().removeIf(e->e.getValue().epoch()!=epoch);
+        var recent=queue.cooldown.get(region);
+        if(recent!=null&&recent.until()>now&&recent.recoveredEpoch()==epoch){watch.foreignPending.clear();return;}
+        var pending=queue.pending.get(region);
+        if(pending!=null&&(pending.recovery!=null||pending.deferred!=null))return;
+        if(pending==null&&queue.pending.size()>=MAX_QUEUED)return;
+        for(var e:watch.foreignPending.entrySet()){
+            var target=e.getKey();
+            if(ready.stream().anyMatch(c->c.route().target().equals(target)))continue;
+            if(!Wayfinding.merchantForeignFailure(level,watch.origin,target,e.getValue()))continue;
+            var recovery=new Recovery(watch.origin,Math.max(2,watch.tier),epoch,List.of(target),
+                    player.getUUID(),merchant.getUUID(),watch.clicked,watch);
+            if(!reservationCurrent(level,queue,recovery,epoch))return;
+            if(pending!=null)pending.deferred=recovery;
+            else queueDeferred(level,queue,region,recovery);
+            watch.handoffTarget=target;
+            watch.handoffProof=e.getValue();
+            // Never rearm this menu, even if queued work is later refused.
+            // Existing markRecoveryAdmitted alone consumes the regional ticket.
+            watch.foreignPending.clear();
+            return;
+        }
     }
 
     private static final String MENU_STATUS="riftstrata.wayfinding.menu.";

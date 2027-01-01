@@ -32,12 +32,19 @@ def excludes(src, *parts):
         assert compact(p) not in s, p
 
 def audit(way, trades, maps, checkout):
-    requires(way, "record Cached(Result result, long until, BlockPos origin)",
-             "new Cached(result, until, origin.immutable())",
-             "new Cached(previous.result(), AREA_RECHECK, previous.origin())",
+    requires(way, "record Cached(Result result, long until, BlockPos origin, @Nullable Object completionIdentity)",
+             "new Cached(result, until, origin.immutable(), until>=0?completionIdentity:null)",
+             "new Cached(previous.result(), AREA_RECHECK, previous.origin(), null)",
              "remember(state, job.key, job.origin, answer,",
              "state.active.clear();state.queue.clear();state.answers.clear();")
     assert way.count("new Cached(") == 2
+    requires(way, "final Object completionIdentity=new Object();",
+             "level.getGameTime() + life,job.completionIdentity);")
+    proof = method(way, "merchantForeignFailure")
+    requires(proof, "cached.origin().equals(observed.origin())",
+             "cached.completionIdentity()!=null&&cached.completionIdentity()==observed.completionIdentity()",
+             "merchantRecoveryNeeded(level,origin,target)")
+    excludes(proof, "enqueue(", "getChunk(", ".put(", ".remove(")
     terminal = method(way, "merchantTerminalEvidence")
     requires(terminal, "!level.getServer().isSameThread()", "!spec.dimension().equals(level.dimension())",
              "state.surveyEpoch!=SURVEY_EPOCH.get()", "Key.forOrigin(target,origin)",
@@ -93,10 +100,13 @@ def main():
     audit(*args)
     # Actual source negative mutations must be rejected by the audit.
     mutants = [
+        (0, "completionIdentity()==observed.completionIdentity()", "completionIdentity()!=null"),
+        (0, "until>=0?completionIdentity:null", "completionIdentity"),
+        (0, "level.getGameTime() + life,job.completionIdentity)", "level.getGameTime() + life,null)"),
         (0, "||!cached.origin().equals(origin)", ""),
         (0, "return level.dimension().equals(current.dimension())&&withinRange(origin,current.position())?current:null;", "return current;"),
         (0, "||state.active.containsKey(key)||!cached.origin().equals(origin)", "||!cached.origin().equals(origin)"),
-        (0, "new Cached(previous.result(),AREA_RECHECK,previous.origin())", "new Cached(previous.result(),AREA_RECHECK,origin)"),
+        (0, "new Cached(previous.result(),AREA_RECHECK,previous.origin(),null)", "new Cached(previous.result(),AREA_RECHECK,origin,null)"),
         (1, "r.evidence().equals(Wayfinding.merchantTerminalEvidence(level,origin,target,false))", "true"),
         (1, "recent.origin().equals(watch.origin)?recent.outcomes():null", "true?recent.outcomes():null"),
         (3, "return !proof.contains(\"kind\")&&Wayfinding.saleEntrance(level,target,at);",

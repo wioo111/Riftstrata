@@ -3,13 +3,34 @@ No Minecraft, JVM or synthetic success claim. Run from the current source tree.
 """
 from itertools import product
 from pathlib import Path
-import subprocess,re,json
+import hashlib,re,json
 
 ROOT=Path(__file__).resolve().parents[1]
 J='src/main/java/dev/riftstrata/world/longnight/VillageWaypointTrades.java'
-BASE='987c4f29c71a65e702fdffb5b6b864b815ab5e96e30f3c647f9d2fa3681a55e6'
-old=subprocess.check_output(['git','-C',str(ROOT),'show',BASE+':'+J],text=True)
-new=(ROOT/J).read_text()
+# SHA-256 of the 15 pre-change method bodies in the R91 source tree
+# d9e2947a42c63c34f3080b0b42e89c55627b7a67d7132b2fca829c6e92e1ee8c.
+# Keep the exact body comparison valid in shallow clones and source archives.
+BASELINE = {
+    'currentCheckoutOrigin': 'bc0f7c6092a2cbe0bcf773ab6afb2e8ee0a0e2c1e17e15149c1122e0441ff884',
+    'refreshOpenOffers': '143d6a43bc0e11d7d15c25c57b7d5c4fca641f14e53f83d4590ecc30e2b12b08',
+    'openOfferSession': 'c02a19c8c00108241cf173d70e307dd7be3f54c10b0b4f023fcbdfca4a658fa5',
+    'beforeTrade': 'fddd6f6bb386d1fe02c070d09bf48b70ab01af74fde15d0b2b6d519a8b7a1313',
+    'scheduleVisit': '68f1b82ecdd7a9b2540b26d62cd7d4c23ef0fb399c245d8577ecda10cdc8071f',
+    'schedule': 'e88410dbeff09146f3a546298d35f7b361345f64a1956a06472a7ba2c6f87324',
+    'reservationCurrent': '8e252ab74c9cf09c1498cbaa57ef959577812fec3a04fade4f35f058f41cd096',
+    'recoveryVisitOpen': 'd1180b4e89eca173c9e8ce4552dab899bc39a6b7091b748baea6f7d308ed3c15',
+    'warm': '78e6923eae2ff9fe2abf5444bb7ea8831eedad25336d35afb8542923fc911bf4',
+    'readyCharts': 'a01a61574c8a18199c89fff13d1aba169d872df0c7cbbb35d3c1e7d28608d6f3',
+    'routeStatus': '335750123aeaba42003caa14939ffdc2df6c709a573c0358691ab545037a8e07',
+    'updateRouteStatus': 'a61bb6a68519259b0e8f9606e2d0fc640e4a9b6be89886260b1ad34878d10974',
+    'idlePayments': '5828a7a945421844b83f66cae19b5f80f744c15172e22f7615f7f6cd3e1d274d',
+    'unchangedPrefix': '15d7603f1dcddab31a5014d9385f51b0ffa0a40988846707e21a77f8913fd561',
+    'appendReadyOffers': '17a49666040b8e71fa5b01bcbc4665e26a9c91ed63833927fc1135f432d1a20f',
+}
+def matches_baseline(name, body):
+    return hashlib.sha256(body.encode('utf-8')).hexdigest() == BASELINE[name]
+
+new=(ROOT/J).read_text(encoding='utf-8')
 def method(s,name):
     m=re.search(r'(?m)^\s*(?:@SubscribeEvent\s+)?(?:public|private)\s+static\s+[^\n]*?\b'+name+r'\(',s)
     assert m,name
@@ -34,11 +55,31 @@ def audit(s):
     for n in ('currentCheckoutOrigin','refreshOpenOffers'):
         body=method(s,n)
         assert body.count('!merchantOriginStillLocal(level,merchant,watch.origin)')==1
-        assert body.replace('!merchantOriginStillLocal(level,merchant,watch.origin)',
-                            '!merchant.blockPosition().equals(watch.origin)||!level.hasChunkAt(watch.origin)')==method(old,n)
+        if n=='refreshOpenOffers':
+            hook='''        if(offers.size()<MAX_NATIVE_ROWS&&(roomForLateMap(merchant,watch.tier,offered)||hasRouteRow(offers))){
+            queue.openOffers.put(visitor,watch);
+            if(ready!=null)handoffForeignPending(level,queue,player,menu,merchant,watch,ready);
+        }'''
+            assert body.count(hook)==1 and s.count('handoffForeignPending(level,queue,player,menu,merchant,watch,ready)')==1
+            assert body.index('if(!plainRows(offers)||!unchangedPrefix(offers,watch.prefix))')<body.index(hook)
+            body=body.replace(hook,'        if(offers.size()<MAX_NATIVE_ROWS&&(roomForLateMap(merchant,watch.tier,offered)||hasRouteRow(offers)))queue.openOffers.put(visitor,watch);')
+        assert matches_baseline(n, body.replace('!merchantOriginStillLocal(level,merchant,watch.origin)',
+                            '!merchant.blockPosition().equals(watch.origin)||!level.hasChunkAt(watch.origin)')), n
     for n in ('openOfferSession','beforeTrade','scheduleVisit','schedule','reservationCurrent','recoveryVisitOpen',
               'warm','readyCharts','routeStatus','updateRouteStatus','idlePayments','unchangedPrefix','appendReadyOffers'):
-        assert method(s,n)==method(old,n),n
+        body=method(s,n)
+        if n=='warm':
+            hook='''            // A queued click handoff cannot spend a ticket on a replacement
+            // foreign answer or a new active task. Ordinary recovery unchanged.
+            if(job.recovery!=null&&next.equals(job.recovery.watch().handoffTarget)
+                    &&(!(level.getPlayerByUUID(job.recovery.visitor()) instanceof ServerPlayer handoffPlayer)
+                        ||!(handoffPlayer.containerMenu instanceof MerchantMenu handoffMenu)||!idlePayments(handoffMenu)
+                        ||job.recovery.watch().handoffProof==null||!Wayfinding.merchantForeignFailure(level,
+                        job.origin,next,job.recovery.watch().handoffProof)))return;
+'''
+            assert body.count(hook)==1 and body.index(hook)<body.index('Wayfinding.requestMerchant(level,job.origin,next')
+            body=body.replace(hook,'')
+        assert matches_baseline(n, body),n
     requires(method(s,'openOfferSession'),'!merchant.blockPosition().equals(watch.origin)',
              'watch.recoveryMenu=new java.lang.ref.WeakReference<>(menu)','watch.prefix=List.copyOf(merchant.getOffers())')
     requires(method(s,'currentCheckoutOrigin'),'return watch.origin;')

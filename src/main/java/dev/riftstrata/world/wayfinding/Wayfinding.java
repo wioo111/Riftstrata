@@ -362,8 +362,9 @@ public final class Wayfinding {
         return enqueue(level,origin,target);
     }
 
-    /** Only a real merchant visit can reserve a recovery of a shared out-of-range AREA.
-     * The regional key, existing cache and native admission budget remain unchanged. */
+    /** Only a real merchant visit can reserve a recovery of a shared out-of-range AREA
+     * or another origin's bounded terminal miss. A miss at this exact origin
+     * is not a new opportunity. Existing regional admission budget is unchanged. */
     public static long merchantRecoveryEpoch(){
         return surveyReady?SURVEY_EPOCH.get():-1;
     }
@@ -373,11 +374,18 @@ public final class Wayfinding {
         if(spec==null||!WayfindingTargets.isSurveyTarget(target)||!spec.dimension().equals(level.dimension())
                 ||state==null||state.surveyEpoch!=SURVEY_EPOCH.get())return false;
         var cached=state.answers.get(Key.forOrigin(target,origin));
-        if(cached==null||cached.origin().equals(origin)||cached.result().status()!=Status.AREA
-                ||!(cached.until()>level.getGameTime()||merchantAreaGrace(cached,level.getGameTime())))return false;
+        if(cached==null||cached.origin().equals(origin))return false;
         var r=cached.result();
-        if(!level.dimension().equals(r.dimension())||withinRange(origin,r.position())
-                ||!level.getWorldBorder().isWithinBounds(r.position())||state.directory.invalid(target,r.position()))return false;
+        long now=level.getGameTime();
+        if(!level.dimension().equals(r.dimension()))return false;
+        boolean foreignMiss=r.status()==Status.UNAVAILABLE&&cached.until()>=0
+                &&("no_evidence_in_range".equals(r.evidence())||"survey_interrupted".equals(r.evidence()))
+                &&(cached.until()>now||now-cached.until()<MERCHANT_REFRESH_TICKS-MISS_TICKS);
+        boolean foreignArea=r.status()==Status.AREA
+                &&(cached.until()>now||merchantAreaGrace(cached,now))
+                &&!withinRange(origin,r.position())&&level.getWorldBorder().isWithinBounds(r.position())
+                &&!state.directory.invalid(target,r.position());
+        if(!foreignMiss&&!foreignArea)return false;
         var present=resolve(level,origin,target);
         return present.status()!=Status.ENTRANCE||!saleEntrance(level,target,present.position())
                 &&nextKnownEntrance(level,origin,target,present.position()).isEmpty();
@@ -401,10 +409,12 @@ public final class Wayfinding {
      * A foreign active job must finish before this exact origin can own a job. */
     public static Result requestMerchant(ServerLevel level,BlockPos origin,ResourceLocation target,long recoveryEpoch){
         boolean recovery=recoveryEpoch>=0;
-        if(recovery&&(recoveryEpoch!=merchantRecoveryEpoch()||!WayfindingTargets.isSurveyTarget(target)))
+        if(recovery&&(!level.getServer().isSameThread()||!level.getWorldBorder().isWithinBounds(origin)
+                ||recoveryEpoch!=merchantRecoveryEpoch()||!WayfindingTargets.isSurveyTarget(target)))
             return unavailable(level,"merchant_recovery_stale");
         var present=resolve(level,origin,target);
-        if(present.status()==Status.ENTRANCE&&saleEntrance(level,target,present.position()))return request(level,origin,target);
+        if(present.status()==Status.ENTRANCE&&saleEntrance(level,target,present.position()))
+            return recovery?present:request(level,origin,target);
         boolean staleEntrance=present.status()==Status.ENTRANCE;
         if(staleEntrance){
             var next=nextKnownEntrance(level,origin,target,present.position());if(next.isPresent())return next.get();
@@ -420,9 +430,12 @@ public final class Wayfinding {
             if(active!=null)return unavailable(level,active.origin.equals(origin)?"pending":"merchant_origin_wait");
             var share=cachedMerchantSaleArea(level,origin,target);
             if(share!=null&&saleAnchor(level,target,share.surveyRoot(),share.position()))return share;
-            if(merchantRecoveryNeeded(level,origin,target)
-                    ||cached!=null&&!cached.origin().equals(origin)&&cached.result().status()==Status.UNAVAILABLE)
-                return enqueue(level,origin,target);
+            if(merchantRecoveryNeeded(level,origin,target))return enqueue(level,origin,target);
+            // The reservation may have waited behind ordinary work. A newer
+            // own-origin answer, eviction or expired foreign proof cancels
+            // this target's special admission, even if resolve now says
+            // not_requested. Never fall through to ordinary discovery.
+            return unavailable(level,"merchant_recovery_not_needed");
         }
         if(!staleEntrance)return request(level,origin,target);
         if(cached!=null&&cached.until()>level.getGameTime()&&cached.result().status()!=Status.ENTRANCE)

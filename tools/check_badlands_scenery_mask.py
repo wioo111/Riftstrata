@@ -44,19 +44,28 @@ def all_allowed(mask,r):
  x0,x1,z0,z1=r
  if max(0,x0)>min(SIZE-1,x1) or max(0,z0)>min(SIZE-1,z1):return False
  return all(bit(mask,x,z) for x in range(max(0,x0),min(SIZE-1,x1)+1) for z in range(max(0,z0),min(SIZE-1,z1)+1))
-def derive(root,jar):
+# Preserve original R3 reproduction. A candidate proof is an explicit,
+# independently hashed input and cannot replace the original official pair.
+def derive(root,jar,*,candidate_sha256=None):
+ manifest_sha, grid_sha, integration_sha, areas, jar_sha = SOURCE_MANIFEST,SOURCE_GRID,SOURCE_INTEGRATION,14,OFFICIAL
+ if candidate_sha256 is not None:
+  assert len(candidate_sha256)==64 and all(c in '0123456789abcdef' for c in candidate_sha256)
+  manifest_sha='e34ab1a6f24d78c0a8f6b6d167416f6def0749b4c3abbd076b3904a84233d1e7'
+  grid_sha='918dc9a1354cdb5eb10cb0f5e33516f37cef2e2e62995ff5282e31e6906b3943'
+  integration_sha='2a64944d938effa58fcb71ddb104d1e38ab4624a6b10fc1260dad9716e06a17e'
+  areas,jar_sha=15,candidate_sha256
  path=root/'src/main/resources'/PREFIX
  assert sha((root/'art/world/badlands/world.py').read_bytes())==SOURCE_WORLD
- assert sha(jar.read_bytes())==OFFICIAL
+ assert sha(jar.read_bytes())==jar_sha
  zf=zipfile.ZipFile(jar)
  def read(n):
   b=(path/n).read_bytes(); assert zf.read(PREFIX+n)==b,(n,'packaged source differs');return b
- ma=read('source-manifest.json');assert sha(ma)==SOURCE_MANIFEST
+ ma=read('source-manifest.json');assert sha(ma)==manifest_sha
  man=json.loads(ma)
  pa=read('palette.txt');assert sha(pa)==SOURCE_PALETTE and man['paletteSHA']==SOURCE_PALETTE
  pal=pa.decode().splitlines();assert pal[0]=='air' and TERRAIN.issubset(set(pal))
- i=read('integration.json');assert sha(i)==SOURCE_INTEGRATION and man['integrationSHA']==SOURCE_INTEGRATION
- integ=json.loads(i);assert integ['size']==[224,112,224] and len(integ['areas'])==14 and len(integ['containers'])==26 and len(integ['route_support_blocks'])==24
+ i=read('integration.json');assert sha(i)==integration_sha and man['integrationSHA']==integration_sha
+ integ=json.loads(i);assert integ['size']==[224,112,224] and len(integ['areas'])==areas and len(integ['containers'])==26 and len(integ['route_support_blocks'])==24
  pts=read('parts.tsv');assert sha(pts)==SOURCE_PARTS
  v=array('H',[0])*(SIZE*SIZE*H)
  seen=set();positions=set()
@@ -75,7 +84,10 @@ def derive(root,jar):
    for zz in range(dz):
     dst=((x+xx)*SIZE+z+zz)*H+y; src=(xx*dz+zz)*dy
     v[dst:dst+dy]=a[src:src+dy]
- assert len(seen)==127 and sha(as_le(v))==SOURCE_GRID==man['gridSHA']
+ assert len(seen)==127 and sha(as_le(v))==grid_sha==man['gridSHA']
+ if candidate_sha256 is not None:
+  assert len(zf.namelist())==len(set(zf.namelist()))
+  bundled_mask=zf.read('data/riftstrata/badlands_scenery/scenery-mask.bin')
  zf.close()
  ids={i for i,s in enumerate(pal) if s in TERRAIN};excluded=bytearray(SIZE*SIZE);terrain_only=bytearray(SIZE*SIZE)
  for x in range(SIZE):
@@ -125,12 +137,16 @@ def derive(root,jar):
   for p in pts:assert not bit(mask,p[0],p[2])
  for x,z in [(91,198),(110,8),(164,80),(50,166),(112,112),(-1,0),(0,224)]:assert not bit(mask,x,z)
  for x,z in [(0,0),(223,223)]:assert bit(mask,x,z)
- result={'schema':1,'coordinateOrder':'x*224+z, LSB first within byte; bits only in 224x224 core','size':SIZE,'bytes':len(mask),'allowedColumns':count,'totalColumns':SIZE*SIZE,'allYPureTerrainColumns':sum(terrain_only),'nonterrainWith4BlockChebyshevHaloExcludedColumns':nonterrain_exclusion_count,'functionalAndRoadExclusionUnionColumns':sum(excluded),'cornerOnly':True,'pad':PAD,'terrainPaletteExact':sorted(TERRAIN),'sourceManifestSHA':SOURCE_MANIFEST,'gridSHA':SOURCE_GRID,'paletteSHA':SOURCE_PALETTE,'integrationSHA':SOURCE_INTEGRATION,'partsIndexSHA':SOURCE_PARTS,'originalRoadSourceSHA':SOURCE_WORLD,'actualPackageSHA':OFFICIAL,'maskSHA':sha(mask),'controls':ctrl,'limits':'Source classification only. Native stock reservation and exact live support/terrain/persistence remain independently required.'}
+ result={'schema':1,'coordinateOrder':'x*224+z, LSB first within byte; bits only in 224x224 core','size':SIZE,'bytes':len(mask),'allowedColumns':count,'totalColumns':SIZE*SIZE,'allYPureTerrainColumns':sum(terrain_only),'nonterrainWith4BlockChebyshevHaloExcludedColumns':nonterrain_exclusion_count,'functionalAndRoadExclusionUnionColumns':sum(excluded),'cornerOnly':True,'pad':PAD,'terrainPaletteExact':sorted(TERRAIN),'sourceManifestSHA':manifest_sha,'gridSHA':grid_sha,'paletteSHA':SOURCE_PALETTE,'integrationSHA':integration_sha,'partsIndexSHA':SOURCE_PARTS,'originalRoadSourceSHA':SOURCE_WORLD,'actualPackageSHA':jar_sha,'maskSHA':sha(mask),'controls':ctrl,'limits':'Source classification only. Native stock reservation and exact live support/terrain/persistence remain independently required.'}
+ if candidate_sha256 is not None:
+  assert bundled_mask==mask and sha(mask)=='b9eeeee1e336603f4b6d482a1eb01421bbd17eee54238c1e21df2b9ec053a702'
+  result['candidateOnly']=True
  return mask,result
 
 def main():
  ap=argparse.ArgumentParser();ap.add_argument('root',type=Path);ap.add_argument('jar',type=Path);ap.add_argument('mask',type=Path);ap.add_argument('receipt',type=Path);ap.add_argument('--check',action='store_true')
- o=ap.parse_args(); mask,result=derive(o.root,o.jar);receipt=(json.dumps(result,sort_keys=True,indent=2)+'\n').encode()
+ ap.add_argument('--candidate-sha256',help='Verify the current rail-source profile against this exact candidate ZIP/JAR; never implies release.')
+ o=ap.parse_args(); mask,result=derive(o.root,o.jar,candidate_sha256=o.candidate_sha256);receipt=(json.dumps(result,sort_keys=True,indent=2)+'\n').encode()
  if o.check:assert o.mask.read_bytes()==mask and o.receipt.read_bytes()==receipt
  else:
   with o.mask.open('xb') as f:f.write(mask)

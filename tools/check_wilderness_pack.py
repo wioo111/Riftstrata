@@ -22,7 +22,18 @@ def check(jar):
     with ZipFile(jar) as z:
         assert z.testzip() is None
         names = set(z.namelist())
-        assert not any("Observer" in name or "/privateqa/" in name for name in names)
+        # Two production structure-protection callback interfaces are named
+        # *Observer. Allow their exact release bytecode, not arbitrary probes.
+        callbacks = {
+            "dev/riftstrata/world/reshape/NativeStructureProtection$Survey$DirectedObserver.class":
+                "b942246afd765866151201606af923e49bd8529c8bc947f9a20e71ad8a771499",
+            "dev/riftstrata/world/reshape/NativeStructureProtection$Survey$StockObserver.class":
+                "dfee7948b06b40ca3a86b84db74fc66ee2a08f6d48cc18cc303c5a250aebb2b4",
+        }
+        assert len(z.namelist())==len(names)
+        assert not any("privateqa/" in name or "R87Trace" in name for name in names)
+        assert {name:hashlib.sha256(z.read(name)).hexdigest()
+                for name in names if "Observer" in name}==callbacks
         main = "data/riftstrata/"
         official="wild_badlands/settlement"
         published={"":"6fdb50c6f69f3b6aa627d687baf674042e7923080ef1b7ac1f53508a8e08659e",
@@ -51,7 +62,12 @@ def check(jar):
         base=main+"badlands_production/"
         source=json.loads(z.read(base+"source-manifest.json"))
         source_dir=Path(__file__).resolve().parents[1]/"src/main/resources/data/riftstrata/badlands_production"
-        assert len(source["partsSHA"])==source["parts"]==127 and source["sourceSolids"]==2361614 and len(source["saloonGuestAccessOverlay"])==4 and all(row["after"]=="air"for row in source["saloonGuestAccessOverlay"]) and len(source["rearKitchenArtOverlay"])==57 and sum(row["before"]=="air" for row in source["rearKitchenArtOverlay"])==5 and len(source["productionOverlay"])==4 and len(source["deadTreeOverlay"])==116 and len(source["deadTreeRailOverlay"])==35 and len(source["telegraphBeamOverlay"])==2 and len(source["saloonAnchorOverlay"])==5
+        assert len(source["partsSHA"])==source["parts"]==127 and source["sourceSolids"]==2361615 and len(source["saloonGuestAccessOverlay"])==4 and all(row["after"]=="air"for row in source["saloonGuestAccessOverlay"]) and len(source["rearKitchenArtOverlay"])==57 and sum(row["before"]=="air" for row in source["rearKitchenArtOverlay"])==5 and len(source["productionOverlay"])==4 and len(source["deadTreeOverlay"])==116 and len(source["deadTreeRailOverlay"])==35 and len(source["telegraphBeamOverlay"])==2 and len(source["saloonAnchorOverlay"])==5
+        assert z.read(base+"source-manifest.json")== (source_dir/"source-manifest.json").read_bytes()
+        assert source["mineRailJoinOverlay"]==[
+            {"position":[98,14,80],"before":"gravel","after":"stripped_spruce_log:axis=x"},
+            {"position":[98,15,80],"before":"air","after":"rail:shape=north_south"}]
+        assert source["mineRailJoinBand"]=={"column":[98,80],"before":[11,35],"after":[10,35]}
         assert z.read(base+"parts.tsv")== (source_dir/"parts.tsv").read_bytes()
         assert z.read(base+"palette.txt")== (source_dir/"palette.txt").read_bytes()
         assert z.read(base+"integration.json")== (source_dir/"integration.json").read_bytes()

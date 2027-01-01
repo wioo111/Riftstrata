@@ -1611,6 +1611,7 @@
   "riftstrata.wayfinding.menu.queued": "Village survey queued; no verified chart · %s.",
   "riftstrata.wayfinding.menu.interval": "No verified chart; village survey interval. Check later · %s.",
   "riftstrata.wayfinding.menu.unknown": "No verified chart; look for physical signs · %s.",
+  "riftstrata.wayfinding.menu.continue_local": "No trail? Ask in another village.",
   "riftstrata.wayfinding.menu.reopen_required": "Old %s chart invalid. Close and reopen to review any new chart.",
   "riftstrata.wayfinding.menu.reopen_closed": "Old %s chart needs checking. Reopen trades to review any new chart.",
   "riftstrata.wayfinding.menu.refreshed": "Updated %s chart. Check its marker again."

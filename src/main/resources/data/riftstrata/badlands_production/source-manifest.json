@@ -1,7 +1,7 @@
 {
   "artGridSHA": "18bae6361712ba973602e7cc36f1fea9be4f630f14c2be110b0f4ac3f37b65b6",
   "artPaletteSHA": "4555d97c5ed7580638ae7a2b3a5e5d925f0a1a6d7dc8a752e4631b58d5135b84",
-  "columnMaskSHA": "6fb822bb10907897cdb2d7ab5058f46a1a1b7cd21a14a259c9a9db84b85d94eb",
+  "columnMaskSHA": "a419f8f78ee8569130d795547b84d62f12fdaa412637d7e030823508a01a784b",
   "columns": 50176,
   "deadTreeOverlay": [
     {
@@ -1366,9 +1366,43 @@
       ]
     }
   ],
-  "gridSHA": "c1bee2d5db13065260b0b0f6a6f3aacf21b3e90dd290c179b7c83e7c5d7b607f",
-  "hiddenBasalSolidRows": 2019931,
+  "gridSHA": "918dc9a1354cdb5eb10cb0f5e33516f37cef2e2e62995ff5282e31e6906b3943",
+  "hiddenBasalSolidRows": 2019930,
   "integrationSHA": "2a64944d938effa58fcb71ddb104d1e38ab4624a6b10fc1260dad9716e06a17e",
+  "mineRailJoinBand": {
+    "after": [
+      10,
+      35
+    ],
+    "before": [
+      11,
+      35
+    ],
+    "column": [
+      98,
+      80
+    ]
+  },
+  "mineRailJoinOverlay": [
+    {
+      "after": "stripped_spruce_log:axis=x",
+      "before": "gravel",
+      "position": [
+        98,
+        14,
+        80
+      ]
+    },
+    {
+      "after": "rail:shape=north_south",
+      "before": "air",
+      "position": [
+        98,
+        15,
+        80
+      ]
+    }
+  ],
   "paletteSHA": "97015f11fdde405afea1f0669d7d68035173f70a0a617b25e45302c77946b665",
   "parts": 127,
   "partsSHA": {
@@ -1389,7 +1423,7 @@
     "parts/014.bin.gz": "48cc1cc53ea812afcf478a64f0376f322266feb351e53855acd06748691d341e",
     "parts/015.bin.gz": "ef8b427d444638da8c7d437a05986260c9bee7809bef70ba972880293c50298a",
     "parts/016.bin.gz": "e33dd6f267cf52ca0911df5f1dcdab0ec2f23618d44d262c1fb978be1c428790",
-    "parts/017.bin.gz": "6e48b497670cb8e2dd3e36604a8332fff1d7ff7d41f9a38da85be28fba9b3639",
+    "parts/017.bin.gz": "ee7e0dbc48613c3f330c9a69cf2d9525f01a6cb07283eadaf6fa2281244cc12b",
     "parts/018.bin.gz": "99e72e80cc402e391c00aa59e0ee83f091f8bb159b157bd54323c0cea1e183df",
     "parts/019.bin.gz": "48cc1cc53ea812afcf478a64f0376f322266feb351e53855acd06748691d341e",
     "parts/020.bin.gz": "48cc1cc53ea812afcf478a64f0376f322266feb351e53855acd06748691d341e",
@@ -2160,7 +2194,7 @@
       ]
     }
   ],
-  "sourceSolids": 2361614,
+  "sourceSolids": 2361615,
   "telegraphBeamOverlay": [
     {
       "after": "stripped_spruce_log:axis=x",
@@ -2181,5 +2215,5 @@
       ]
     }
   ],
-  "visibleOrTypedSolids": 341683
+  "visibleOrTypedSolids": 341685
 }

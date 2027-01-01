@@ -1635,6 +1635,10 @@
     "暂无可信图；可先沿实物找 · %s。",
     "No verified chart; look for physical signs · %s."
   ],
+  "riftstrata.wayfinding.menu.continue_local": [
+    "没找到踪迹，就去邻村问问。",
+    "No trail? Ask in another village."
+  ],
   "riftstrata.wayfinding.menu.reopen_required": [
     "旧%s地图已失效；关闭重开，若有新图请核对。",
     "Old %s chart invalid. Close and reopen to review any new chart."

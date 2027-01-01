@@ -76,6 +76,12 @@ public final class OceanDistrictLayout {
         var original=specs(center,root,sign,upper);if(quarter==Rotation.NONE)return original;
         return original.stream().map(s->new Spec(s.role(),s.asset(),center.offset(rotate(s.pos().subtract(center),quarter)),s.rotation().getRotated(quarter),s.upper())).toList();
     }
+    /** Fresh shaft assets only; retain the old full and legacy exact rosters for stored starts.
+     * A city uses one coherent version; no mixed asset roster is considered complete. */
+    private static List<Spec> freshSpecs(BlockPos center,String root,int sign,int upper,Rotation quarter){
+        return specs(center,root,sign,upper,quarter).stream().map(s->s.role()!=SHAFT?s:
+            new Spec(s.role(),new ResourceLocation("riftstrata",s.asset().getPath()+"_v2"),s.pos(),s.rotation(),s.upper())).toList();
+    }
     static BlockPos rotate(BlockPos offset,Rotation turn){return StructureTemplate.transform(offset,Mirror.NONE,turn,BlockPos.ZERO);}
     static BlockPos centerOf(BlockPos rootPos,Rotation quarter){return rootPos.offset(rotate(new BlockPos(15,0,14),quarter));}
     static Optional<List<MarineAdaptivePiece>> build(Structure.GenerationContext c,BlockPos center,String root,int sign,int upper){
@@ -83,7 +89,7 @@ public final class OceanDistrictLayout {
     }
     static Optional<List<MarineAdaptivePiece>> build(Structure.GenerationContext c,BlockPos center,String root,int sign,int upper,Rotation quarter){
         var pieces=new ArrayList<MarineAdaptivePiece>(62);
-        for(var s:specs(center,root,sign,upper,quarter)){
+        for(var s:freshSpecs(center,root,sign,upper,quarter)){
             var p=MarineAdaptivePiece.create(c,s.role(),s.asset(),s.pos(),s.rotation(),s.upper());if(p.isEmpty())return Optional.empty();pieces.add(p.get());
         }
         return Optional.of(List.copyOf(pieces));
@@ -92,8 +98,8 @@ public final class OceanDistrictLayout {
         if(start==null||!start.isValid()||start.getStructure().getClass()!=AbyssTrench.class||start.getPieces().size()!=62||!(start.getPieces().get(0) instanceof MarineAdaptivePiece first)||!first.validMarine()||first.role()!=ROOT||first.rootKey()!=start.getChunkPos().toLong())return false;
         ChunkPos root=start.getChunkPos();var quarter=first.getRotation();BlockPos center=centerOf(first.getPosition(),quarter);
         if(center.getX()!=root.getMiddleBlockX()||center.getZ()!=root.getMiddleBlockZ())return false;
-        for(int sign:new int[]{-1,1})for(boolean full:new boolean[]{true,false}){
-            if(!full&&quarter!=Rotation.NONE)continue;var expected=full?specs(center,first.asset().getPath(),sign,first.upperTop(),quarter):legacySpecs(center,first.asset().getPath(),sign,first.upperTop());boolean ok=true;
+        for(int sign:new int[]{-1,1})for(int version:new int[]{2,1,0}){
+            if(version==0&&quarter!=Rotation.NONE)continue;var expected=version==2?freshSpecs(center,first.asset().getPath(),sign,first.upperTop(),quarter):version==1?specs(center,first.asset().getPath(),sign,first.upperTop(),quarter):legacySpecs(center,first.asset().getPath(),sign,first.upperTop());boolean ok=true;
             for(int i=0;i<62;i++){
                 var s=expected.get(i);
                 if(!(start.getPieces().get(i) instanceof MarineAdaptivePiece p)||!p.validMarine()||p.rootKey()!=root.toLong()||p.role()!=s.role()||!p.asset().equals(s.asset())||!p.getPosition().equals(s.pos())||p.getRotation()!=s.rotation()||(i==0&&p.upperTop()!=s.upper())){ok=false;break;}
@@ -109,7 +115,7 @@ public final class OceanDistrictLayout {
         for(int i=0;i<62;i++){var d=MarineAdaptivePiece.decodeStored(root,children.getCompound(i));if(d.isEmpty())return false;decoded.add(d.get());}
         var first=decoded.get(0);if(first.role()!=ROOT)return false;var quarter=first.rotation();
         var center=centerOf(first.pos(),quarter);if(center.getX()!=root.getMiddleBlockX()||center.getZ()!=root.getMiddleBlockZ())return false;
-        for(int sign:new int[]{-1,1})for(boolean full:new boolean[]{true,false}){if(!full&&quarter!=Rotation.NONE)continue;var expected=full?specs(center,first.asset().getPath(),sign,first.upper(),quarter):legacySpecs(center,first.asset().getPath(),sign,first.upper());boolean ok=true;
+        for(int sign:new int[]{-1,1})for(int version:new int[]{2,1,0}){if(version==0&&quarter!=Rotation.NONE)continue;var expected=version==2?freshSpecs(center,first.asset().getPath(),sign,first.upper(),quarter):version==1?specs(center,first.asset().getPath(),sign,first.upper(),quarter):legacySpecs(center,first.asset().getPath(),sign,first.upper());boolean ok=true;
             for(int i=0;i<62;i++){var a=decoded.get(i);var b=expected.get(i);if(a.role()!=b.role()||!a.asset().equals(b.asset())||!a.pos().equals(b.pos())||a.rotation()!=b.rotation()||(i==0&&a.upper()!=b.upper())){ok=false;break;}}
             if(ok)return true;
         }

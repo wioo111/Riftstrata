@@ -7,6 +7,7 @@ from badlands_telegraph_overlay import apply_telegraph_beam
 from badlands_saloon_anchor_overlay import apply_saloon_anchor,SALOON_ANCHOR
 from badlands_rear_kitchen_art_overlay import apply_rear_kitchen,REAR_KITCHEN
 from badlands_saloon_guest_access_overlay import apply_guest_access,GUEST_ACCESS
+from badlands_mine_rail_join_overlay import apply_mine_rail_join
 R=Path(__file__).resolve().parents[1]; A=R/'art/world/badlands'; O=R/'src/main/resources/data/riftstrata/badlands_production'
 sha=lambda b:hashlib.sha256(b).hexdigest()
 manifest={n:h for h,n in (line.split('  ',1) for line in (A/'SNAPSHOT.sha256').read_text().splitlines())}
@@ -19,10 +20,11 @@ raw,production_palette,overlay=apply_telegraph_beam(raw,production_palette,overl
 raw,production_palette,overlay=apply_saloon_anchor(raw,production_palette,overlay)
 raw,production_palette,overlay=apply_rear_kitchen(raw,production_palette,overlay)
 raw,production_palette,overlay=apply_guest_access(raw,production_palette,overlay)
+raw,production_palette,overlay=apply_mine_rail_join(raw,production_palette,overlay)
 palette=production_palette.decode().splitlines();assert palette[0]=='air' and len(palette)<65536
 assert len(raw)==224*224*112*2 and index['size']==[224,112,224]
 assert len(index['parts'])==127 and sum(len(v)-1 for v in index['route_support_blocks'].values())==102 and len(index['containers'])==26
-assert len(index['route_support_blocks'])==24 and len(index['areas'])==14
+assert len(index['route_support_blocks'])==24 and len(index['areas'])==15
 out={}; coverage=bytearray(len(raw)); occupied=0
 for i,p in enumerate(index['parts']):
  assert p['order']==i
@@ -37,7 +39,7 @@ for i,p in enumerate(index['parts']):
  count=sum(v!=0 for (v,) in struct.iter_unpack('<H',data)); assert count>0; occupied+=count
  out[name]=gzip.compress(bytes(data),compresslevel=9,mtime=0)
  assert gzip.decompress(out[name])==data
-assert occupied==BASE_SOLIDS+len(DOORS)+len(TREE_BRIDGES)+sum(b=='air'for b,a in SALOON_ANCHOR.values())+sum(b=='air'for b,a in REAR_KITCHEN.values())-len(GUEST_ACCESS)
+assert occupied==BASE_SOLIDS+len(DOORS)+len(TREE_BRIDGES)+sum(b=='air'for b,a in SALOON_ANCHOR.values())+sum(b=='air'for b,a in REAR_KITCHEN.values())-len(GUEST_ACCESS)+1
 assert all(flag or raw[i]==0 for i,flag in enumerate(coverage)), 'omitted nonzero source byte'
 rows=['# order\tx\ty\tz\tdx\tdy\tdz']
 rows += ['\t'.join(map(str,[p['order'],*p['origin'],*p['size']])) for p in index['parts']]

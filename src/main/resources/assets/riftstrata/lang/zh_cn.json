@@ -1611,6 +1611,7 @@
   "riftstrata.wayfinding.menu.queued": "村庄勘查已排队；暂无可信图 · %s。",
   "riftstrata.wayfinding.menu.interval": "暂无可信图；村庄仍在勘查间隔，稍后再看 · %s。",
   "riftstrata.wayfinding.menu.unknown": "暂无可信图；可先沿实物找 · %s。",
+  "riftstrata.wayfinding.menu.continue_local": "没找到踪迹，就去邻村问问。",
   "riftstrata.wayfinding.menu.reopen_required": "旧%s地图已失效；关闭重开，若有新图请核对。",
   "riftstrata.wayfinding.menu.reopen_closed": "旧%s地图需复核；重新打开交易，查看可信新图。",
   "riftstrata.wayfinding.menu.refreshed": "已更新%s地图；请重新核对地图标记。"

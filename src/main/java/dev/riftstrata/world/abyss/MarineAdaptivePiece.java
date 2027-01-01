@@ -177,7 +177,7 @@ public final class MarineAdaptivePiece extends PoolElementStructurePiece {
         return switch(r){
             case ROOT->Set.of("abyss/trench_living_route","abyss/thermal_living_route","abyss/trench_living_wreck_pocket_route").contains(p);
             case BODY->p.matches("abyss/district/body_(archive|market|foundry|ossuary|relay)(_full)?");
-            case SHAFT->p.equals("abyss/district/shaft_up")||p.equals("abyss/district/shaft_down");
+            case SHAFT->p.equals("abyss/district/shaft_up")||p.equals("abyss/district/shaft_down")||p.equals("abyss/district/shaft_up_v2")||p.equals("abyss/district/shaft_down_v2");
             case GALLERY->p.equals("abyss/district/gallery")||p.matches("abyss/district/gallery_(18|24|26|32|35|56|58|62|64|74|80)");
             case TURN->p.matches("abyss/district/turn_(ws|wn|sw|se|es|en|ne|nw)(_full)?");
             case MARKER->p.equals("abyss/district/marker")||p.equals("abyss/district/marker_full");

@@ -1639,6 +1639,10 @@
     "没找到踪迹，就去邻村问问。",
     "No trail? Ask in another village."
   ],
+  "riftstrata.wayfinding.menu.origin_moved": [
+    "制图师挪了位置，重新交谈可再查。",
+    "The cartographer moved. Reopen trades to check again."
+  ],
   "riftstrata.wayfinding.menu.reopen_required": [
     "旧%s地图已失效；关闭重开，若有新图请核对。",
     "Old %s chart invalid. Close and reopen to review any new chart."

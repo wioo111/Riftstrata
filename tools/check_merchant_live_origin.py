@@ -54,8 +54,19 @@ def audit(s):
     assert not any(x in live for x in ('getChunk(','setPos(','teleport','requestMerchant(','setNoAi(','getPlayer'))
     for n in ('currentCheckoutOrigin','refreshOpenOffers'):
         body=method(s,n)
-        assert body.count('!merchantOriginStillLocal(level,merchant,watch.origin)')==1
         if n=='refreshOpenOffers':
+            # R116: exact passive branch only, then retain the original historical inverse.
+            pause = '        if(!merchantOriginStillLocal(level,merchant,watch.origin)){\n            // No economic operation outside the original radius. A still\n            // valid idle menu may retain only its bounded passive status;\n            // do not evaluate ready charts or hand off any recovery.\n            // The original opened list is weakly retained for passive checks.\n            // Do not call a live getOffers() outside the original radius:\n            // vanilla can lazily create a list. Current authority is rechecked\n            // by the original strict branch if the merchant returns.\n            var saved=watch.openedOffers==null?null:watch.openedOffers.get();\n            if(!idlePayments(menu)||!merchantOriginPauseShell(level,merchant,watch.origin)\n                    ||saved==null||!plainRows(saved)||!unchangedPrefix(saved,watch.prefix)\n                    ||saved.size()>=MAX_NATIVE_ROWS\n                    ||!roomForLateMap(merchant,watch.tier,offeredTargets(saved))&&!hasRouteRow(saved)){\n                clearRouteStatus(player,watch);return;\n            }\n            var notice=menuStatus("origin_moved");\n            if(watch.statusSession!=0&&MerchantRouteStatusNetwork.present(player)){\n                if(!notice.equals(watch.lastStatus)){\n                    MerchantRouteStatusNetwork.send(player,watch.menuId,watch.statusSession,notice);\n                    watch.lastStatus=notice;watch.repeatInitialStatus=false;\n                }\n            }else if(!watch.originPauseNoticeSent){\n                player.displayClientMessage(notice,true);watch.originPauseNoticeSent=true;\n            }\n            // Same watch, same queue capacity/expiry. If the merchant returns\n            // within the original radius the ordinary refresh may resume.\n            queue.openOffers.put(visitor,watch);\n            return;\n        }\n'
+            if pause in body:
+                assert body.count(pause)==1
+                body=body.replace(pause,'')
+                after='        if(menu.getOffers()!=merchant.getOffers()){clearRouteStatus(player,watch);return;}\n'
+                capture='        if(watch.openedOffers==null||watch.openedOffers.get()!=offers)watch.openedOffers=new java.lang.ref.WeakReference<>(offers);\n'
+                assert body.count(after)==body.count(capture)==1
+                body=body.replace(after,'').replace(capture,'')
+                anchor='                ||player.distanceToSqr(merchant)>64){clearRouteStatus(player,watch);return;}'
+                assert body.count(anchor)==1
+                body=body.replace(anchor,'                ||!merchantOriginStillLocal(level,merchant,watch.origin)\n                ||player.distanceToSqr(merchant)>64||menu.getOffers()!=merchant.getOffers()){clearRouteStatus(player,watch);return;}')
             hook='''        if(offers.size()<MAX_NATIVE_ROWS&&(roomForLateMap(merchant,watch.tier,offered)||hasRouteRow(offers))){
             queue.openOffers.put(visitor,watch);
             if(ready!=null)handoffForeignPending(level,queue,player,menu,merchant,watch,ready);
@@ -63,12 +74,17 @@ def audit(s):
             assert body.count(hook)==1 and s.count('handoffForeignPending(level,queue,player,menu,merchant,watch,ready)')==1
             assert body.index('if(!plainRows(offers)||!unchangedPrefix(offers,watch.prefix))')<body.index(hook)
             body=body.replace(hook,'        if(offers.size()<MAX_NATIVE_ROWS&&(roomForLateMap(merchant,watch.tier,offered)||hasRouteRow(offers)))queue.openOffers.put(visitor,watch);')
+        assert body.count('!merchantOriginStillLocal(level,merchant,watch.origin)')==1
         assert matches_baseline(n, body.replace('!merchantOriginStillLocal(level,merchant,watch.origin)',
                             '!merchant.blockPosition().equals(watch.origin)||!level.hasChunkAt(watch.origin)')), n
     for n in ('openOfferSession','beforeTrade','scheduleVisit','schedule','reservationCurrent','recoveryVisitOpen',
               'warm','readyCharts','routeStatus','updateRouteStatus','idlePayments','unchangedPrefix','appendReadyOffers'):
         body=method(s,n)
         if n=='openOfferSession':
+            capture='        var openedOffers=merchant.getOffers();\n        watch.prefix=List.copyOf(openedOffers);\n        watch.openedOffers=new java.lang.ref.WeakReference<>(openedOffers);'
+            if capture in body:
+                assert body.count(capture)==1
+                body=body.replace(capture,'        watch.prefix=List.copyOf(merchant.getOffers());')
             claim='        claimWarmBatch(level,queue,player,menu,watch);\n'
             assert body.count(claim)==1 and s.count('claimWarmBatch(level,queue,player,menu,watch)')==1
             assert body.index('watch.prefix=List.copyOf(merchant.getOffers());')<body.index(claim)
@@ -96,7 +112,12 @@ def audit(s):
             assert body.count(hook)==1 and body.index(hook)<body.index('Wayfinding.requestMerchant(level,job.origin,next')
             body=body.replace(hook,'')
         assert matches_baseline(n, body),n
-    requires(method(s,'openOfferSession'),'!merchant.blockPosition().equals(watch.origin)',
+    opened=method(s,'openOfferSession')
+    capture='        var openedOffers=merchant.getOffers();\n        watch.prefix=List.copyOf(openedOffers);\n        watch.openedOffers=new java.lang.ref.WeakReference<>(openedOffers);'
+    if capture in opened:
+        assert opened.count(capture)==1
+        opened=opened.replace(capture,'        watch.prefix=List.copyOf(merchant.getOffers());')
+    requires(opened,'!merchant.blockPosition().equals(watch.origin)',
              'watch.recoveryMenu=new java.lang.ref.WeakReference<>(menu)','watch.prefix=List.copyOf(merchant.getOffers())')
     requires(method(s,'currentCheckoutOrigin'),'return watch.origin;')
     requires(method(s,'recoveryVisitOpen'),'recovery.origin().equals(currentCheckoutOrigin(level,visitor,menu))')

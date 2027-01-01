@@ -104,6 +104,8 @@ public final class VillageWaypointTrades {
         long statusSession;
         Component lastStatus;
         boolean repeatInitialStatus;
+        boolean originPauseNoticeSent; // legacy peer, at most one hint per original opening
+        @javax.annotation.Nullable java.lang.ref.WeakReference<MerchantOffers> openedOffers;
         List<MerchantOffer> prefix=List.of();
         final Map<ResourceLocation,Wayfinding.MerchantForeignPending> foreignPending=new LinkedHashMap<>();
         @javax.annotation.Nullable ResourceLocation handoffTarget;
@@ -149,6 +151,21 @@ public final class VillageWaypointTrades {
         if(merchant.level()!=level||!merchant.isAlive()||merchant.isBaby())return false;
         var current=merchant.blockPosition();
         return regionOf(current)==regionOf(origin)&&origin.distSqr(current)<=OPEN_ORIGIN_DRIFT_SQR
+                &&!level.isOutsideBuildHeight(origin)&&!level.isOutsideBuildHeight(current)
+                &&level.getWorldBorder().isWithinBounds(origin)&&level.getWorldBorder().isWithinBounds(current)
+                &&level.hasChunkAt(origin)&&level.hasChunkAt(current);
+    }
+
+
+    /** A passive pause for one nearby ledge shell only: never checkout,
+     * author a map, redirect work or rebind the immutable opening origin.
+     * This is block displacement, not a claim about the actual terrain. */
+    private static boolean merchantOriginPauseShell(ServerLevel level,AbstractVillager merchant,BlockPos origin){
+        if(merchant.level()!=level||!merchant.isAlive()||merchant.isBaby())return false;
+        var current=merchant.blockPosition();
+        long dy=(long)current.getY()-origin.getY();
+        return Math.abs(dy)<=1&&horizontalDistance(origin,current)<=OPEN_ORIGIN_DRIFT_SQR
+                &&regionOf(current)==regionOf(origin)
                 &&!level.isOutsideBuildHeight(origin)&&!level.isOutsideBuildHeight(current)
                 &&level.getWorldBorder().isWithinBounds(origin)&&level.getWorldBorder().isWithinBounds(current)
                 &&level.hasChunkAt(origin)&&level.hasChunkAt(current);
@@ -646,7 +663,9 @@ public final class VillageWaypointTrades {
         }
         watch.menuId=menu.containerId;
         watch.recoveryMenu=new java.lang.ref.WeakReference<>(menu);
-        watch.prefix=List.copyOf(merchant.getOffers());
+        var openedOffers=merchant.getOffers();
+        watch.prefix=List.copyOf(openedOffers);
+        watch.openedOffers=new java.lang.ref.WeakReference<>(openedOffers);
         claimWarmBatch(level,queue,player,menu,watch);
         if(merchant instanceof Villager villager){
             watch.reputation=villager.getPlayerReputation(player);
@@ -726,12 +745,42 @@ public final class VillageWaypointTrades {
                 ||watch.recoveryMenu==null||watch.recoveryMenu.get()!=menu
                 ||!(level.getEntity(watch.merchant) instanceof AbstractVillager merchant)||!merchant.isAlive()||merchant.isBaby()
                 ||merchant.getTradingPlayer()!=player||!menu.stillValid(player)||merchantTier(merchant)!=watch.tier
-                ||!merchantOriginStillLocal(level,merchant,watch.origin)
-                ||player.distanceToSqr(merchant)>64||menu.getOffers()!=merchant.getOffers()){clearRouteStatus(player,watch);return;}
+                ||player.distanceToSqr(merchant)>64){clearRouteStatus(player,watch);return;}
+        if(!merchantOriginStillLocal(level,merchant,watch.origin)){
+            // No economic operation outside the original radius. A still
+            // valid idle menu may retain only its bounded passive status;
+            // do not evaluate ready charts or hand off any recovery.
+            // The original opened list is weakly retained for passive checks.
+            // Do not call a live getOffers() outside the original radius:
+            // vanilla can lazily create a list. Current authority is rechecked
+            // by the original strict branch if the merchant returns.
+            var saved=watch.openedOffers==null?null:watch.openedOffers.get();
+            if(!idlePayments(menu)||!merchantOriginPauseShell(level,merchant,watch.origin)
+                    ||saved==null||!plainRows(saved)||!unchangedPrefix(saved,watch.prefix)
+                    ||saved.size()>=MAX_NATIVE_ROWS
+                    ||!roomForLateMap(merchant,watch.tier,offeredTargets(saved))&&!hasRouteRow(saved)){
+                clearRouteStatus(player,watch);return;
+            }
+            var notice=menuStatus("origin_moved");
+            if(watch.statusSession!=0&&MerchantRouteStatusNetwork.present(player)){
+                if(!notice.equals(watch.lastStatus)){
+                    MerchantRouteStatusNetwork.send(player,watch.menuId,watch.statusSession,notice);
+                    watch.lastStatus=notice;watch.repeatInitialStatus=false;
+                }
+            }else if(!watch.originPauseNoticeSent){
+                player.displayClientMessage(notice,true);watch.originPauseNoticeSent=true;
+            }
+            // Same watch, same queue capacity/expiry. If the merchant returns
+            // within the original radius the ordinary refresh may resume.
+            queue.openOffers.put(visitor,watch);
+            return;
+        }
+        if(menu.getOffers()!=merchant.getOffers()){clearRouteStatus(player,watch);return;}
         var offers=merchant.getOffers();
         // Structural changes by leveling or another mod require ordinary reopen.
         // Same-object native uses/demand/price changes are left intact and sent.
         if(!plainRows(offers)||!unchangedPrefix(offers,watch.prefix)){clearRouteStatus(player,watch);return;}
+        if(watch.openedOffers==null||watch.openedOffers.get()!=offers)watch.openedOffers=new java.lang.ref.WeakReference<>(offers);
         var offered=offeredTargets(offers);
         List<VillageWayfinding.MerchantChart> ready=null;
         if(idlePayments(menu)){
@@ -795,6 +844,7 @@ public final class VillageWaypointTrades {
         return switch(state){
             case "survey_only" -> Component.translatableWithFallback(MENU_STATUS+state,"%1$s survey chart. Entrance unverified · %2$s.",args);
             case "reopen_required" -> Component.translatableWithFallback(MENU_STATUS+state,"Old %s chart invalid. Close and reopen to review any new chart.",args);
+            case "origin_moved" -> Component.translatableWithFallback(MENU_STATUS+state,"The cartographer moved. Reopen trades to check again.",args);
             case "reopen_closed" -> Component.translatableWithFallback(MENU_STATUS+state,"Old %s chart needs checking. Reopen trades to review any new chart.",args);
             case "refreshed" -> Component.translatableWithFallback(MENU_STATUS+state,"Updated %s chart. Check its marker again.",args);
             case "continue_local" -> Component.translatableWithFallback(MENU_STATUS+state,"No trail? Ask in another village.",args);

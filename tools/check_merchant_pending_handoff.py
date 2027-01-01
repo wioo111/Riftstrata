@@ -58,6 +58,18 @@ def audit(v,w):
  for n,o in patches:
   assert x.count(n)==1,n
   x=x.replace(n,o)
+ # Exact later 9ae0791a8c6441f26a55eab959172db7970f18fde555610f1ce9cdfe36532fc6 survey fairness changes.
+ # Both must match completely, once. Retain the original full R96 inverse
+ # digest for every remaining byte; an absent/modified fairness hunk fails.
+ fairness_patches=(
+  ('            if(level.getGameTime()-scan.startedTick()>=(scan.planningStarted?1200:120)){\n                job.unresolvedSurvey=true;\n                // A completed absence whose plan never entered the worker is\n                // one unresolved candidate, not an outstanding I/O timeout.\n                // Retire this exact slot at its original deadline; never\n                // extend it, publish an answer from it, or restart the slot.\n                boolean missedPlanSlot=scan.expiredPlanWait();\n                job.detachAbyssScan();\n                return !missedPlanSlot||distantComplete(job,job.step-1-localCount);\n            }\n',
+   '            if(level.getGameTime()-scan.startedTick()>=(scan.planningStarted?1200:120)){\n                job.unresolvedSurvey=true;\n                job.detachAbyssScan();\n                return true;\n            }\n'),
+  ('    /** First-ready admission within the existing bounded roster; never enqueue\n     * a native task or inspect world data here. A true return is only permission\n     * to attempt the original guarded submission, not proof of target validity. */\n    static boolean planTurn(ServerLevel level,WayfindingTargets.AbyssScan request){\n        var state=LEVELS.get(level);\n        if(state==null||!surveyReady||state.surveyEpoch!=SURVEY_EPOCH.get()\n                ||!state.abyssInFlight.contains(request))return false;\n        long now=level.getGameTime();\n        WayfindingTargets.AbyssScan first=null;\n        for(var scan:state.abyssInFlight){\n            // Detached/completed native tasks retain their old ownership until\n            // reclaimable. Only attached, ready and currently eligible waiters\n            // can arbitrate a new submission. Ties retain insertion order.\n            if(!scan.readyPlanWait()||scan.nextPlanAttemptTick>now||now-scan.startedTick()>=120)continue;\n            if(first==null||scan.planReadyTick<first.planReadyTick)first=scan;\n        }\n        return first==request;\n    }\n\n',
+   ''),
+ )
+ for n,o in fairness_patches:
+  assert x.count(n)==1,n
+  x=x.replace(n,o,1)
  assert hashlib.sha256(x.encode('utf-8')).hexdigest()==BASELINE_SHA256
 audit(v,w)
 # Source negative mutations preserve all other source bytes.
@@ -107,4 +119,11 @@ for a,b in [('cached.completionIdentity()==observed.completionIdentity()','true'
  try:audit(v,w.replace(a,b,1))
  except AssertionError:pass
  else:raise AssertionError(a)
-print(json.dumps(dict(status='PASS_SOURCE_ONLY',finiteCases=cases,sourceMutantsRejected=len(mut)+4,exactIdentityControls=True,actualNative=False,actualCompile=False),sort_keys=True))
+# Negative controls for the exact fairness inverse, plus an unchanged-region mutation.
+fair_mutations=[('boolean missedPlanSlot=scan.expiredPlanWait();', 'boolean missedPlanSlot=true;'), ('return !missedPlanSlot||distantComplete(job,job.step-1-localCount);', 'return true;'), ('scan.nextPlanAttemptTick>now', 'scan.nextPlanAttemptTick<now'), ('now-scan.startedTick()>=120', 'now-scan.startedTick()>=121'), ('scan.planReadyTick<first.planReadyTick', 'scan.planReadyTick<=first.planReadyTick'), ('return first==request;', 'return true;'), ('private static boolean distantComplete(Job job, int distant) {', 'private static boolean distantComplete(Job job, int distant) { /* unexpected */')]
+for a,b in fair_mutations:
+ assert w.count(a)==1,a
+ try:audit(v,w.replace(a,b,1))
+ except AssertionError:pass
+ else:raise AssertionError(a)
+print(json.dumps(dict(status='PASS_SOURCE_ONLY',finiteCases=cases,sourceMutantsRejected=len(mut)+4+len(fair_mutations),exactIdentityControls=True,actualNative=False,actualCompile=False),sort_keys=True))

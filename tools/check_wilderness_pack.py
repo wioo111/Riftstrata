@@ -60,9 +60,16 @@ def check(jar):
         assert structure["type"]=="riftstrata:badlands_production_town" and structure["terrain_adaptation"]=="none"
         assert not any(k in structure for k in ("start_pool","size","max_distance_from_center","project_start_to_heightmap"))
         base=main+"badlands_production/"
-        source=json.loads(z.read(base+"source-manifest.json"))
+        source_bytes=z.read(base+"source-manifest.json")
+        source=json.loads(source_bytes)
+        stations=hashlib.sha256(source_bytes).hexdigest()=="df0900ed279a54c2444889add0763011364899cd5e441d71cb2fe6e2590f522d"
+        if stations:
+            from badlands_mine_station_overlay import STATION_CHANGES
+            assert source["mineStationOverlay"]==[dict(position=list(q),before=b,after=a) for q,(b,a) in STATION_CHANGES.items()]
+        else:
+            assert "mineStationOverlay" not in source
         source_dir=Path(__file__).resolve().parents[1]/"src/main/resources/data/riftstrata/badlands_production"
-        assert len(source["partsSHA"])==source["parts"]==127 and source["sourceSolids"]==2361615 and len(source["saloonGuestAccessOverlay"])==4 and all(row["after"]=="air"for row in source["saloonGuestAccessOverlay"]) and len(source["rearKitchenArtOverlay"])==57 and sum(row["before"]=="air" for row in source["rearKitchenArtOverlay"])==5 and len(source["productionOverlay"])==4 and len(source["deadTreeOverlay"])==116 and len(source["deadTreeRailOverlay"])==35 and len(source["telegraphBeamOverlay"])==2 and len(source["saloonAnchorOverlay"])==5
+        assert len(source["partsSHA"])==source["parts"]==127 and source["sourceSolids"]==(2361619 if stations else 2361615) and len(source["saloonGuestAccessOverlay"])==4 and all(row["after"]=="air"for row in source["saloonGuestAccessOverlay"]) and len(source["rearKitchenArtOverlay"])==57 and sum(row["before"]=="air" for row in source["rearKitchenArtOverlay"])==5 and len(source["productionOverlay"])==4 and len(source["deadTreeOverlay"])==116 and len(source["deadTreeRailOverlay"])==35 and len(source["telegraphBeamOverlay"])==2 and len(source["saloonAnchorOverlay"])==5
         assert z.read(base+"source-manifest.json")== (source_dir/"source-manifest.json").read_bytes()
         assert source["mineRailJoinOverlay"]==[
             {"position":[98,14,80],"before":"gravel","after":"stripped_spruce_log:axis=x"},

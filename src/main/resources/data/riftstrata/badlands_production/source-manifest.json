@@ -2,7 +2,7 @@
   "artGridSHA": "18bae6361712ba973602e7cc36f1fea9be4f630f14c2be110b0f4ac3f37b65b6",
   "artIntegrationSHA": "2a64944d938effa58fcb71ddb104d1e38ab4624a6b10fc1260dad9716e06a17e",
   "artPaletteSHA": "4555d97c5ed7580638ae7a2b3a5e5d925f0a1a6d7dc8a752e4631b58d5135b84",
-  "columnMaskSHA": "e00d923d13077e157b01d71209bc50dd26299656802c780869339961cfa0311d",
+  "columnMaskSHA": "334669404c82bebd297824239a30aa8d19ae752ad35df7971b6121cf2a5aa8f2",
   "columns": 50176,
   "deadTreeOverlay": [
     {
@@ -1367,7 +1367,7 @@
       ]
     }
   ],
-  "gridSHA": "49776cb3c5a5b43d738366233ee5af75c29505e8a5adef41b13f86352f86a14c",
+  "gridSHA": "33eb53cd7330738b654b19534f5c975b3701502a967d696806d7e7392293ab94",
   "guardSlotOverlay": {
     "after": [
       104,
@@ -1416,6 +1416,62 @@
         98,
         15,
         80
+      ]
+    }
+  ],
+  "mineStationOverlay": [
+    {
+      "after": "powered_rail:shape=north_south,powered=false",
+      "before": "rail:shape=north_south",
+      "position": [
+        109,
+        15,
+        49
+      ]
+    },
+    {
+      "after": "stripped_spruce_log:axis=x",
+      "before": "air",
+      "position": [
+        109,
+        15,
+        48
+      ]
+    },
+    {
+      "after": "stone_button:face=floor,facing=south,powered=false",
+      "before": "air",
+      "position": [
+        109,
+        16,
+        48
+      ]
+    },
+    {
+      "after": "powered_rail:shape=north_south,powered=false",
+      "before": "rail:shape=north_south",
+      "position": [
+        98,
+        25,
+        105
+      ]
+    },
+    {
+      "after": "stripped_spruce_log:axis=x",
+      "before": "air",
+      "position": [
+        98,
+        25,
+        106
+      ]
+    },
+    {
+      "after": "stone_button:face=floor,facing=north,powered=false",
+      "before": "air",
+      "position": [
+        98,
+        26,
+        106
       ]
     }
   ],
@@ -1794,7 +1850,7 @@
       ]
     }
   ],
-  "paletteSHA": "8b85771d6ad9f93f8071cefac14bf0324944bd08e8783e0a196d25a391e0a5b2",
+  "paletteSHA": "2a08dc908bc462e7b3712c93c907ec39387c0611a9004c1785865a9d0873edb9",
   "parts": 127,
   "partsSHA": {
     "parts/000.bin.gz": "48cc1cc53ea812afcf478a64f0376f322266feb351e53855acd06748691d341e",
@@ -1807,7 +1863,7 @@
     "parts/007.bin.gz": "48cc1cc53ea812afcf478a64f0376f322266feb351e53855acd06748691d341e",
     "parts/008.bin.gz": "0e0e6fb4fe23a12e99cd50b87c5e5b2f337bd007173762fdeeae20cf3cbb6e36",
     "parts/009.bin.gz": "f0cbb2e24b03ed969131757583992e9afd35910f8abb3609748d0b62e490021a",
-    "parts/010.bin.gz": "a00f896416360c5f828b2062caa90ce7cfe93e52a5821cc240f7415cf2e10346",
+    "parts/010.bin.gz": "911edd62443819c8bc8f22d64556c7d2c7b04733b2f8f72b412709f1db48b690",
     "parts/011.bin.gz": "c9d6fe86dd5b4c602edab49988ef5d9ffb3001641f47d11d6769ea9786ff2b20",
     "parts/012.bin.gz": "244e48ade5762d567e1551fd969ea5a261e67cc318bb5a4e3787a8276c548d5a",
     "parts/013.bin.gz": "48cc1cc53ea812afcf478a64f0376f322266feb351e53855acd06748691d341e",
@@ -1821,7 +1877,7 @@
     "parts/021.bin.gz": "48cc1cc53ea812afcf478a64f0376f322266feb351e53855acd06748691d341e",
     "parts/022.bin.gz": "48cc1cc53ea812afcf478a64f0376f322266feb351e53855acd06748691d341e",
     "parts/023.bin.gz": "932f9d4a7d8b88c0825025417c8635180d8fc68421c1989d2dcf9b4cf5e18ea8",
-    "parts/024.bin.gz": "151b7aeff11b803be0b740a73d1eb26a5a22abae6ecc17b0d926337cac80fcf1",
+    "parts/024.bin.gz": "6377cf1c4407c270f0f9e25251b11d9b6cc6be5ef1904af6f5109bbb2d12b5ba",
     "parts/025.bin.gz": "ff8c965ba7b581e209eaaeb28d72615507854b2a0b7c5e15c2583e36d6fd3805",
     "parts/026.bin.gz": "48cc1cc53ea812afcf478a64f0376f322266feb351e53855acd06748691d341e",
     "parts/027.bin.gz": "48cc1cc53ea812afcf478a64f0376f322266feb351e53855acd06748691d341e",
@@ -2585,7 +2641,7 @@
       ]
     }
   ],
-  "sourceSolids": 2361615,
+  "sourceSolids": 2361619,
   "telegraphBeamOverlay": [
     {
       "after": "stripped_spruce_log:axis=x",
@@ -2606,5 +2662,5 @@
       ]
     }
   ],
-  "visibleOrTypedSolids": 341704
+  "visibleOrTypedSolids": 341708
 }

@@ -49,6 +49,7 @@ def all_allowed(mask,r):
 def derive(root,jar,*,candidate_sha256=None):
  palette_sha=SOURCE_PALETTE
  guard_profile=False
+ station_profile=False
  manifest_sha, grid_sha, integration_sha, areas, jar_sha = SOURCE_MANIFEST,SOURCE_GRID,SOURCE_INTEGRATION,14,OFFICIAL
  if candidate_sha256 is not None:
   assert len(candidate_sha256)==64 and all(c in '0123456789abcdef' for c in candidate_sha256)
@@ -71,6 +72,14 @@ def derive(root,jar,*,candidate_sha256=None):
    integration_sha='f50177ae96c797a226785ccf4ccec8c8c6e4c88a518e2676b51a5fe281f706d9'
    palette_sha='8b85771d6ad9f93f8071cefac14bf0324944bd08e8783e0a196d25a391e0a5b2'
    grid_sha='49776cb3c5a5b43d738366233ee5af75c29505e8a5adef41b13f86352f86a14c'
+  # R131 adds only the two sealed station profiles; R3/R91/R96/R130 remain exact.
+  station_sha='df0900ed279a54c2444889add0763011364899cd5e441d71cb2fe6e2590f522d'
+  if sha((root/'src/main/resources'/PREFIX/'source-manifest.json').read_bytes())==station_sha:
+   guard_profile=station_profile=True
+   manifest_sha=station_sha
+   integration_sha='f50177ae96c797a226785ccf4ccec8c8c6e4c88a518e2676b51a5fe281f706d9'
+   palette_sha='2a08dc908bc462e7b3712c93c907ec39387c0611a9004c1785865a9d0873edb9'
+   grid_sha='33eb53cd7330738b654b19534f5c975b3701502a967d696806d7e7392293ab94'
   areas,jar_sha=15,candidate_sha256
  path=root/'src/main/resources'/PREFIX
  assert sha((root/'art/world/badlands/world.py').read_bytes())==SOURCE_WORLD
@@ -111,6 +120,10 @@ def derive(root,jar,*,candidate_sha256=None):
     dst=((x+xx)*SIZE+z+zz)*H+y; src=(xx*dz+zz)*dy
     v[dst:dst+dy]=a[src:src+dy]
  assert len(seen)==127 and sha(as_le(v))==grid_sha==man['gridSHA']
+ if station_profile:
+  from badlands_mine_station_overlay import STATION_CHANGES
+  assert man["mineStationOverlay"]==[dict(position=list(q),before=b,after=a)for q,(b,a)in STATION_CHANGES.items()]
+  assert all(pal[v[(x*SIZE+z)*H+y]]==after for (x,y,z),(before,after) in STATION_CHANGES.items())
  if candidate_sha256 is not None:
   assert len(zf.namelist())==len(set(zf.namelist()))
   bundled_mask=zf.read('data/riftstrata/badlands_scenery/scenery-mask.bin')
